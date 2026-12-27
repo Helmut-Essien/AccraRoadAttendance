@@ -929,13 +929,24 @@ namespace AccraRoadAttendance.Views.Pages.Members
                     return;
                 }
 
+                if (!string.IsNullOrWhiteSpace(Email))
+                {
+                    bool emailExists = await _context.Members.AnyAsync(m => m.Email == Email && m.Id != memberToUpdate.Id);
+                    if (emailExists)
+                    {
+                        MessageBox.Show("A member with this email already exists.",
+                            "Duplicate Email", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        return;
+                    }
+                }
+
                 // Update member details
                 memberToUpdate.FirstName = FirstName;
                 memberToUpdate.LastName = LastName;
                 memberToUpdate.OtherNames = OtherNames;
                 memberToUpdate.Sex = Gender!.Value;
                 memberToUpdate.PhoneNumber = PhoneNumber;
-                memberToUpdate.Email = Email;
+                memberToUpdate.Email = string.IsNullOrWhiteSpace(Email) ? null : Email;
                 memberToUpdate.DateOfBirth = DateOfBirth;
                 memberToUpdate.Nationality = Nationality;
                 memberToUpdate.maritalStatus = maritalStatus!.Value;

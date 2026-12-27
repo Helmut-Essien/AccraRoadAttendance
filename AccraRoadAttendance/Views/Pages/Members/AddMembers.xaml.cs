@@ -955,6 +955,17 @@ namespace AccraRoadAttendance.Views.Pages.Members
                     return;
                 }
 
+                if (!string.IsNullOrWhiteSpace(Email))
+                {
+                    bool emailExists = await _context.Members.AnyAsync(m => m.Email == Email);
+                    if (emailExists)
+                    {
+                        MessageBox.Show("A member with this email already exists.",
+                            "Duplicate Email", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        return;
+                    }
+                }
+
                 // Create a new Member object
                 var newMember = new Member
                 {

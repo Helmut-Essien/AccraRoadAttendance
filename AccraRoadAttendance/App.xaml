@@ -28,6 +28,7 @@
             <converters:PageNumberVisibilityConverter x:Key="PageNumberVisibilityConverter" />
             <converters:EllipsisVisibilityConverter x:Key="EllipsisVisibilityConverter" />
             <converters:EqualityConverter x:Key="EqualityConverter" />
+            <converters:BooleanToActiveStatusConverter x:Key="BooleanToActiveStatusConverter" />
             <!--<converters:EqualityConverter x:Key="EqualityConverter" />
             <converters:EqualityConverter x:Key="EqualityConverter" />-->
 

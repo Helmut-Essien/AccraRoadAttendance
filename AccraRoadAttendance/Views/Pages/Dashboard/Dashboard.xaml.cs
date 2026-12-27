@@ -99,17 +99,22 @@ namespace AccraRoadAttendance.Views.Pages.Dashboard
                     LastSundayOffering = 0m.ToString("C", CultureInfo.GetCultureInfo("en-GH"));
                 }
 
-                // Load absent members (2+ weeks)
-                var twoWeeksAgo = DateTime.UtcNow.AddDays(-14);
+                // Load absent members (2+ weeks). New members are excluded until they have been
+                // on the roll for two weeks, and last-attended stays empty when they have never been present.
+                var twoWeeksAgo = DateTime.Today.AddDays(-14);
                 var absentMembers = _context.Members
+                    .Where(m => m.IsActive)
                     .Select(m => new
                     {
                         Member = m,
                         LastAttendanceDate = _context.Attendances
                             .Where(a => a.MemberId == m.Id && a.Status == AttendanceStatus.Present)
-                            .Max(a => (DateTime?)a.ServiceDate) ?? m.MembershipStartDate
+                            .Max(a => (DateTime?)a.ServiceDate),
+                        MembershipStartDate = m.MembershipStartDate
                     })
-                    .Where(m => m.LastAttendanceDate < twoWeeksAgo)
+                    .Where(m =>
+                        (m.LastAttendanceDate.HasValue && m.LastAttendanceDate.Value < twoWeeksAgo) ||
+                        (!m.LastAttendanceDate.HasValue && m.MembershipStartDate < twoWeeksAgo))
                     .ToList();
                 AbsentMembersList.ItemsSource = absentMembers;
 

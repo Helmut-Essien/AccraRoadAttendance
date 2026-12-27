@@ -48,7 +48,8 @@
                     Name="ServiceDatePicker"
                     Margin="0,0,10,8"
                     Foreground="{DynamicResource MaterialDesignBody}"
-                    SelectedDate="{x:Static sys:DateTime.Today}" />
+                    SelectedDate="{x:Static sys:DateTime.Today}"
+                    SelectedDateChanged="ServiceDatePicker_SelectedDateChanged" />
                 <ComboBox
                     Name="ServiceTypeComboBox"
                     Width="180"
@@ -63,7 +64,18 @@
                     Margin="0,0,10,8"
                     materialDesign:HintAssist.Hint="Service theme"
                     Foreground="{DynamicResource MaterialDesignBody}"
-                    Style="{StaticResource MaterialDesignOutlinedTextBox}" />
+                    Style="{StaticResource MaterialDesignOutlinedTextBox}"
+                    TextChanged="ServiceThemeTextBox_TextChanged" />
+                <TextBox
+                    x:Name="AttendanceSearchTextBox"
+                    Width="220"
+                    Margin="0,0,10,8"
+                    materialDesign:HintAssist.Hint="Search members"
+                    materialDesign:TextFieldAssist.HasTrailingIcon="True"
+                    materialDesign:TextFieldAssist.TrailingIcon="{x:Static materialDesign:PackIconKind.Magnify}"
+                    Foreground="{DynamicResource MaterialDesignBody}"
+                    Style="{StaticResource MaterialDesignOutlinedTextBox}"
+                    TextChanged="AttendanceSearchTextBox_TextChanged" />
             </WrapPanel>
         </StackPanel>
 
@@ -265,6 +277,26 @@
                 Text="Total Female Present:" />
             <TextBlock
                 Name="TotalFemalePresentText"
+                Margin="0,0,20,0"
+                Foreground="{DynamicResource MaterialDesignBody}"
+                Text="0" />
+            <TextBlock
+                Margin="0,0,10,0"
+                FontWeight="Bold"
+                Foreground="{DynamicResource MaterialDesignBody}"
+                Text="Visitors:" />
+            <TextBlock
+                Name="TotalVisitorsText"
+                Margin="0,0,20,0"
+                Foreground="{DynamicResource MaterialDesignBody}"
+                Text="0" />
+            <TextBlock
+                Margin="0,0,10,0"
+                FontWeight="Bold"
+                Foreground="{DynamicResource MaterialDesignBody}"
+                Text="Children:" />
+            <TextBlock
+                Name="TotalChildrenText"
                 Margin="0,0,20,0"
                 Foreground="{DynamicResource MaterialDesignBody}"
                 Text="0" />

@@ -95,6 +95,13 @@
                         Content="Print to PDF"
                         Foreground="White"
                         Style="{StaticResource MaterialDesignRaisedButton}" />
+                    <Button
+                        Margin="5"
+                        Background="{DynamicResource PrimaryHueMidBrush}"
+                        Click="ExportToExcel_Click"
+                        Content="Export to Excel"
+                        Foreground="White"
+                        Style="{StaticResource MaterialDesignRaisedButton}" />
 
 
                 </StackPanel>

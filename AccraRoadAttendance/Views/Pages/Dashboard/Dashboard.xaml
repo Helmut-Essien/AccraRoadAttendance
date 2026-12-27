@@ -419,7 +419,7 @@
                                                 BorderThickness="0"
                                                 Click="NavigateToMemberDetails_Click"
                                                 CommandParameter="{Binding}"
-                                                Content="{Binding LastAttendanceDate, StringFormat='dd/MM/yyyy'}"
+                                                Content="{Binding LastAttendanceDate, StringFormat='dd/MM/yyyy', TargetNullValue=Never}"
                                                 Cursor="Hand"
                                                 Foreground="{DynamicResource MaterialDesignBody}" />
                                             <!--<TextBlock

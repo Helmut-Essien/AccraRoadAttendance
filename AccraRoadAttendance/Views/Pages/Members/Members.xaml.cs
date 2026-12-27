@@ -2,6 +2,7 @@
 using AccraRoadAttendance.Models;
 using AccraRoadAttendance.Services;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Win32;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -19,7 +20,10 @@ namespace AccraRoadAttendance.Views.Pages.Members
         private readonly INavigationService _navigationService;
         private List<Member> allMembers = [];
         private List<Member> displayedMembers = [];
+        private List<Member> sourceMembers = [];
         private int pageSize = 2;
+        private string _searchQuery = string.Empty;
+        private string _statusFilter = "Active";
 
         public Members(AttendanceDbContext context, INavigationService navigationService)
         {
@@ -217,7 +221,8 @@ namespace AccraRoadAttendance.Views.Pages.Members
         {
             try
             {
-                allMembers = await _context.Members.ToListAsync();
+                sourceMembers = await _context.Members.ToListAsync();
+                ApplyMemberFilters();
                 CurrentPage = 1;
             }
             catch (Exception ex)
@@ -308,6 +313,45 @@ namespace AccraRoadAttendance.Views.Pages.Members
             _navigationService.NavigateTo<AddMembers>();
         }
 
+        private void DownloadMemberTemplate_Click(object sender, RoutedEventArgs e)
+        {
+            var dialog = new SaveFileDialog
+            {
+                Filter = "Excel files (*.xlsx)|*.xlsx",
+                FileName = "MemberImportTemplate.xlsx"
+            };
+
+            if (dialog.ShowDialog() != true)
+                return;
+
+            try
+            {
+                MemberImportService.SaveTemplate(dialog.FileName);
+                MessageBox.Show($"Template saved to {dialog.FileName}", "Template saved", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"Could not save the template: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private async void ImportMembers_Click(object sender, RoutedEventArgs e)
+        {
+            var window = new ImportMembersWindow(_context)
+            {
+                Owner = Window.GetWindow(this)
+            };
+
+            if (window.ShowDialog() != true)
+                return;
+
+            await LoadMembersAsync();
+            AdjustCurrentPage();
+            RefreshDataGrid();
+            UpdatePagination();
+            MessageBox.Show($"{window.ImportedCount} member(s) imported.", "Import complete", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+
         private void EditMember_Click(object sender, RoutedEventArgs e)
         {
             var member = (sender as Button)?.CommandParameter as Member;
@@ -369,35 +413,96 @@ namespace AccraRoadAttendance.Views.Pages.Members
 
         private void SearchMembers_TextChanged(object sender, TextChangedEventArgs e)
         {
-            var query = (sender as TextBox)?.Text.ToLower();
-            if (!string.IsNullOrEmpty(query))
+            _searchQuery = (sender as TextBox)?.Text?.Trim() ?? string.Empty;
+            ApplyMemberFilters();
+            CurrentPage = 1;
+            AdjustCurrentPage();
+            RefreshDataGrid();
+            UpdatePagination();
+        }
+
+        private void StatusFilterComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (!IsLoaded)
+                return;
+
+            _statusFilter = (StatusFilterComboBox.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "Active";
+            ApplyMemberFilters();
+            CurrentPage = 1;
+            AdjustCurrentPage();
+            RefreshDataGrid();
+            UpdatePagination();
+        }
+
+        private void ApplyMemberFilters()
+        {
+            IEnumerable<Member> query = sourceMembers;
+
+            query = _statusFilter switch
             {
-                allMembers = _context.Members
-                    .Where(m => m.FirstName.ToLower().Contains(query) ||
-                                m.LastName.ToLower().Contains(query) ||
-                                (m.OtherNames != null && m.OtherNames.ToLower().Contains(query)))
-                    .ToList();
-                CurrentPage = 1; // Reset to first page when searching
+                "Inactive" => query.Where(m => !m.IsActive),
+                "All" => query,
+                _ => query.Where(m => m.IsActive)
+            };
+
+            if (!string.IsNullOrWhiteSpace(_searchQuery))
+            {
+                query = query.Where(m => MemberMatchesSearch(m, _searchQuery));
+            }
+
+            allMembers = query.ToList();
+        }
+
+        private static bool MemberMatchesSearch(Member member, string search)
+        {
+            var zoneName = member.zone?.GetDisplayName() ?? string.Empty;
+            return Contains(member.FirstName, search) ||
+                   Contains(member.LastName, search) ||
+                   Contains(member.OtherNames, search) ||
+                   Contains(member.FullName, search) ||
+                   Contains(member.PhoneNumber, search) ||
+                   Contains(member.Email, search) ||
+                   Contains(zoneName, search) ||
+                   Contains(member.zone?.ToString(), search);
+        }
+
+        private static bool Contains(string? value, string search) =>
+            !string.IsNullOrWhiteSpace(value) &&
+            value.Contains(search, StringComparison.OrdinalIgnoreCase);
+
+        private async void ToggleMemberActive_Click(object sender, RoutedEventArgs e)
+        {
+            var member = (sender as Button)?.CommandParameter as Member;
+            if (member == null)
+            {
+                MessageBox.Show("No member selected.", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                return;
+            }
+
+            var action = member.IsActive ? "deactivate" : "reactivate";
+            if (MessageBox.Show($"Do you want to {action} {member.FullName}?", "Confirm", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                return;
+
+            var previousActive = member.IsActive;
+            var previousModified = member.LastModified;
+            var previousSync = member.SyncStatus;
+            try
+            {
+                member.IsActive = !previousActive;
+                member.LastModified = DateTime.UtcNow;
+                member.SyncStatus = false;
+                await _context.SaveChangesAsync();
+                ApplyMemberFilters();
                 AdjustCurrentPage();
                 RefreshDataGrid();
                 UpdatePagination();
             }
-            else
+            catch (Exception ex)
             {
-                LoadMembersAsync().ContinueWith(t =>
-                {
-                    if (t.IsFaulted)
-                    {
-                        MessageBox.Show($"An error occurred while loading members: {t.Exception?.InnerException?.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
-                    }
-                    else
-
-                    {
-                        AdjustCurrentPage();
-                        RefreshDataGrid();
-                        UpdatePagination();
-                    }
-                }, TaskScheduler.FromCurrentSynchronizationContext());
+                member.IsActive = previousActive;
+                member.LastModified = previousModified;
+                member.SyncStatus = previousSync;
+                MessageBox.Show($"Could not update member status: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
 

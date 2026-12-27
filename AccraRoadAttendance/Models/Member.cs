@@ -225,7 +225,10 @@ namespace AccraRoadAttendance.Models
         {
             if (!DateOfBirth.HasValue) return "Unknown";
 
-            var age = DateTime.Today.Year - DateOfBirth.Value.Year;
+            var today = DateTime.Today;
+            var age = today.Year - DateOfBirth.Value.Year;
+            if (DateOfBirth.Value.Date > today.AddYears(-age))
+                age--;
             return age switch
             {
                 <= 12 => "Child",

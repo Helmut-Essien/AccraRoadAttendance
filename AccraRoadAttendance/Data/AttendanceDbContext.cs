@@ -51,8 +51,8 @@ namespace AccraRoadAttendance.Data
                 entity.Property(m => m.Id)
                 .ValueGeneratedOnAdd();
 
-                entity.HasIndex(m => m.Email).IsUnique();
-                entity.HasIndex(m => m.PhoneNumber).IsUnique();
+                entity.HasIndex(m => m.Email).IsUnique().HasFilter("[Email] IS NOT NULL");
+                entity.HasIndex(m => m.PhoneNumber).IsUnique().HasFilter("[PhoneNumber] IS NOT NULL");
 
                 entity.HasMany(m => m.Attendances)
                     .WithOne(a => a.Member)

@@ -554,13 +554,13 @@ namespace AccraRoadAttendance.Views.Pages.Reports
             headerRow.HeadingFormat = true;
             headerRow.Format.Font.Bold = true;
             headerRow.Cells[0].AddParagraph("Gender");
-            headerRow.Cells[1].AddParagraph("Total Present");
+            headerRow.Cells[1].AddParagraph("Unique members");
 
             foreach (var record in (IEnumerable<dynamic>)data)
             {
                 var row = table.AddRow();
                 row.Cells[0].AddParagraph(record.Gender.ToString());
-                row.Cells[1].AddParagraph(record.TotalPresent.ToString());
+                row.Cells[1].AddParagraph(record.UniqueMembers.ToString());
             }
         }
 
@@ -582,8 +582,8 @@ namespace AccraRoadAttendance.Views.Pages.Reports
             foreach (var record in (IEnumerable<dynamic>)data)
             {
                 var row = table.AddRow();
-                row.Cells[0].AddParagraph(record.SummaryDate.ToShortDateString());
-                row.Cells[1].AddParagraph(record.ServiceType.ToString());
+                row.Cells[0].AddParagraph(record.Date?.ToString() ?? string.Empty);
+                row.Cells[1].AddParagraph(record.Service.ToString());
                 row.Cells[2].AddParagraph(record.OfferingAmount.ToString("C"));
             }
         }
@@ -592,23 +592,26 @@ namespace AccraRoadAttendance.Views.Pages.Reports
         {
             var table = _section.AddTable();
             table.Borders.Width = 0.5;
-            table.AddColumn("5cm"); // Summary Date
-            table.AddColumn("5cm"); // Service Type
-            table.AddColumn("4cm"); // Visitors
+            table.AddColumn("3cm");
+            table.AddColumn("3.5cm");
+            table.AddColumn("6cm");
+            table.AddColumn("4cm");
 
             var headerRow = table.AddRow();
             headerRow.HeadingFormat = true;
             headerRow.Format.Font.Bold = true;
-            headerRow.Cells[0].AddParagraph("Date");
-            headerRow.Cells[1].AddParagraph("Service");
-            headerRow.Cells[2].AddParagraph("Visitors");
+            headerRow.Cells[0].AddParagraph("Type");
+            headerRow.Cells[1].AddParagraph("Date");
+            headerRow.Cells[2].AddParagraph("Name / Service");
+            headerRow.Cells[3].AddParagraph("Visitors / Phone");
 
             foreach (var record in (IEnumerable<dynamic>)data)
             {
                 var row = table.AddRow();
-                row.Cells[0].AddParagraph(record.SummaryDate.ToShortDateString());
-                row.Cells[1].AddParagraph(record.ServiceType.ToString());
-                row.Cells[2].AddParagraph(record.Visitors.ToString());
+                row.Cells[0].AddParagraph(record.RecordType.ToString());
+                row.Cells[1].AddParagraph(record.Date.ToString());
+                row.Cells[2].AddParagraph(record.NameOrService.ToString());
+                row.Cells[3].AddParagraph(record.Detail.ToString());
             }
         }
 

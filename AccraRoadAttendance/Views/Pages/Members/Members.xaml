@@ -31,38 +31,67 @@
             Foreground="{DynamicResource MaterialDesignBody}"
             Text="Members" />
 
-        <!--  Add Button  -->
-
-        <Button
+        <WrapPanel
             Grid.Row="1"
-            HorizontalAlignment="Left"
-            Click="AddMember_Click"
-            Style="{StaticResource addButton}">
-            <StackPanel Orientation="Horizontal">
-                <Icon:PackIconMaterial
-                    Width="11"
-                    Height="11"
-                    Margin="0,1,8,0"
-                    VerticalAlignment="Center"
-                    Kind="Plus" />
-                <TextBlock Text="Add New Member" />
-            </StackPanel>
-        </Button>
-        <!--  Seprator  -->
-        <Separator
-            Grid.Row="2"
-            Height="1"
-            Margin="0,-1,0,10"
-            Background="{DynamicResource MaterialDesignDivider}" />
-
-
-        <Grid
-            Grid.Row="1"
-            Width="200"
-            HorizontalAlignment="Right">
+            Margin="0,0,0,4"
+            Orientation="Horizontal">
+            <Button
+                Click="AddMember_Click"
+                Style="{StaticResource addButton}">
+                <StackPanel Orientation="Horizontal">
+                    <Icon:PackIconMaterial
+                        Width="11"
+                        Height="11"
+                        Margin="0,1,8,0"
+                        VerticalAlignment="Center"
+                        Kind="Plus" />
+                    <TextBlock Text="Add New Member" />
+                </StackPanel>
+            </Button>
+            <Button
+                Margin="8,12,0,0"
+                Click="ImportMembers_Click"
+                Style="{StaticResource addButton}">
+                <StackPanel Orientation="Horizontal">
+                    <Icon:PackIconMaterial
+                        Width="11"
+                        Height="11"
+                        Margin="0,1,8,0"
+                        VerticalAlignment="Center"
+                        Kind="FileExcelOutline" />
+                    <TextBlock Text="Import from Excel" />
+                </StackPanel>
+            </Button>
+            <Button
+                Margin="8,12,0,0"
+                Click="DownloadMemberTemplate_Click"
+                Style="{StaticResource addButton}">
+                <StackPanel Orientation="Horizontal">
+                    <Icon:PackIconMaterial
+                        Width="11"
+                        Height="11"
+                        Margin="0,1,8,0"
+                        VerticalAlignment="Center"
+                        Kind="DownloadOutline" />
+                    <TextBlock Text="Download template" />
+                </StackPanel>
+            </Button>
+            <ComboBox
+                x:Name="StatusFilterComboBox"
+                Width="140"
+                Margin="8,12,0,0"
+                materialDesign:HintAssist.Hint="Status"
+                SelectedIndex="0"
+                SelectionChanged="StatusFilterComboBox_SelectionChanged"
+                Style="{StaticResource MaterialDesignOutlinedComboBox}">
+                <ComboBoxItem Content="Active" />
+                <ComboBoxItem Content="Inactive" />
+                <ComboBoxItem Content="All" />
+            </ComboBox>
             <TextBox
-                Margin="0,10,0,0"
-                materialDesign:HintAssist.Hint="Search Members"
+                Width="220"
+                Margin="8,12,0,0"
+                materialDesign:HintAssist.Hint="Search name, phone, email, zone"
                 materialDesign:TextFieldAssist.HasTrailingIcon="True"
                 materialDesign:TextFieldAssist.TextFieldCornerRadius="7"
                 materialDesign:TextFieldAssist.TrailingIcon="{x:Static materialDesign:PackIconKind.Magnify}"
@@ -71,12 +100,16 @@
                 <TextBox.Style>
                     <Style BasedOn="{StaticResource MaterialDesignOutlinedTextBox}" TargetType="TextBox">
                         <Setter Property="Padding" Value="5,5,5,5" />
-
-
                     </Style>
                 </TextBox.Style>
             </TextBox>
-        </Grid>
+        </WrapPanel>
+        <!--  Seprator  -->
+        <Separator
+            Grid.Row="2"
+            Height="1"
+            Margin="0,-1,0,10"
+            Background="{DynamicResource MaterialDesignDivider}" />
 
 
 
@@ -146,6 +179,11 @@
                         Binding="{Binding PhoneNumber}"
                         Header="Phone"
                         IsReadOnly="True" />
+                    <DataGridTextColumn
+                        Width="auto"
+                        Binding="{Binding IsActive, Converter={StaticResource BooleanToActiveStatusConverter}}"
+                        Header="Status"
+                        IsReadOnly="True" />
                     <DataGridTemplateColumn
                         Width="*"
                         Header="Operations"
@@ -167,6 +205,14 @@
                                         Style="{StaticResource gridDetailsButton}"
                                         ToolTip="View details">
                                         <Icon:PackIconMaterial Style="{StaticResource gridDetailsIcon}" />
+                                    </Button>
+                                    <Button
+                                        Margin="5,0,0,0"
+                                        Click="ToggleMemberActive_Click"
+                                        CommandParameter="{Binding}"
+                                        Style="{StaticResource gridEditButton}"
+                                        ToolTip="Activate or deactivate member">
+                                        <Icon:PackIconMaterial Kind="AccountCancelOutline" Style="{StaticResource gridButtonIcon}" />
                                     </Button>
                                     <Button
                                         Margin="5,0,0,0"
