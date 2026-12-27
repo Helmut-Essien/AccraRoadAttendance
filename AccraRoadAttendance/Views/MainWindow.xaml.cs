@@ -73,6 +73,7 @@ namespace AccraRoadAttendance.Views
             ((NavigationService)_navigationService).SetContentFrame(MainContent);
             DataContext = this;
             Loaded += OnLoaded;
+            StateChanged += (_, _) => UpdateMaximizeIcon();
             //_googleDriveService = googleDriveService;
         }
 
@@ -87,13 +88,17 @@ namespace AccraRoadAttendance.Views
             else
             {
                 _navigationService.NavigateTo<Dashboard>();
+                SetActiveNav("Dashboard");
             }
 
-            //_navigationService.NavigateTo<Dashboard>();
-            // Set initial theme and image
+            NavUsers.Visibility = _currentUserService.IsInRole("Admin")
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+
             MaterialDesignThemes.Wpf.Theme theme = _paletteHelper.GetTheme();
             IsDarkTheme = theme.GetBaseTheme() == BaseTheme.Dark;
             UpdateLogoImage();
+            UpdateMaximizeIcon();
         }
 
         private void UpdateLogoImage()
@@ -113,29 +118,55 @@ namespace AccraRoadAttendance.Views
             {
                 case "Dashboard":
                     _navigationService.NavigateTo<Dashboard>();
+                    SetActiveNav(viewName);
                     break;
                 case "Members":
                     _navigationService.NavigateTo<Members>();
+                    SetActiveNav(viewName);
                     break;
                 case "MarkAttendance":
                     _navigationService.NavigateTo<MarkAttendance>();
+                    SetActiveNav(viewName);
                     break;
                 case "Reports":
                     _navigationService.NavigateTo<ReportsPage>();
+                    SetActiveNav(viewName);
                     break;
                 case "Users":
-                    
                     if (_currentUserService.IsInRole("Admin"))
+                    {
                         _navigationService.NavigateTo<UsersManagement>();
+                        SetActiveNav(viewName);
+                    }
                     else
-                        MessageBox.Show("Access Denied: You do not have permission to manage users.");
+                        MessageBox.Show("You do not have permission to manage users.", "Access denied", MessageBoxButton.OK, MessageBoxImage.Information);
                     break;
-
             }
+        }
+
+        private void SetActiveNav(string? viewName)
+        {
+            foreach (var button in new[] { NavDashboard, NavAttendance, NavReports, NavMembers, NavUsers })
+                button.Tag = null;
+
+            var active = viewName switch
+            {
+                "Dashboard" => NavDashboard,
+                "MarkAttendance" => NavAttendance,
+                "Reports" => NavReports,
+                "Members" => NavMembers,
+                "Users" => NavUsers,
+                _ => null
+            };
+            if (active != null)
+                active.Tag = "Active";
         }
 
         private void Logout(object sender, RoutedEventArgs e)
         {
+            if (MessageBox.Show("Sign out of this account?", "Logout", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                return;
+
             _currentUserService.Logout();
             var login = _serviceProvider.GetRequiredService<Login>();
             login.Show();
@@ -144,7 +175,28 @@ namespace AccraRoadAttendance.Views
 
         private void ExitApp(object sender, RoutedEventArgs e)
         {
+            if (MessageBox.Show("Close Accra Road Attendance?", "Exit", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                return;
+
             Application.Current.Shutdown();
+        }
+
+        private void MinimizeWindow(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+
+        private void MaximizeRestoreWindow(object sender, RoutedEventArgs e)
+        {
+            WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+            UpdateMaximizeIcon();
+        }
+
+        private void CloseWindow(object sender, RoutedEventArgs e) => ExitApp(sender, e);
+
+        private void UpdateMaximizeIcon()
+        {
+            MaximizeIcon.Kind = WindowState == WindowState.Maximized
+                ? PackIconKind.WindowRestore
+                : PackIconKind.WindowMaximize;
+            MaximizeButton.ToolTip = WindowState == WindowState.Maximized ? "Restore" : "Maximize";
         }
 
         private void ToggleTheme(object sender, RoutedEventArgs e)
@@ -256,7 +308,6 @@ namespace AccraRoadAttendance.Views
                     finally
                     {
                         args.Session.Close();
-                        _navigationService.NavigateTo<Dashboard>();
                     }
                 })
             );
@@ -268,21 +319,13 @@ namespace AccraRoadAttendance.Views
         {
             if (e.ClickCount == 2)
             {
-                // Toggle between Normal and Maximized
-                this.WindowState = this.WindowState == WindowState.Maximized
-                    ? WindowState.Normal
-                    : WindowState.Maximized;
+                MaximizeRestoreWindow(sender, e);
                 e.Handled = true;
             }
             else
             {
-                this.DragMove();
+                DragMove();
             }
-        }
-
-        private void TitleText_MouseRightButtonDown(object sender, MouseButtonEventArgs e)
-        {
-            this.WindowState = WindowState.Minimized;
         }
 
 

@@ -1092,6 +1092,8 @@ namespace AccraRoadAttendance.Views.Pages.Members
             return valid;
         }
 
+        private void Back_Click(object sender, RoutedEventArgs e) => Cancel_Click(sender, e);
+
         private void Cancel_Click(object sender, RoutedEventArgs e)
         {
             ClearForm();

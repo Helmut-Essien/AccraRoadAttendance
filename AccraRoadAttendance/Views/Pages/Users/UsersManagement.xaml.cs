@@ -93,6 +93,13 @@ namespace AccraRoadAttendance.Views.Pages.Users
                 return;
 
             var token = _searchCts.Token;
+            if (string.IsNullOrWhiteSpace(searchTextBox.Text))
+            {
+                membersListBox.ItemsSource = null;
+                membersListBox.Visibility = Visibility.Collapsed;
+                return;
+            }
+
             var searchText = searchTextBox.Text.ToLower();
 
             try
@@ -116,6 +123,7 @@ namespace AccraRoadAttendance.Views.Pages.Users
                     .ToListAsync(token);
 
                 membersListBox.ItemsSource = members;
+                membersListBox.Visibility = members.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             }
             catch (OperationCanceledException)
             {

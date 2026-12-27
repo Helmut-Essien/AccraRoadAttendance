@@ -44,8 +44,28 @@
             <Grid Grid.Row="0" Margin="0,0,24,24">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
+                <Button
+                    Grid.Column="0"
+                    Margin="0,0,16,0"
+                    VerticalAlignment="Top"
+                    Click="Back_Click"
+                    Style="{StaticResource MaterialDesignFlatButton}"
+                    ToolTip="Back">
+                    <StackPanel Orientation="Horizontal">
+                        <materialDesign:PackIcon
+                            Width="20"
+                            Height="20"
+                            VerticalAlignment="Center"
+                            Kind="ArrowLeft" />
+                        <TextBlock
+                            Margin="6,0,0,0"
+                            VerticalAlignment="Center"
+                            Text="Back" />
+                    </StackPanel>
+                </Button>
 
                 <!--  Profile Picture Section  -->
                 <!--<Border
@@ -106,7 +126,7 @@
                 </Border>-->
 
                 <Border
-    Grid.Column="0"
+    Grid.Column="1"
     Width="120"
     Height="120"
     Background="{DynamicResource MaterialDesignPaper}"
@@ -166,7 +186,7 @@
 
                 <!--  Profile Info  -->
                 <StackPanel
-                    Grid.Column="1"
+                    Grid.Column="2"
                     Margin="24,0,0,0"
                     VerticalAlignment="Center">
                     <TextBlock Style="{StaticResource MaterialDesignHeadline4TextBlock}" Text="{Binding Member.FullName}" />
@@ -185,7 +205,7 @@
             <ScrollViewer Grid.Row="1" Margin="10">
                 <StackPanel>
                     <!--  Personal Information  -->
-                    <Expander Margin="0,0,0,10" IsExpanded="False">
+                    <Expander Margin="0,0,0,10" IsExpanded="True">
                         <Expander.Header>
                             <StackPanel Orientation="Horizontal">
                                 <materialDesign:PackIcon VerticalAlignment="Center" Kind="Account" />
@@ -400,7 +420,7 @@
                                 Grid.Column="1"
                                 Margin="10,0,0,0"
                                 Style="{StaticResource DetailValue}"
-                                Text="{Binding Member.SpouseName, Converter={StaticResource EnumDisplayConverter}}" />
+                                Text="{Binding Member.SpouseName}" />
                             <TextBlock
                                 Grid.Row="2"
                                 Grid.Column="0"
@@ -411,7 +431,7 @@
                                 Grid.Column="1"
                                 Margin="10,0,0,0"
                                 Style="{StaticResource DetailValue}"
-                                Text="{Binding Member.SpouseContact, Converter={StaticResource EnumDisplayConverter}}" />
+                                Text="{Binding Member.SpouseContact}" />
                             <TextBlock
                                 Grid.Row="3"
                                 Grid.Column="0"
@@ -671,6 +691,7 @@
                 HorizontalAlignment="Right"
                 Click="PrintToPdf_Click"
                 Content="Print to PDF"
+                Foreground="White"
                 Style="{StaticResource MaterialDesignRaisedButton}" />
         </Grid>
     </materialDesign:Card>

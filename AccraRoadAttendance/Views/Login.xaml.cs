@@ -36,6 +36,7 @@ namespace AccraRoadAttendance.Views
             _userManager = userManager;
             _currentUserService = currentUserService;
             _serviceProvider = serviceProvider;
+            DataContext = this;
 
             Loaded += Login_Loaded;
         }
@@ -51,6 +52,8 @@ namespace AccraRoadAttendance.Views
                 IsDarkTheme
                     ? "pack://application:,,,/AccraRoadAttendance;component/AppImages/CLogocw.png"
                     : "pack://application:,,,/AccraRoadAttendance;component/AppImages/CLogoc.png"));
+
+            txtUsername.Focus();
         }
 
         private void TogglePasswordVisibility_Checked(object sender, RoutedEventArgs e)
@@ -88,22 +91,33 @@ namespace AccraRoadAttendance.Views
             // Use the password from the visible control
             string password = txtPassword.Visibility == Visibility.Visible ? txtPassword.Password : txtPasswordVisible.Text;
 
-            if (string.IsNullOrEmpty(email) || string.IsNullOrEmpty(password))
+            if (string.IsNullOrWhiteSpace(email) || string.IsNullOrEmpty(password))
             {
-                MessageBox.Show("Please enter both email and password.", "Login Error");
+                MessageBox.Show("Please enter both email and password.", "Sign in", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
 
-            bool loginSuccessful = await _currentUserService.LoginAsync(email, password);
-            if (loginSuccessful)
+            loginBtn.IsEnabled = false;
+            loginBtn.Content = "SIGNING IN...";
+            try
             {
-                var mainWindow = _serviceProvider.GetRequiredService<MainWindow>();
-                mainWindow.Show();
-                Close();
+                bool loginSuccessful = await _currentUserService.LoginAsync(email.Trim(), password);
+                if (loginSuccessful)
+                {
+                    var mainWindow = _serviceProvider.GetRequiredService<MainWindow>();
+                    mainWindow.Show();
+                    Close();
+                }
+                else
+                {
+                    MessageBox.Show("Invalid email or password.", "Sign in failed", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    txtPassword.Focus();
+                }
             }
-            else
+            finally
             {
-                MessageBox.Show("Invalid email or password.", "Login Failed");
+                loginBtn.IsEnabled = true;
+                loginBtn.Content = "SIGN IN";
             }
         }
 
@@ -132,7 +146,29 @@ namespace AccraRoadAttendance.Views
         private void exitApp(object sender, RoutedEventArgs e)
         {
             Application.Current.Shutdown();
+        }
 
+        private void CloseLogin(object sender, RoutedEventArgs e) => exitApp(sender, e);
+
+        private void HelpMe_Click(object sender, RoutedEventArgs e)
+        {
+            MessageBox.Show(
+                "Sign in with the email and password for your church account.\n\nIf you cannot sign in, ask an administrator to reset your password.",
+                "Sign-in help",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+        }
+
+        private void TxtUsername_KeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.Enter)
+            {
+                e.Handled = true;
+                if (txtPassword.Visibility == Visibility.Visible)
+                    txtPassword.Focus();
+                else
+                    txtPasswordVisible.Focus();
+            }
         }
 
         protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)

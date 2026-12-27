@@ -411,7 +411,7 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
         {
             bool isValid = ServiceTypeComboBox.SelectedItem != null && ServiceDatePicker.SelectedDate.HasValue;
             AttendanceDataGrid.IsEnabled = isValid;
-            ServiceThemeTextBox.IsEnabled = isValid;
+            ServiceThemeTextBox.IsEnabled = true;
         }
 
         private void ComboBox_PreviewMouseWheel(object sender, System.Windows.Input.MouseWheelEventArgs e)
@@ -574,14 +574,20 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
                 return;
             }
 
-            var visitorsWindow = new VisitorsInputWindow();
+            var visitorsWindow = new VisitorsInputWindow
+            {
+                Owner = Window.GetWindow(this),
+                ServiceTheme = ServiceThemeTextBox.Text
+            };
             if (visitorsWindow.ShowDialog() == true)
             {
                 try
                 {
                     var serviceDate = ServiceDatePicker.SelectedDate.Value;
                     var serviceType = (ServiceType)ServiceTypeComboBox.SelectedValue;
-                    var serviceTheme = ServiceThemeTextBox.Text;
+                    var serviceTheme = string.IsNullOrWhiteSpace(visitorsWindow.ServiceTheme)
+                        ? ServiceThemeTextBox.Text
+                        : visitorsWindow.ServiceTheme;
 
                     using var transaction = await _context.Database.BeginTransactionAsync();
                     try

@@ -31,34 +31,40 @@
         </Grid.RowDefinitions>
 
         <!--  Header Section  -->
-        <StackPanel
-            Grid.Row="0"
-            Margin="10"
-            Orientation="Horizontal">
+        <StackPanel Grid.Row="0" Margin="10">
             <TextBlock
-                Margin="0,0,10,0"
-                VerticalAlignment="Center"
+                Margin="0,0,0,12"
+                FontSize="28"
+                FontWeight="SemiBold"
                 Foreground="{DynamicResource MaterialDesignBody}"
-                Text="Select Date:" />
-            <DatePicker
-                Name="ServiceDatePicker"
-                Margin="0,0,10,0"
-                Foreground="{DynamicResource MaterialDesignBody}"
-                SelectedDate="{x:Static sys:DateTime.Today}" />
-            <ComboBox
-                Name="ServiceTypeComboBox"
-                Width="150"
-                Margin="0,0,10,0"
-                Foreground="{DynamicResource MaterialDesignBody}"
-                PreviewMouseWheel="ComboBox_PreviewMouseWheel"
-                SelectionChanged="ServiceTypeComboBox_SelectionChanged" />
-            <TextBox
-                Name="ServiceThemeTextBox"
-                Width="200"
-                Margin="0,0,10,0"
-                materialDesign:HintAssist.Hint="Service Theme"
-                Foreground="{DynamicResource MaterialDesignBody}"
-                IsEnabled="False" />
+                Text="Mark attendance" />
+            <WrapPanel>
+                <TextBlock
+                    Margin="0,0,10,0"
+                    VerticalAlignment="Center"
+                    Foreground="{DynamicResource MaterialDesignBody}"
+                    Text="Select date:" />
+                <DatePicker
+                    Name="ServiceDatePicker"
+                    Margin="0,0,10,8"
+                    Foreground="{DynamicResource MaterialDesignBody}"
+                    SelectedDate="{x:Static sys:DateTime.Today}" />
+                <ComboBox
+                    Name="ServiceTypeComboBox"
+                    Width="180"
+                    Margin="0,0,10,8"
+                    materialDesign:HintAssist.Hint="Service type"
+                    Foreground="{DynamicResource MaterialDesignBody}"
+                    PreviewMouseWheel="ComboBox_PreviewMouseWheel"
+                    SelectionChanged="ServiceTypeComboBox_SelectionChanged" />
+                <TextBox
+                    Name="ServiceThemeTextBox"
+                    Width="220"
+                    Margin="0,0,10,8"
+                    materialDesign:HintAssist.Hint="Service theme"
+                    Foreground="{DynamicResource MaterialDesignBody}"
+                    Style="{StaticResource MaterialDesignOutlinedTextBox}" />
+            </WrapPanel>
         </StackPanel>
 
         <!--  Attendance List  -->
@@ -172,8 +178,8 @@
             Padding="5"
             HorizontalAlignment="Right"
             materialDesign:ElevationAssist.Elevation="Dp4"
-            Background="White"
-            BorderBrush="#dee4ec"
+            Background="{DynamicResource MaterialDesignPaper}"
+            BorderBrush="{DynamicResource MaterialDesignDivider}"
             BorderThickness="1"
             CornerRadius="5"
             Visibility="{Binding Path=IsPaginationVisible, Converter={StaticResource BooleanToVisibilityConverter}}">
@@ -184,7 +190,7 @@
                 <Rectangle
                     Width="1"
                     Margin="3,7"
-                    Fill="#dee4ec" />
+                    Fill="{DynamicResource MaterialDesignDivider}" />
                 <ItemsControl x:Name="PageNumberButtons" ItemsSource="{Binding PageNumbers}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
@@ -207,7 +213,7 @@
                     Margin="10,0"
                     VerticalAlignment="Center"
                     FontSize="15"
-                    Foreground="#6c7682"
+                    Foreground="{DynamicResource MaterialDesignBodyLight}"
                     Text="..."
                     Visibility="{Binding PageNumbers, Converter={StaticResource EllipsisVisibilityConverter}}" />
                 <!--  Last page number button  -->
@@ -218,7 +224,7 @@
                 <Rectangle
                     Width="1"
                     Margin="3,7"
-                    Fill="#dee4ec" />
+                    Fill="{DynamicResource MaterialDesignDivider}" />
                 <Button Click="NextPage_Click" Style="{StaticResource pagingButton}">
                     <Icon:PackIconMaterial Kind="ChevronRight" Style="{StaticResource pagingButtonIcon}" />
                 </Button>
@@ -271,16 +277,16 @@
             HorizontalAlignment="Right"
             Background="{DynamicResource PrimaryHueMidBrush}"
             Click="SaveAttendance_Click"
-            Foreground="{DynamicResource MaterialDesignBody}"
+            Foreground="White"
             Style="{StaticResource MaterialDesignRaisedButton}">
             <StackPanel Orientation="Horizontal">
                 <Icon:PackIconMaterial
                     Width="20"
                     Height="20"
                     Margin="0,0,5,0"
-                    Foreground="{DynamicResource MaterialDesignBody}"
+                    Foreground="White"
                     Kind="CheckCircleOutline" />
-                <TextBlock Foreground="{DynamicResource MaterialDesignBody}" Text="End and Save Attendance for Event" />
+                <TextBlock Foreground="White" Text="End and save attendance" />
             </StackPanel>
         </Button>
     </Grid>

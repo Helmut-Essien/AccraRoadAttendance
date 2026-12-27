@@ -28,7 +28,7 @@
             HorizontalAlignment="Left"
             FontSize="32"
             FontWeight="SemiBold"
-            Foreground="#121518"
+            Foreground="{DynamicResource MaterialDesignBody}"
             Text="Members" />
 
         <!--  Add Button  -->
@@ -53,7 +53,7 @@
             Grid.Row="2"
             Height="1"
             Margin="0,-1,0,10"
-            Background="#DAE2EA" />
+            Background="{DynamicResource MaterialDesignDivider}" />
 
 
         <Grid
@@ -66,7 +66,7 @@
                 materialDesign:TextFieldAssist.HasTrailingIcon="True"
                 materialDesign:TextFieldAssist.TextFieldCornerRadius="7"
                 materialDesign:TextFieldAssist.TrailingIcon="{x:Static materialDesign:PackIconKind.Magnify}"
-                Foreground="#B0B9C6"
+                Foreground="{DynamicResource MaterialDesignBody}"
                 TextChanged="SearchMembers_TextChanged">
                 <TextBox.Style>
                     <Style BasedOn="{StaticResource MaterialDesignOutlinedTextBox}" TargetType="TextBox">
@@ -87,9 +87,9 @@
             Background="{DynamicResource MaterialDesignPaper}">
             <DataGrid
                 x:Name="membersDataGrid"
-                MaxHeight="500"
                 CellStyle="{DynamicResource DataGridCellStyle1}"
                 ColumnHeaderStyle="{DynamicResource DataGridColumnHeaderStyle1}"
+                IsReadOnly="True"
                 RowStyle="{DynamicResource DataGridRowStyle1}"
                 Style="{DynamicResource DataGridStyle1}">
                 <DataGrid.Columns>
@@ -97,7 +97,8 @@
                         Width="auto"
                         Binding="{Binding FirstName}"
                         CanUserResize="False"
-                        Header="First Name" />
+                        Header="First Name"
+                        IsReadOnly="True" />
                     <DataGridTextColumn
                         Width="auto"
                         Binding="{Binding LastName}"
@@ -155,21 +156,24 @@
                                     <Button
                                         Click="EditMember_Click"
                                         CommandParameter="{Binding}"
-                                        Style="{StaticResource gridEditButton}">
+                                        Style="{StaticResource gridEditButton}"
+                                        ToolTip="Edit member">
                                         <Icon:PackIconMaterial Kind="PencilOutline" Style="{StaticResource gridButtonIcon}" />
                                     </Button>
                                     <Button
                                         Margin="5,0,0,0"
                                         Click="MemberDetails_Click"
                                         CommandParameter="{Binding}"
-                                        Style="{StaticResource gridDetailsButton}">
+                                        Style="{StaticResource gridDetailsButton}"
+                                        ToolTip="View details">
                                         <Icon:PackIconMaterial Style="{StaticResource gridDetailsIcon}" />
                                     </Button>
                                     <Button
                                         Margin="5,0,0,0"
                                         Click="DeleteMember_Click"
                                         CommandParameter="{Binding}"
-                                        Style="{StaticResource gridRemoveButton}">
+                                        Style="{StaticResource gridRemoveButton}"
+                                        ToolTip="Delete member">
                                         <Icon:PackIconMaterial Kind="DeleteOutline" Style="{StaticResource gridButtonIcon}" />
                                     </Button>
                                 </StackPanel>
@@ -189,8 +193,8 @@
             Padding="5"
             HorizontalAlignment="Right"
             materialDesign:ElevationAssist.Elevation="Dp4"
-            Background="White"
-            BorderBrush="#dee4ec"
+            Background="{DynamicResource MaterialDesignPaper}"
+            BorderBrush="{DynamicResource MaterialDesignDivider}"
             BorderThickness="1"
             CornerRadius="5"
             Visibility="{Binding Path=IsPaginationVisible, Converter={StaticResource BooleanToVisibilityConverter}}">
@@ -201,7 +205,7 @@
                 <Rectangle
                     Width="1"
                     Margin="3,7"
-                    Fill="#dee4ec" />
+                    Fill="{DynamicResource MaterialDesignDivider}" />
                 <ItemsControl x:Name="PageNumberButtons" ItemsSource="{Binding PageNumbers}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
@@ -224,7 +228,7 @@
                     Margin="10,0"
                     VerticalAlignment="Center"
                     FontSize="15"
-                    Foreground="#6c7682"
+                    Foreground="{DynamicResource MaterialDesignBodyLight}"
                     Text="..."
                     Visibility="{Binding PageNumbers, Converter={StaticResource EllipsisVisibilityConverter}}" />
                 <!--  Last page number button  -->
@@ -235,7 +239,7 @@
                 <Rectangle
                     Width="1"
                     Margin="3,7"
-                    Fill="#dee4ec" />
+                    Fill="{DynamicResource MaterialDesignDivider}" />
                 <Button Click="NextPage_Click" Style="{StaticResource pagingButton}">
                     <Icon:PackIconMaterial Kind="ChevronRight" Style="{StaticResource pagingButtonIcon}" />
                 </Button>

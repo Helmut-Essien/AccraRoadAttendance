@@ -98,15 +98,21 @@
 
             <Style x:Key="menuButton" TargetType="Button">
                 <Setter Property="Background" Value="Transparent" />
-                <Setter Property="Foreground" Value="#D0C0FF" />
+                <Setter Property="Foreground" Value="White" />
                 <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-                <Setter Property="Height" Value="35" />
-                <Setter Property="Margin" Value="15,3" />
-                <Setter Property="FontSize" Value="13" />
+                <Setter Property="Height" Value="42" />
+                <Setter Property="Margin" Value="10,4" />
+                <Setter Property="Padding" Value="8,0" />
+                <Setter Property="FontSize" Value="14" />
+                <Setter Property="Cursor" Value="Hand" />
+                <Setter Property="HorizontalContentAlignment" Value="Left" />
                 <Setter Property="Template">
                     <Setter.Value>
                         <ControlTemplate TargetType="Button">
-                            <Border Background="{TemplateBinding Background}" CornerRadius="7">
+                            <Border
+                                Padding="{TemplateBinding Padding}"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="8">
                                 <ContentPresenter HorizontalAlignment="Left" VerticalAlignment="Center" />
                             </Border>
                         </ControlTemplate>
@@ -118,6 +124,42 @@
                         <Setter Property="Background" Value="#7B5CD6" />
                         <Setter Property="Foreground" Value="#ffffff" />
                     </Trigger>
+                    <Trigger Property="Tag" Value="Active">
+                        <Setter Property="Background" Value="#4A2FB8" />
+                    </Trigger>
+                </Style.Triggers>
+            </Style>
+
+            <Style x:Key="windowChromeButton" TargetType="Button">
+                <Setter Property="Width" Value="40" />
+                <Setter Property="Height" Value="32" />
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="Foreground" Value="{DynamicResource MaterialDesignBody}" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="Cursor" Value="Hand" />
+                <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border Background="{TemplateBinding Background}" CornerRadius="4">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+                <Style.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True">
+                        <Setter Property="Background" Value="{DynamicResource MaterialDesignDivider}" />
+                    </Trigger>
+                </Style.Triggers>
+            </Style>
+
+            <Style x:Key="windowCloseButton" TargetType="Button" BasedOn="{StaticResource windowChromeButton}">
+                <Style.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True">
+                        <Setter Property="Background" Value="#E53935" />
+                        <Setter Property="Foreground" Value="White" />
+                    </Trigger>
                 </Style.Triggers>
             </Style>
 
@@ -126,11 +168,11 @@
                 <Setter Property="Foreground" Value="#ffffff" />
                 <Setter Property="FocusVisualStyle" Value="{x:Null}" />
                 <Setter Property="Height" Value="35" />
-                <Setter Property="Width" Value="150" />
-                <Setter Property="Margin" Value="0,20,0,0" />
+                <Setter Property="MinWidth" Value="150" />
+                <Setter Property="Padding" Value="12,0" />
+                <Setter Property="Margin" Value="0,12,0,0" />
                 <Setter Property="FontSize" Value="13" />
-                <Setter Property="HorizontalAlignment" Value="Right" />
-                <Setter Property="Grid.Row" Value="1" />
+                <Setter Property="Cursor" Value="Hand" />
                 <Setter Property="Template">
                     <Setter.Value>
                         <ControlTemplate TargetType="Button">
@@ -157,7 +199,7 @@
                             <Border
                                 x:Name="border"
                                 Background="{TemplateBinding Background}"
-                                BorderBrush="#E0E6ED"
+                                BorderBrush="{DynamicResource MaterialDesignDivider}"
                                 BorderThickness="1"
                                 CornerRadius="7"
                                 SnapsToDevicePixels="True">
@@ -183,7 +225,7 @@
 
             <Style x:Key="pagingButton" TargetType="Button">
                 <Setter Property="Background" Value="Transparent" />
-                <Setter Property="Foreground" Value="#6c7682" />
+                <Setter Property="Foreground" Value="{DynamicResource MaterialDesignBody}" />
                 <Setter Property="FocusVisualStyle" Value="{x:Null}" />
                 <Setter Property="FontSize" Value="13" />
                 <Setter Property="Margin" Value="1,0" />
@@ -344,7 +386,7 @@
 
             <Style x:Key="DataGridStyle1" TargetType="{x:Type DataGrid}">
                 <Setter Property="Background" Value="Transparent" />
-                <Setter Property="Foreground" Value="#222528" />
+                <Setter Property="Foreground" Value="{DynamicResource MaterialDesignBody}" />
                 <Setter Property="BorderThickness" Value="0" />
                 <Setter Property="RowDetailsVisibilityMode" Value="VisibleWhenSelected" />
                 <Setter Property="ScrollViewer.CanContentScroll" Value="true" />
@@ -353,7 +395,7 @@
                 <Setter Property="AutoGenerateColumns" Value="False" />
                 <Setter Property="HeadersVisibility" Value="Column" />
                 <Setter Property="Margin" Value="0,10,0,0" />
-                <Setter Property="Grid.Row" Value="5" />
+                <Setter Property="VerticalAlignment" Value="Stretch" />
                 <Setter Property="SelectionMode" Value="Single" />
                 <Setter Property="SelectionUnit" Value="FullRow" />
                 <Setter Property="CanUserAddRows" Value="False" />
@@ -448,7 +490,8 @@
 
             <Style x:Key="DataGridRowStyle1" TargetType="{x:Type DataGridRow}">
                 <Setter Property="Margin" Value="0,4,0,0" />
-                <Setter Property="Background" Value="#FFFFFF" />
+                <Setter Property="Background" Value="{DynamicResource MaterialDesignPaper}" />
+                <Setter Property="Foreground" Value="{DynamicResource MaterialDesignBody}" />
                 <Setter Property="SnapsToDevicePixels" Value="true" />
                 <Setter Property="Validation.ErrorTemplate" Value="{x:Null}" />
                 <Setter Property="ValidationErrorTemplate">
@@ -502,19 +545,17 @@
 
                 <Style.Triggers>
                     <Trigger Property="IsMouseOver" Value="True">
-                        <Setter Property="Background" Value="#623ED0" />
-                        <Setter Property="Foreground" Value="#ffffff" />
+                        <Setter Property="Background" Value="{DynamicResource MaterialDesignDataGridRowHoverBackground}" />
                     </Trigger>
                     <Trigger Property="IsSelected" Value="True">
-                        <Setter Property="Background" Value="#623ED0" />
-                        <Setter Property="Foreground" Value="#ffffff" />
+                        <Setter Property="Background" Value="{DynamicResource MaterialDesign.Brush.DataGrid.Selected}" />
                     </Trigger>
                     <MultiTrigger>
                         <MultiTrigger.Conditions>
                             <Condition Property="IsSelected" Value="true" />
                             <Condition Property="Selector.IsSelectionActive" Value="false" />
                         </MultiTrigger.Conditions>
-                        <Setter Property="Background" Value="#dfdfdf" />
+                        <Setter Property="Background" Value="{DynamicResource MaterialDesignDataGridRowHoverBackground}" />
                     </MultiTrigger>
                 </Style.Triggers>
             </Style>
@@ -554,7 +595,7 @@
             <Style x:Key="DataGridColumnHeaderStyle1" TargetType="{x:Type DataGridColumnHeader}">
                 <Setter Property="VerticalContentAlignment" Value="Center" />
                 <Setter Property="Background" Value="Transparent" />
-                <Setter Property="Foreground" Value="#69717D" />
+                <Setter Property="Foreground" Value="{DynamicResource MaterialDesignBodyLight}" />
                 <Setter Property="Margin" Value="15,0,15,10" />
                 <Setter Property="Template">
                     <Setter.Value>

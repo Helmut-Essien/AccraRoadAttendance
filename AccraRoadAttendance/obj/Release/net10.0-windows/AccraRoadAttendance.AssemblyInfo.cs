@@ -14,7 +14,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("AccraRoadAttendance")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Release")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+446c5c9630d1a7a0a3a6c41605d6c6b6964328c4")]
 [assembly: System.Reflection.AssemblyProductAttribute("AccraRoadAttendance")]
 [assembly: System.Reflection.AssemblyTitleAttribute("AccraRoadAttendance")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

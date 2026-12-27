@@ -286,3 +286,4 @@
 /home/helmut/Documents/My Projects/AccraRoadAttendance/AccraRoadAttendance/obj/Release/net10.0-windows/AccraRoadAttendance.pdb
 /home/helmut/Documents/My Projects/AccraRoadAttendance/AccraRoadAttendance/obj/Release/net10.0-windows/AccraRoadAttendance.genruntimeconfig.cache
 /home/helmut/Documents/My Projects/AccraRoadAttendance/AccraRoadAttendance/obj/Release/net10.0-windows/ref/AccraRoadAttendance.dll
+/home/helmut/Documents/My Projects/AccraRoadAttendance/AccraRoadAttendance/obj/Release/net10.0-windows/AccraRoadAttendance.sourcelink.json

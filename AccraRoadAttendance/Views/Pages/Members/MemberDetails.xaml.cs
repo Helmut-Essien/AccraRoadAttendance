@@ -45,10 +45,18 @@ namespace AccraRoadAttendance.Views.Pages.Members
             }
         }
 
-        public MemberDetails()
+        private readonly INavigationService _navigationService;
+
+        public MemberDetails(INavigationService navigationService)
         {
             InitializeComponent();
+            _navigationService = navigationService;
             DataContext = this; // Bind to the UserControl itself
+        }
+
+        private void Back_Click(object sender, RoutedEventArgs e)
+        {
+            _navigationService.NavigateTo<Members>();
         }
 
         private void PrintToPdf_Click(object sender, RoutedEventArgs e)

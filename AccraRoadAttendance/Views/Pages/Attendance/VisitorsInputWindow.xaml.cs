@@ -19,6 +19,7 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
         {
             InitializeComponent();
             DataContext = this;
+            Loaded += (_, _) => VisitorsTextBox.Focus();
         }
 
         public int Visitors
@@ -91,12 +92,9 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
         {
             try
             {
-                // Validate required fields
-                this.Visitors = int.Parse(VisitorsTextBox.Text);
-                this.Children = int.Parse(ChildrenTextBox.Text);
-                this.OfferingAmount = decimal.Parse(OfferingTextBox.Text, NumberStyles.Currency);
-
-                // Optional field
+                this.Visitors = ParseNonNegativeInt(VisitorsTextBox.Text, "Visitors");
+                this.Children = ParseNonNegativeInt(ChildrenTextBox.Text, "Children");
+                this.OfferingAmount = ParseNonNegativeDecimal(OfferingTextBox.Text);
                 this.ServiceTheme = ThemeTextBox.Text;
 
                 DialogResult = true;
@@ -105,18 +103,50 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
             catch (Exception ex)
             {
                 MessageBox.Show(
-                    $"Please fix validation errors:\n{ex.Message}",
-                    "Validation Error",
+                    $"Please fix the highlighted values.\n{ex.Message}",
+                    "Check service details",
                     MessageBoxButton.OK,
-                    MessageBoxImage.Warning
-                );
+                    MessageBoxImage.Warning);
             }
+        }
+
+        private static int ParseNonNegativeInt(string? text, string fieldName)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+                return 0;
+            if (!int.TryParse(text, out int value) || value < 0)
+                throw new ArgumentException($"{fieldName} must be a whole number of 0 or more.");
+            return value;
+        }
+
+        private static decimal ParseNonNegativeDecimal(string? text)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+                return 0;
+            if (!decimal.TryParse(text, NumberStyles.Currency, CultureInfo.CurrentCulture, out decimal value) || value < 0)
+                throw new ArgumentException("Offering amount must be 0 or more.");
+            return value;
         }
 
         private void CancelButton_Click(object sender, RoutedEventArgs e)
         {
             DialogResult = false;
             Close();
+        }
+
+        private void Window_KeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.Escape)
+            {
+                DialogResult = false;
+                Close();
+            }
+        }
+
+        private void Window_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            if (e.ButtonState == MouseButtonState.Pressed)
+                DragMove();
         }
     }
 }

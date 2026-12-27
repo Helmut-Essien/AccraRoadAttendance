@@ -77,12 +77,13 @@
                     <TextBlock
                         x:Name="StatusText"
                         Grid.Row="2"
-                        Margin="30,10,30,30"
+                        Margin="30,10,30,36"
                         HorizontalAlignment="Left"
                         VerticalAlignment="Bottom"
                         FontSize="14"
                         Foreground="{DynamicResource PrimaryHueMidBrush}"
-                        Text="Initializing…" />
+                        Text="Initializing…"
+                        TextWrapping="Wrap" />
                     <ProgressBar
                         Grid.Row="2"
                         Height="8"
