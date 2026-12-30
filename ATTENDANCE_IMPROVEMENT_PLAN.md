@@ -7,7 +7,7 @@ Applies to: `AccraRoadAttendance` (WPF, .NET 10, EF Core 10, SQL Server LocalDB 
 ## Implementation status
 
 - [x] Phase 0 — A1–A6 (timestamps/`RecordedAt`, no historical deletion, double-save guard, navigation/exit guard, sync update fixes, active `TotalMembers`).
-- [x] Phase 1 — B1 audit fields on `Attendance` and `ChurchAttendanceSummary` (both contexts/migrations), B2 `AttendanceService`, B3 xUnit test project (`AccraRoadAttendance.Tests`, 12 tests) + CI test job.
+- [x] Phase 1 — B1 audit fields on `Attendance` and `ChurchAttendanceSummary` (both contexts/migrations), B2 `AttendanceService`, B3 xUnit test project (`AccraRoadAttendance.Tests`, 13 tests) + CI test job.
 - [x] Phase 2 — C1 pre-save roll review + 0-present warning/`Save anyway`, C2 bulk actions + `P`/`A`/`E`/`Ctrl+S` shortcuts, C3 alphabetical roll + zone filter + richer search, C4 weekday service-type suggestion + mismatch confirmation, C5 save status caption and post-save reload.
 - [x] Phase 3 — D1 Service Type Report columns, D2 absentee report rules (calculator + service-type filter), D3 notes only, D4 offering period-total edge case.
 - [x] Phase 4 — E1 UTC-safe sync timestamps, E2 conflict rule (local unsynced edits kept, counted once), E3 sync completion summary with conflicts/failed rows.

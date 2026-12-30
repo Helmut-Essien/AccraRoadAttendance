@@ -450,9 +450,9 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
 
             ServiceTypeComboBox.IsEnabled = interactionEnabled;
             ServiceDatePicker.IsEnabled = interactionEnabled;
-            ServiceThemeTextBox.IsEnabled = !_isSaving;
-            AttendanceSearchTextBox.IsEnabled = !_isSaving;
-            ZoneFilterComboBox.IsEnabled = !_isSaving;
+            ServiceThemeTextBox.IsEnabled = interactionEnabled;
+            AttendanceSearchTextBox.IsEnabled = interactionEnabled;
+            ZoneFilterComboBox.IsEnabled = interactionEnabled;
         }
 
         private async Task LoadAttendanceAsync()

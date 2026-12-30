@@ -457,8 +457,8 @@ The member import workflow uses ClosedXML:
 5. Click **Save** (or press `Ctrl+S`). If records or a summary already exist for that date and service type, confirm whether to update them first.
 6. The **Save service details** dialog opens with visitors, children, offering amount, and service theme prefilled from the saved summary (the theme is prefilled from the theme box). Review the roll summary at the top:
    - Normal: `Roll: N active members — x Present, y Absent, z Excused`; button says `Save summary`.
-   - If **no member is Present**: an amber warning says everyone will be saved as Absent and the button changes to `Save anyway`. Saving is still allowed.
-7. On confirm, the app validates and writes attendance rows plus the `ChurchAttendanceSummary` in one transaction (label `Saving...`, controls disabled, no double save). Only rows whose status or notes changed are updated; new rows are inserted; existing rows for inactive or absent-from-the-roll members are left intact.
+   - If **no member is Present**: an amber warning states the roll will be saved with 0 Present and shows the Absent/Excused counts; the button changes to `Save anyway`. Saving is still allowed.
+7. On confirm, the app validates and writes attendance rows plus the `ChurchAttendanceSummary` in one transaction (controls disabled while saving, no double save). Only rows whose status or notes changed are updated; new rows are inserted; existing rows for inactive or absent-from-the-roll members are left intact.
 8. After saving, the page reloads from the database, shows `Last saved <date/time> by <email>` (or `Last saved <date/time>` if the user account no longer exists), and shows the success message.
 
 Notes:
@@ -707,7 +707,7 @@ No `LICENSE` file is included in this repository. The application is maintained 
 No formal release history is maintained in the repository. Recent implementation changes reflected in this README include:
 
 - Attendance rewrite (default `Absent` preserved): pre-save roll review with 0-present warning/`Save anyway`, bulk actions and keyboard marking, zone filter and richer search, alphabetical roll, save status/audit byline, unsaved-change guard on navigation/logout/exit, and no deletion of historical rows.
-- `AttendanceService` extraction with `RecordedByUserId`/`LastModifiedByUserId` audit fields (both contexts migrated via `AddAttendanceAuditFields`), plus 12 xUnit tests and a CI test job.
+- `AttendanceService` extraction with `RecordedByUserId`/`LastModifiedByUserId` audit fields (both contexts migrated via `AddAttendanceAuditFields`), plus 13 xUnit tests and a CI test job.
 - Sync hardening: UTC-safe timestamps, pushed/pulled rows marked synced, conflict rule keeps local unsynced edits and reports conflict/failed-row counts.
 - Reports: consistent `Members Present` / `Total Attendance` definitions, service-type filter and corrected absentee rules, and offering period-total edge case.
 - Member deletion blocked when attendance history exists, with an offer to deactivate instead.

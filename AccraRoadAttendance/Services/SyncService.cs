@@ -513,6 +513,11 @@ namespace AccraRoadAttendance.Services
                         //    _logger.LogInformation("After download, PicturePath: {PicturePath}", onlineMember.PicturePath);
                         //}
 
+                        // The pulled row now matches the online DB, so mark the local copy synced.
+                        // Without this, online rows saved with SyncStatus=false are pushed/scanned
+                        // again on every sync even though nothing changed locally.
+                        onlineMember.SyncStatus = true;
+
                         if (localMember == null)
                         {
                             var existingMember = _localContext.Members.FirstOrDefault(m => m.PhoneNumber == onlineMember.PhoneNumber);
@@ -544,6 +549,7 @@ namespace AccraRoadAttendance.Services
                 {
                     _failedRowCount++;
                     _logger.LogWarning(ex, "Failed to pull member {MemberId}", onlineMember.Id);
+                    _localContext.ChangeTracker.Clear();
                     continue;
                 }
             }

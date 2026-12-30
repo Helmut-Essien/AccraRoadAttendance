@@ -395,3 +395,55 @@ Open:
 ### Residual notes
 
 Status: COMPLETE. Build and test gates PASS; no open P0/P1. Default for active members remains Absent. Phases 0-4 remain implemented; Phase 5 stays deferred per plan. Migrations are generated but not applied to local/online databases; migrate the online database before shipping new clients.
+## Iteration 6 - RALPH review of unpushed commits 7af6428 and c22d803 on RuntimeUpgrade
+
+Snapshot before review: clean working tree at `c22d803`; unpushed range `origin/RuntimeUpgrade..HEAD` = `7af6428` + `c22d803` (36 files, +4544/-733). Branch `RuntimeUpgrade`. Commit authorized by the prompt.
+
+### Pass ledger
+
+| Pass | Done | Inspected | Key result |
+| --- | --- | --- | --- |
+| 1 Bugs | done | Full unpushed diff: `AttendanceService`, `MarkAttendance`.xaml/.cs, `VisitorsInputWindow`, `SyncService`, `ReportsPage`/`ReportGenerator`, `AbsenteeReportCalculator`, `Members`, `MainWindow`/navigation guard, both DbContexts + migrations/designers/snapshots, tests, docs | 3 low/medium issues fixed (member pull sync flag, inputs enabled during load, inaccurate docs); no P0/P1 |
+| 2 Edges | done | theme typing/save, failed report generation, stale grid, missing active members, partial sync failure watermark, member pull flag, migration model drift | `dotnet ef migrations has-pending-model-changes` clean for both `AttendanceDbContext` and `OnlineAttendanceDbContext`; all edge paths closed |
+| 3 Security | done | audit columns/`CurrentUserService`, EF queries, migrations, report/Excel export escaping, dialog strings | no auth or injection regressions; audit IDs are nullable strings without FK as designed |
+| 4 Senior | done | transaction/audit semantics, UTC timestamps, idempotent upsert, conflict rule scope, DI lifetimes, migration parity, PDF column widths | no P0/P1; Service Type PDF total width 17.4cm fits A4 with 1cm margins |
+| 5 UI | done | dialog defaults/focus/validation/warnings/MaxLength, grid/pagination/totals, loading/saving control states, report grid lifecycle, README wording | previous theme-trim and stale-grid fixes confirmed; controls now disable during loading so typed input is not overwritten; docs corrected |
+
+### Findings
+
+Fixed:
+
+- **P2 - `SyncService.cs` `PullMembers`** - pulled online members were saved locally with the online row's `SyncStatus` (typically `false`, since `PushMembers` copies the local unsynced flag before marking the local copy synced). Those rows were then re-scanned/selected for push on every future sync even though nothing changed locally. The detached online copy is now marked `SyncStatus = true` before insert/attach, matching attendance/summary pull behaviour; the per-row catch also clears the local change tracker so a failed member does not leave tracked state for later rows.
+- **P2 - `MarkAttendance.xaml.cs` `UpdateActionAvailability`** - theme, search, and zone controls were only disabled during save, not during an in-flight load. A slow load could overwrite theme text the user typed while waiting, and zone changes during load were ignored by the event guard. These inputs now use the same `interactionEnabled` (`!_isLoadingAttendance && !_isSaving`) flag as the service pickers.
+- **P3 - `README.md` / `ATTENDANCE_IMPROVEMENT_PLAN.md`** - corrected two behaviour descriptions (zero-present warning now says 0 Present with Absent/Excused counts; removed the nonexistent `Saving...` label claim) and updated the stale test count from 12 to 13 in both documents.
+
+Dismissed:
+
+- Member-pull conflict handling (local unsynced member overwritten by newer online member) remains out of scope per plan E2 ("member sync can follow later"); attendance/summary conflict rule is intact and verified.
+- `SyncService.SyncDataAsync` redundant `Task.Delay` calls are pre-existing and unchanged.
+- PDF Church Attendance Summary still omits audit columns by design per plan B1 (audit emails are grid/Excel only).
+- WPF UI and SQL Server/LocalDB are not exercised at runtime; UI changes verified by inspection and Build. Tests use SQLite in-memory.
+
+Open:
+
+- None blocking. P3: no automated WPF UI tests.
+
+### Gates
+
+| Gate | Result | Evidence |
+| --- | --- | --- |
+| Build | PASS | `dotnet build AccraRoadAttendance.sln -c Release --nologo`: 0 warnings, 0 errors |
+| Lint | N/A | no `.editorconfig`, ruleset, analyzers, or lint script in repo |
+| Test | PASS | `dotnet test AccraRoadAttendance.Tests\AccraRoadAttendance.Tests.csproj -c Release --no-build --nologo`: 13 passed, 0 failed, 0 skipped |
+| Perf | C | no hot-path regression; member push scan reduced for pulled rows; no benchmark harness in repo |
+
+Additional verification: `dotnet ef migrations has-pending-model-changes --context AttendanceDbContext` and `--context OnlineAttendanceDbContext` both reported "No changes have been made to the model since the last migration."
+
+### Teardown
+
+- No `.cursor/ralph/` directory. No temp `.orig`/`.tmp`/`.bak` files outside `bin`/`obj`.
+- No stash/reset.
+
+### Residual notes
+
+Status: COMPLETE. Build and test gates PASS; no open P0/P1. Default for active members remains Absent. Phases 0-4 remain implemented; Phase 5 stays deferred per plan. Migrations are generated (model drift clean) but not applied to local/online databases; migrate the online database before shipping new clients.
