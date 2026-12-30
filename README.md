@@ -144,8 +144,9 @@ AccraRoadAttendance/
 |-- AccraRoadAttendance.sln
 |-- README.md
 |-- REVIEW_LOG.md
+|-- ClickOnceWeb/index.html                 # GitHub Pages install landing page
 |-- Installer/                              # ClickOnce publish output folder
-|-- .github/workflows/                      # GitHub Actions workflow files
+|-- .github/workflows/release.yml           # .NET 10 ClickOnce release to GitHub Pages
 `-- AccraRoadAttendance/
     |-- AccraRoadAttendance.csproj
     |-- App.xaml / App.xaml.cs              # Theme resources, DI host, startup
@@ -563,10 +564,12 @@ Do not edit migrations that have already been applied. Add a new migration and u
 The project includes ClickOnce publish profiles under `AccraRoadAttendance/Properties/PublishProfiles/`:
 
 - `ClickOnceProfile.pubxml` is framework-dependent (`SelfContained=False`, `PublishSingleFile=False`), publishes to `Installer/`, and uses `https://helmut-essien.github.io/AccraRoadAttendance/` as its install/publish URL.
+- `ClickOnceWeb/index.html` is the GitHub Pages landing page. After publish, copy it into `Installer/index.html` so the site root offers `setup.exe` and the ClickOnce launch link.
 - Its bootstrapper includes .NET Desktop Runtime 10.0 (x64) and SQL Server 2019 Express LocalDB.
-- `appsettings.json`, `appsettings.Development.json`, and `launchSettings.json` are marked `ExcludeFromClickOnce`, so verify that target machines receive the required configuration separately.
+- Production deploy is `.github/workflows/release.yml`: a published GitHub Release tag `vMAJOR.MINOR.PATCH` (for example `v1.0.55`) builds with .NET 10, migrates the online database, publishes ClickOnce, and deploys GitHub Pages. Set **Settings -> Pages -> Source** to **GitHub Actions**.
+- `appsettings.json` ships in ClickOnce with LocalDB and an empty `OnlineConnection`. `appsettings.Development.json` and `launchSettings.json` are excluded. Church PCs that sync set `ConnectionStrings__OnlineConnection`.
 
-Use Visual Studio's **Publish** experience or `dotnet publish` with the appropriate profile for the target environment.
+Use Visual Studio's **Publish** experience for a local folder publish. Use a GitHub Release for production.
 
 ## Troubleshooting
 

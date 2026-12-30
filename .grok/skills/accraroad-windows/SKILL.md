@@ -16,5 +16,6 @@ description: >
 - Design-time EF and migration commands are in `accraroad-data`.
 - Publish profiles are `Properties/PublishProfiles/ClickOnceProfile.pubxml` and `ClickOnceProfile2.pubxml`. Both target `net10.0-windows` and publish to `Installer\`.
 - Do not publish, sign, or change the install URL unless asked.
-- `.github/workflows/main.yml` is a placeholder and is not the publish path. Use the Visual Studio publish profiles.
+- CI publish is `.github/workflows/release.yml`. Local publish still uses the Visual Studio ClickOnce profile. Pages, versioning, and release rules are in `accraroad-release-deploy`.
+- The GitHub Pages install page is `ClickOnceWeb/index.html`. Copy it into `Installer/index.html` after publish.
 - README still describes .NET 8 and some features the code does not have. Prefer the project file and these skills over the README.

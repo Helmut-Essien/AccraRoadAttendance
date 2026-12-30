@@ -24,6 +24,7 @@ Before changing code, read the skills that match the work:
 - Members, attendance, reports, dashboard rules: `accraroad-domain`
 - Login, roles, secrets, PII, Excel export: `accraroad-security`
 - Visual Studio, LocalDB, F5, ClickOnce: `accraroad-windows`
+- GitHub Releases, Pages, ClickOnce CI: `accraroad-release-deploy`
 - Build, run, and what counts as verified: `accraroad-verify`
 
 Keep each rule in its skill. Do not copy those rules into this file.

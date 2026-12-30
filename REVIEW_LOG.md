@@ -195,3 +195,98 @@ Status: PAUSED. Build PASS; lint/test/perf N/A. Commit withheld because an open 
 ### Follow-up — commit request
 
 User requested `commit` after the report. The live-credential P0 at `appsettings.Development.json:15` was not committed. The commit is scoped to the `MarkAttendance` startup guard fix and this review log only. `appsettings.Development.json` stays modified in the working tree, and `.grok/skills/accraroad-release-deploy/` stays untracked.
+
+## Iteration 3 — working-tree slice on RuntimeUpgrade (.NET 10 ClickOnce release)
+
+Snapshot before review:
+
+```
+ D ".github/workflows/Deploy to gh-pages.yml"
+ D .github/workflows/TestDeploy
+ D .github/workflows/jekyll-gh-pages.yml
+ D .github/workflows/main.yml
+ M .grok/skills/accraroad-attendance/SKILL.md
+ M .grok/skills/accraroad-release-deploy/SKILL.md
+ M .grok/skills/accraroad-windows/SKILL.md
+ M AccraRoadAttendance/AccraRoadAttendance.csproj
+ M README.md
+?? .github/workflows/release.yml
+?? ClickOnceWeb/
+```
+
+```
+ .github/workflows/Deploy to gh-pages.yml       | 115 -----------
+ .github/workflows/TestDeploy                   |  40 ----
+ .github/workflows/jekyll-gh-pages.yml          |  51 -----
+ .github/workflows/main.yml                     |  28 ---
+ .grok/skills/accraroad-attendance/SKILL.md     |   1 +
+ .grok/skills/accraroad-release-deploy/SKILL.md | 257 +++++++++----------------
+ .grok/skills/accraroad-windows/SKILL.md        |   3 +-
+ AccraRoadAttendance/AccraRoadAttendance.csproj |   1 -
+ README.md                                      |   9 +-
+ 9 files changed, 97 insertions(+), 408 deletions(-)
+```
+
+Branch `RuntimeUpgrade`. Commit authorization granted by this prompt.
+
+### Discovery
+
+- Repo root: `C:\Users\helmu\Documents\My projects\AccraRoadAttendance`
+- Build command: `dotnet build AccraRoadAttendance.sln -c Release --nologo` (`accraroad-verify`, `README.md:515`)
+- Lint/test/benchmark: none (`README.md:521`)
+- Slice: GitHub Actions ClickOnce release, landing page, csproj ClickOnce include, skills/README
+- Runtime: Windows. ClickOnce publish and GitHub Pages deploy not run. Live Pages probed with Invoke-WebRequest.
+- No DB/browser credentials used in this run.
+
+### Gate state
+
+| Gate | State | Evidence |
+| --- | --- | --- |
+| Build | PASS | `dotnet build AccraRoadAttendance.sln -c Release --nologo` → `Build succeeded. 0 Warning(s) 0 Error(s)` |
+| Lint | N/A | `README.md:521` "There is no test project, lint script, or benchmark harness in the repository." |
+| Test | N/A | `Get-ChildItem -Recurse -Filter "*Test*.csproj"` returned empty. Skill forbids inventing a test command. |
+| Performance | N/A | Classification C. Workflow YAML and static HTML are not an app hot path. No harness (`README.md:521`). |
+
+### Pass ledger
+
+| Pass | State | Tools | Findings | Dismissals |
+| --- | --- | --- | --- | --- |
+| 1 Bugs | done | Read release.yml, Invoke-WebRequest live manifest, `[version]` compares | P1 404/unparsed live treated as 0.0.0.0 | MSBuild version override fail-closed by validate step |
+| 2 Edges | done | version compares; HEAD/GET probes; v3 action.yml | invalid `include-hidden-files` on upload-pages-artifact@v3 | HEAD setup.exe 200; v3 Windows tar includes `.nojekyll` |
+| 3 Security | done | grep workflows/ClickOnceWeb; csproj; appsettings.json | none in slice | secret only in env for `dotnet ef`; Development.json still excluded |
+| 4 Senior | done | Read skill, workflow, Pages action.yml | no PR CI | Actions Pages does not need `.nojekyll` |
+| 5 UI | done | Read ClickOnceWeb/index.html | P3 missing :focus-visible | lang, viewport, relative setup.exe / .application links |
+
+### Findings
+
+Fixed:
+
+- **P1 — `.github/workflows/release.yml:55-80`** — `$live = "0.0.0.0"` plus a 200 body that failed `assemblyIdentity` left live at 0.0.0.0. `[version]"1.0.0.0" -le [version]"1.0.0.54"` is True, so a 404 after switching Pages to GitHub Actions would have allowed `v1.0.0` (`1.0.0.0`) and existing 1.0.0.54 clients would not update. Live GET of `AccraRoadAttendance.application` is 200, `parsed=1.0.0.54`. Guard now parses the live version, fails on a non-manifest 200, and uses floor `1.0.0.54` on 404.
+
+Dismissed:
+
+- Secret interpolation: `release.yml:97` sets `PRODUCTION_CONNECTION_STRING: ${{ secrets.PRODUCTION_CONNECTION_STRING }}` and passes `"$env:PRODUCTION_CONNECTION_STRING"` to `dotnet ef`. No rewrite of `appsettings.json`. Payload scan throws if the secret appears (`release.yml:219-227`).
+- `appsettings.Development.json` remains `ExcludeFromClickOnce` (`AccraRoadAttendance.csproj:44`). Base `appsettings.json` is included (`csproj:46-48`).
+- `include-hidden-files` on `upload-pages-artifact@v3`: v3 `action.yml` has no such input (only `name`, `path`, `retention-days`). Adding it would fail the deploy. v3 Windows tar excludes `.git`/`.github` only, so `.nojekyll` is packed. Input not added.
+- Live `HEAD` of `setup.exe` returned 200; `index.html` currently 404 until the first `release.yml` deploy.
+- ClickOnce `ApplicationVersion` CLI override is fail-closed: `release.yml:176-178` throws if the published manifest version does not equal `EXPECTED_VERSION`.
+
+Open:
+
+- **P3 — `ClickOnceWeb/index.html:53-69`** — `a.button` has no `:focus-visible` style. Keyboard focus is the browser default only.
+- **P3 — no pull-request build workflow.** `release.yml` deploys only on a published release / dispatch. Compile-on-PR is absent. Same as the old pipeline (deployed on `master`, no PR build).
+- **P2 — `release.yml:104`** — `--connection "$env:PRODUCTION_CONNECTION_STRING"` breaks if the secret contains a double quote. Recorded only.
+
+Out of scope:
+
+- Live `1.0.0.54` payload still serves `appsettings.json.deploy` with a non-empty `OnlineConnection` password. Rotate that credential before the first `release.yml` deploy. Not in this working tree.
+- ClickOnce publish itself was not run (Windows MSBuild publish is a release step, not the build gate).
+
+### Teardown
+
+- No `.cursor/ralph/` directory. No `accraroad*` temp files.
+- No stash/reset.
+
+### Residual notes
+
+Status: COMPLETE WITH NOTES. Build PASS. Lint/test/perf N/A per repo. P1 closed. First production tag must be `v1.0.55` or higher. Set Pages source to GitHub Actions before that release. Rotate the previously published database password.

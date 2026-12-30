@@ -28,25 +28,37 @@ directory tree (`<name>.application` plus `Application Files/...`); GitHub
 Release assets are flat files with tag-specific URLs and redirects, so they
 cannot serve as `UpdateUrl`/`InstallUrl`.
 
-## Audit baseline (current state)
+## Current pipeline
 
-- `.github/workflows/Deploy to gh-pages.yml` triggers on push to `master` and
-  `workflow_dispatch`.
-- It uses .NET 8 (`setup-dotnet` and `dotnet-ef 8.*`) while the project targets
-  `net10.0-windows` with EF Core 10.0.16.
-- It rewrites `AccraRoadAttendance/appsettings.json` with the production
-  `OnlineConnection` secret before building. Never carry that step forward.
-- It runs `dotnet ef database update --context OnlineAttendanceDbContext ...`
-  against production with `--connection <secret>`.
-- It publishes with `msbuild /t:Publish /p:PublishProfile=ClickOnceProfile ...
-  /p:Revision=<run_number>`. ClickOnce does not use `Revision`; it uses
-  `ApplicationVersion` and `ApplicationRevision`.
-- It invokes `msbuild` with no project path, adds `.nojekyll`/`.gitattributes`,
-  prints `Test-Path` results without failing, and force-pushes
-  `AccraRoadAttendance/Installer` to `gh-pages` via `peaceiris/actions-gh-pages`.
-- Other workflows are stale or conflicting: `main.yml` uses a placeholder
-  project path, `jekyll-gh-pages.yml` deploys a Jekyll site on the `Publish`
-  branch, and `TestDeploy` is ignored because it has no `.yml` extension.
+- Production deploy is `.github/workflows/release.yml` only. Triggers:
+  `release: types: [published]` and `workflow_dispatch` with a required `tag`
+  input. Prereleases are skipped. There is no deploy on `master`, pull
+  requests, or feature branches.
+- Runner is `windows-latest` with .NET SDK `10.0.x`, `dotnet-ef` `10.0.16`,
+  and `microsoft/setup-msbuild@v2`. Pages deploy uses
+  `actions/configure-pages@v5`, `actions/upload-pages-artifact@v3`, and
+  `actions/deploy-pages@v4`.
+- Tag `vMAJOR.MINOR.PATCH` maps to ClickOnce `MAJOR.MINOR.PATCH.0`. MSBuild
+  gets `/p:ApplicationVersion=... /p:ApplicationRevision=0`. The job fails if
+  that version is less than or equal to the live manifest.
+- `PRODUCTION_CONNECTION_STRING` is used only by `dotnet ef database update
+  --context OnlineAttendanceDbContext` via an environment variable. The
+  workflow does not rewrite `appsettings.json`.
+- After publish, `ClickOnceWeb/index.html` is copied to `Installer/index.html`
+  with `{{CLICKONCE_VERSION}}` replaced. Validation throws if required files,
+  the manifest version, or the Pages `deploymentProvider` URL are wrong, if
+  `OnlineConnection` is non-empty, or if the production secret appears in the
+  payload.
+- `appsettings.json` (LocalDB `DefaultConnection`, empty `OnlineConnection`)
+  is included in ClickOnce. `appsettings.Development.json` and
+  `launchSettings.json` stay `ExcludeFromClickOnce`.
+- Live Pages check (2026-12-30):
+  `https://helmut-essien.github.io/AccraRoadAttendance/AccraRoadAttendance.application`
+  is still version `1.0.0.54`, `tfm` `net8.0`, `setup.exe` present, `index.html`
+  absent. `appsettings.json.deploy` and `appsettings.Development.json.deploy`
+  on that build contain an `OnlineConnection` password. Rotate that credential
+  before the first `release.yml` deploy. The next ClickOnce version must be
+  greater than `1.0.0.54`.
 - `ClickOnceProfile.pubxml`: `ApplicationVersion=1.0.0.*`,
   `ApplicationRevision=54`, `IsRevisionIncremented=True`, framework-dependent
   (`SelfContained=False`), `InstallUrl`/`PublishUrl` set to the Pages URL,
@@ -54,27 +66,22 @@ cannot serve as `UpdateUrl`/`InstallUrl`.
   `UpdateMode=Foreground`, `UpdateRequired=False`, unsigned manifests
   (`SignManifests=False`), bootstrapper includes
   `.NET Desktop Runtime 10.0 (x64)` and `SQL Server 2019 Express LocalDB`.
-- `appsettings.json` (`DefaultConnection` = local LocalDB `AttendanceDb`,
-  `OnlineConnection` = empty) is loaded by `App.xaml.cs` with
-  `AddJsonFile("appsettings.json")` (not optional), then
-  `appsettings.{Environment}.json` (optional), then environment variables.
-  In the csproj, both `appsettings.json` and `appsettings.Development.json` are
-  marked `ExcludeFromClickOnce=true`. Verify what the published payload
-  actually contains before shipping.
+- `appsettings.json` is loaded by `App.xaml.cs` with `AddJsonFile` (not
+  optional), then `appsettings.{Environment}.json` (optional), then environment
+  variables. Online sync on a church PC uses
+  `ConnectionStrings__OnlineConnection`.
 
 ## Target decisions
 
 ### One pipeline, one trigger
 
-- Replace `Deploy to gh-pages.yml` with a single release workflow, for example
-  `.github/workflows/release.yml`.
+- Keep a single production workflow: `.github/workflows/release.yml`.
 - Triggers: `release: types: [published]` and `workflow_dispatch` with a
   required release-tag input. Do not deploy on pushes to `master` or feature
   branches, and do not deploy pull requests.
 - Skip/fail prereleases so the production channel only receives final releases.
-- Add a concurrency group for `github-pages` with `cancel-in-progress: false`.
-- Delete or disable `main.yml`, `jekyll-gh-pages.yml`, and `TestDeploy` so no
-  other workflow can touch the Pages site.
+- Keep the concurrency group `github-pages` with `cancel-in-progress: false`.
+- Do not add another workflow that deploys GitHub Pages.
 
 ### Versioning
 
@@ -87,10 +94,11 @@ cannot serve as `UpdateUrl`/`InstallUrl`.
   Do not use `/p:Revision=...`; do not rely on `IsRevisionIncremented` (that
   updates the profile in Visual Studio, not in CI).
 - Before deploying, read the live deployment manifest
-  `AccraRoadAttendance.application` from the Pages URL (or the actual root
-  manifest name once confirmed) and compare versions. Fail the workflow if the
-  target version is less than or equal to the live version. Treat a missing
-  first manifest as `0.0.0.0`.
+  `AccraRoadAttendance.application` from the Pages URL and compare versions.
+  Fail the workflow if the target version is less than or equal to the live
+  version. A 404 uses floor `1.0.0.54` (last known published version) so
+  existing clients cannot be downgraded while Pages is empty. A 200 body that
+  is not a ClickOnce manifest fails the job.
 - Validate after publish that the generated root `.application` has exactly the
   expected version. If MSBuild formats the version differently, fix the
   property combination and keep the assertion; never deploy an unexpected
@@ -129,6 +137,31 @@ permissions:
 - After deploy, request the live deployment manifest with retries (Pages can
   take a short time to propagate) and assert the live version equals the target
   version and `Application Files/...` for that version is reachable.
+- Keep `.nojekyll` in the published folder so Jekyll does not drop ClickOnce
+  files.
+
+### Landing page
+
+Source of truth: `ClickOnceWeb/index.html` at the repo root (outside the WPF
+project so it is not compiled or included in the ClickOnce payload).
+
+- After MSBuild publish, copy it to `AccraRoadAttendance/Installer/index.html`
+  (lowercase). GitHub Pages serves `/` from that name. `windows-latest` is
+  case-insensitive, so a second `Index.html` is the same file; do not require
+  both.
+- Replace `{{CLICKONCE_VERSION}}` with the `assemblyIdentity` version from the
+  root `*.application` manifest.
+- Primary download is `setup.exe` (prerequisites plus first install). Secondary
+  is `AccraRoadAttendance.application` (ClickOnce when the runtime and LocalDB
+  are already installed). Do not link into `Application Files/` for a manual
+  download.
+- Fail the job if `ClickOnceWeb/index.html`, `Installer/index.html`,
+  `Installer/setup.exe`, or the root `*.application` is missing.
+- The page is extra; keep `InstallUrl`/`PublishUrl` on the Pages root so
+  existing installs still update from `AccraRoadAttendance.application`.
+- Do not rely on `CreateWebPageOnPublish` / `WebPageFileName` in CI. Visual
+  Studio may emit `Index.html`; the workflow overwrites the landing page from
+  `ClickOnceWeb/index.html`.
 
 ### Deployed configuration and secrets
 
@@ -141,14 +174,11 @@ Do not rewrite `appsettings.json` in CI and do not ship a production connection
 string in the ClickOnce payload. The site is public; any file published there
 can be downloaded by anyone.
 
-Client configuration must be resolved before enabling releases:
+Client configuration:
 
-1. Confirm whether the installed app starts without `appsettings.json`. The app
-   currently loads it as non-optional from the current directory, while the
-   csproj excludes it from ClickOnce. Either include a sanitized base
-   `appsettings.json` in the ClickOnce payload (LocalDB `DefaultConnection`,
-   empty `OnlineConnection`, no secrets; keep `appsettings.Development.json`
-   excluded) or make the base file optional in code with safe defaults.
+1. Ship the sanitized base `appsettings.json` in the ClickOnce payload (LocalDB
+   `DefaultConnection`, empty `OnlineConnection`, no secrets). Keep
+   `appsettings.Development.json` and `launchSettings.json` excluded.
 2. Never ship `appsettings.Development.json`, `.pfx` files, publish profiles, or
    any file containing `OnlineConnection` credentials.
 3. For church PCs that need online sync, supply the online connection through a
@@ -167,117 +197,8 @@ Client configuration must be resolved before enabling releases:
 
 ## Workflow specification
 
-Reference shape; adapt names/details only after checking the current repo.
-
-```yaml
-name: Release ClickOnce
-
-on:
-  release:
-    types: [published]
-  workflow_dispatch:
-    inputs:
-      tag:
-        description: "Release tag to deploy (for example v1.0.55)"
-        required: true
-        type: string
-
-permissions:
-  contents: read
-  pages: write
-  id-token: write
-
-concurrency:
-  group: github-pages
-  cancel-in-progress: false
-
-jobs:
-  release:
-    if: github.event_name == 'workflow_dispatch' || !github.event.release.prerelease
-    runs-on: windows-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.tag }}
-          fetch-depth: 1
-
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: "10.0.x"
-
-      - uses: microsoft/setup-msbuild@v2
-
-      # Resolve tag -> version (regex ^v(\d+)\.(\d+)\.(\d+)$, version M.m.p.0),
-      # compare with live manifest, and expose outputs.
-      - name: Resolve and guard version
-        id: version
-        shell: pwsh
-        run: |
-          # Validate the tag, build the four-part version, fetch the live
-          # manifest, and throw if target <= live. Write outputs for later steps.
-
-      - name: Restore
-        run: dotnet restore AccraRoadAttendance.sln
-
-      - name: Build
-        run: dotnet build AccraRoadAttendance.sln -c Release --no-restore --nologo
-
-      - name: Install dotnet-ef
-        run: dotnet tool install --global dotnet-ef --version 10.0.16
-
-      - name: Migrate online database
-        shell: pwsh
-        env:
-          PRODUCTION_CONNECTION_STRING: ${{ secrets.PRODUCTION_CONNECTION_STRING }}
-        run: |
-          if ([string]::IsNullOrWhiteSpace($env:PRODUCTION_CONNECTION_STRING)) {
-            throw "Missing PRODUCTION_CONNECTION_STRING secret."
-          }
-          dotnet ef database update --context OnlineAttendanceDbContext `
-            --connection "$env:PRODUCTION_CONNECTION_STRING" `
-            --project AccraRoadAttendance/AccraRoadAttendance.csproj `
-            --startup-project AccraRoadAttendance/AccraRoadAttendance.csproj `
-            -- --environment Production
-
-      - name: Publish ClickOnce
-        shell: pwsh
-        run: |
-          Remove-Item -Recurse -Force "AccraRoadAttendance\Installer" -ErrorAction SilentlyContinue
-          msbuild "AccraRoadAttendance\AccraRoadAttendance.csproj" `
-            /t:Publish `
-            /p:Configuration=Release `
-            /p:PublishProfile=ClickOnceProfile `
-            /p:ApplicationVersion=${{ steps.version.outputs.version }} `
-            /p:ApplicationRevision=0
-
-      - name: Validate publish output
-        shell: pwsh
-        env:
-          PRODUCTION_CONNECTION_STRING: ${{ secrets.PRODUCTION_CONNECTION_STRING }}
-          EXPECTED_VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          # Fail (throw) unless Index.html, setup.exe, one root *.application,
-          # Application Files/<name>_<version>/ and the expected manifest
-          # version/deploymentProvider URL all exist.
-          # Fail if the secret value appears in any published file, scanning
-          # without printing the value or matching lines.
-
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: AccraRoadAttendance/Installer
-      - id: deployment
-        uses: actions/deploy-pages@v4
-
-      - name: Verify live deployment
-        shell: pwsh
-        run: |
-          # Retry GET of the live deployment manifest and assert its version
-          # equals EXPECTED_VERSION. Fail the job if it does not converge.
-```
+The runnable workflow is `.github/workflows/release.yml`. Edit that file and
+keep this skill aligned with its behavior.
 
 Sequencing and safety rules:
 
@@ -293,8 +214,7 @@ Sequencing and safety rules:
   version. Do not roll back the database by hand.
 - The publish folder must be empty before publishing and must be the only thing
   uploaded as the Pages artifact.
-- Delete the old `Validate Output Structure` pattern that only prints `True`;
-  every assertion must throw on failure.
+- Every publish assertion must throw on failure.
 - Do not run production migrations on pull requests, forks, or untrusted
   events.
 - `dotnet-ef` must match the EF Core tooling line in the csproj (`10.0.16`
@@ -359,28 +279,23 @@ Work in this order; do not enable the new workflow until the earlier checks
 pass.
 
 1. **Audit and cleanup**
-   - Confirm the live ClickOnce version and deployment manifest filename.
-   - Confirm GitHub Pages current source/build settings and environment.
-   - Remove/disable `main.yml`, `jekyll-gh-pages.yml`, and `TestDeploy`.
-   - Identify and rotate previously exposed credentials; reference
-     `accraroad-security`.
+   - Stale Pages workflows are removed. Confirm GitHub Pages **Source =
+     GitHub Actions** and the `github-pages` environment.
+   - Rotate previously exposed credentials; reference `accraroad-security`.
 2. **App configuration readiness**
-   - Decide and test how `appsettings.json` reaches installed clients and how
-     per-client `OnlineConnection` is supplied. Keep production credentials out
-     of the ClickOnce payload.
+   - `appsettings.json` is included in ClickOnce. Keep production credentials
+     out of the payload. Supply per-client `OnlineConnection` with
+     `ConnectionStrings__OnlineConnection`.
    - Verify no dev config, PFX, or secret enters `AccraRoadAttendance/Installer`.
 3. **Versioning**
    - Adopt the `vMAJOR.MINOR.PATCH` release-tag convention.
-   - Implement tag validation, live-version guard, and manifest version
-     assertion. Confirm the exact MSBuild properties produce the expected
-     four-part version.
+   - First release through `release.yml` must be greater than live `1.0.0.54`.
 4. **Workflow**
-   - Rewrite deployment as release-triggered, .NET 10/EF 10, official Pages
-     Actions, explicit project path, strict validation, secret only in the
-     migration step.
-   - Ensure a clean publish folder before publishing.
+   - Keep `.github/workflows/release.yml` as the only Pages deploy. Do not
+     restore push-to-`master` deploys or `peaceiris/actions-gh-pages` alongside
+     `deploy-pages`.
 5. **GitHub repository settings**
-   - Set Pages source to GitHub Actions (or the single chosen alternative).
+   - Set Pages source to GitHub Actions.
    - Confirm `PRODUCTION_CONNECTION_STRING` secret exists and is current.
    - Confirm environment protection/permissions allow the release job.
 6. **Test on Windows**
@@ -402,8 +317,12 @@ Build/static:
 - Workflow YAML parses and has only the intended triggers; no stale workflows
   remain.
 - `msbuild` publish uses an explicit project path and produces root
-  `AccraRoadAttendance.application`, `setup.exe`, `Index.html`, and
-  `Application Files/AccraRoadAttendance_<version>/...`.
+  `AccraRoadAttendance.application`, `setup.exe`, and
+  `Application Files/AccraRoadAttendance_<version>/...`. The job then copies
+  `ClickOnceWeb/index.html` to `Installer/index.html`.
+- After deploy, `https://helmut-essien.github.io/AccraRoadAttendance/` serves
+  the landing page, and `/setup.exe` and `/AccraRoadAttendance.application`
+  are reachable.
 - Root deployment manifest version equals the tag-derived version and its
   `deploymentProvider`/codebase points to the stable Pages URL.
 - A same-or-lower target version fails before migration/deploy.
@@ -453,6 +372,7 @@ Post-deploy:
 - Do not mix branch-push Pages deployment with Actions artifact Pages
   deployment.
 - Do not use `Test-Path` as validation without throwing on failure.
+- Do not rely on `CreateWebPageOnPublish` for the GitHub Pages landing page.
 - Do not run production database migrations from untrusted or PR-triggered
   runs.
 - Do not reproduce credentials from `appsettings.Development.json`,
