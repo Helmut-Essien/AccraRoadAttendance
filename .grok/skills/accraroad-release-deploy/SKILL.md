@@ -56,7 +56,9 @@ cannot serve as `UpdateUrl`/`InstallUrl`.
   payload.
 - `appsettings.json` (LocalDB `DefaultConnection`, empty `OnlineConnection`)
   is included in ClickOnce. `appsettings.Development.json` and
-  `launchSettings.json` stay `ExcludeFromClickOnce`.
+  `launchSettings.json` use `CopyToPublishDirectory=Never`. SDK ClickOnce
+  ignores `ExcludeFromClickOnce` and publishes Content unless that metadata is
+  `Never`.
 - Live Pages check (2026-12-30):
   `https://helmut-essien.github.io/AccraRoadAttendance/AccraRoadAttendance.application`
   is still version `1.0.0.54`, `tfm` `net8.0`, `setup.exe` present, `index.html`
@@ -180,7 +182,8 @@ Client configuration:
 
 1. Ship the sanitized base `appsettings.json` in the ClickOnce payload (LocalDB
    `DefaultConnection`, empty `OnlineConnection`, no secrets). Keep
-   `appsettings.Development.json` and `launchSettings.json` excluded.
+   `appsettings.Development.json` and `launchSettings.json` at
+   `CopyToPublishDirectory=Never`. Do not rely on `ExcludeFromClickOnce`.
 2. Never ship `appsettings.Development.json`, `.pfx` files, publish profiles, or
    any file containing `OnlineConnection` credentials.
 3. For church PCs that need online sync, supply the online connection through a
