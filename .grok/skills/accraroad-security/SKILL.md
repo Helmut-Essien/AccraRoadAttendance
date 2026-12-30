@@ -18,6 +18,6 @@ description: >
 - Member phones, emails, addresses, and family contacts are personal data. Do not write them to logs.
 - Excel export prefixes cell text that starts with `=`, `+`, `-`, `@`, tab, or carriage return.
 - Google Drive upload is not registered in DI. Do not turn on public photo links or wire Drive unless asked.
-- `OnlineConnection` may be empty. Sync must fail cleanly when it is not configured.
+- `OnlineConnection` in git is empty. The ClickOnce release injects `PRODUCTION_CONNECTION_STRING` at publish so installed clients can sync; that payload is public on GitHub Pages. Sync must still fail cleanly when the string is empty (local runs without the secret).
 - Do not commit local database files, publish output, or signing certificates.
 - ClickOnce manifests are currently unsigned. Do not add a certificate or password to the repo unless asked.

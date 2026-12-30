@@ -124,6 +124,29 @@ jobs:
           )
           & dotnet @efArgs
 
+      - name: Inject online connection into appsettings.json
+        shell: pwsh
+        env:
+          PRODUCTION_CONNECTION_STRING: ${{ secrets.PRODUCTION_CONNECTION_STRING }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $secret = $env:PRODUCTION_CONNECTION_STRING
+          if ([string]::IsNullOrWhiteSpace($secret)) {
+            throw "Missing PRODUCTION_CONNECTION_STRING secret."
+          }
+          $path = "AccraRoadAttendance\appsettings.json"
+          if (-not (Test-Path $path)) { throw "Missing $path" }
+          $text = Get-Content $path -Raw
+          if ($text -notmatch '"OnlineConnection"\s*:\s*""') {
+            throw "appsettings.json OnlineConnection is not an empty placeholder; refusing to inject."
+          }
+          $jsonValue = [System.Text.Json.JsonSerializer]::Serialize($secret)
+          $updated = [regex]::Replace($text, '"OnlineConnection"\s*:\s*""', '"OnlineConnection": ' + $jsonValue, 1)
+          if ($updated -eq $text) {
+            throw "Failed to inject OnlineConnection into appsettings.json."
+          }
+          [System.IO.File]::WriteAllText((Resolve-Path $path), $updated)
+
       - name: Publish ClickOnce
         shell: pwsh
         run: |
@@ -226,18 +249,23 @@ jobs:
             throw "Published payload is missing appsettings.json (needed for LocalDB DefaultConnection)."
           }
           $settingsText = Get-Content $settingsFile -Raw
-          if ($settingsText -match '"OnlineConnection"\s*:\s*"([^"]*)"' -and -not [string]::IsNullOrWhiteSpace($Matches[1])) {
-            throw "Published appsettings.json has a non-empty OnlineConnection."
+          $secret = $env:PRODUCTION_CONNECTION_STRING
+          if ($settingsText -notmatch '"OnlineConnection"\s*:\s*"([^"]*)"' -or [string]::IsNullOrWhiteSpace($Matches[1])) {
+            throw "Published appsettings.json is missing OnlineConnection."
+          }
+          if (-not [string]::IsNullOrWhiteSpace($secret) -and -not $settingsText.Contains($secret)) {
+            throw "Published appsettings.json does not contain PRODUCTION_CONNECTION_STRING."
           }
 
-          $secret = $env:PRODUCTION_CONNECTION_STRING
           if (-not [string]::IsNullOrWhiteSpace($secret)) {
             $skipExt = @(".dll", ".exe", ".so", ".dylib", ".pdb", ".a", ".png", ".jpg", ".jpeg", ".ico", ".svg")
+            $allowedSecretNames = @("appsettings.json", "appsettings.json.deploy")
             Get-ChildItem $installer -Recurse -File | ForEach-Object {
               if ($skipExt -contains $_.Extension.ToLowerInvariant()) { return }
+              if ($allowedSecretNames -contains $_.Name) { return }
               $text = [System.IO.File]::ReadAllText($_.FullName)
               if ($text.Contains($secret)) {
-                throw "Published payload contains PRODUCTION_CONNECTION_STRING."
+                throw "Published payload contains PRODUCTION_CONNECTION_STRING outside appsettings.json."
               }
             }
           }

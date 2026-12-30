@@ -569,7 +569,7 @@ The project includes ClickOnce publish profiles under `AccraRoadAttendance/Prope
 - Its bootstrapper includes .NET Desktop Runtime 10.0 (x64) and SQL Server 2019 Express LocalDB.
 - Compile-only CI is `.github/workflows/ci.yml` on pull requests and pushes to `master`.
 - Production deploy is `.github/workflows/release.yml` on push to `master` and on **workflow_dispatch**. Bump `ApplicationRevision` in `ClickOnceProfile.pubxml` (for example `54` → `55` → ClickOnce `1.0.0.55`) before merging. The job builds with .NET 10, migrates the online database, publishes ClickOnce, and deploys GitHub Pages. Set **Settings -> Pages -> Source** to **GitHub Actions**.
-- `appsettings.json` ships in ClickOnce with LocalDB and an empty `OnlineConnection`. `appsettings.Development.json` and `launchSettings.json` set `CopyToPublishDirectory=Never`. Church PCs that sync set `ConnectionStrings__OnlineConnection`.
+- `appsettings.json` in git has LocalDB and an empty `OnlineConnection`. The release workflow injects `PRODUCTION_CONNECTION_STRING` into `OnlineConnection` on the runner before ClickOnce publish so church PCs can sync. That value is on the public Pages site. `appsettings.Development.json` and `launchSettings.json` set `CopyToPublishDirectory=Never`.
 
 Use Visual Studio's **Publish** experience for a local folder publish. Production is a merge to `master` after bumping `ApplicationRevision`, or **Actions → Release ClickOnce → Run workflow**.
 
