@@ -656,3 +656,79 @@ Open:
 ### Residual notes
 
 Status: COMPLETE WITH NOTES. Build and test PASS; no open P0/P1. Print/PDF range now matches the generated grid. WPF screens were not clicked through. Migrations are generated but not applied to local/online databases.
+
+## Iteration 10 - RALPH review of unpushed commits 7af6428..e8bd356 on RuntimeUpgrade
+
+Snapshot before review:
+
+```
+On branch RuntimeUpgrade
+Your branch is ahead of 'origin/RuntimeUpgrade' by 6 commits.
+nothing to commit, working tree clean
+```
+
+```
+e8bd356 Fix report PDF dates to match the generated grid
+609f65e Fix sidebar nav highlight after cancelled attendance leave
+52fed9a Fix sync natural-key pull and member push tracker cleanup after RALPH review
+fda4638 Fix sync member flag and loading input state after RALPH review
+c22d803 Fix visitors theme trimming and stale report grid after RALPH review
+7af6428 Implement attendance improvement plan with default-Absent roll and review fixes
+37 files changed, 4856 insertions(+), 767 deletions(-)
+```
+
+### Discovery
+
+- Repo root: `C:\Users\helmu\Documents\My projects\AccraRoadAttendance`
+- Branch: `RuntimeUpgrade` at `e8bd356`, ahead of `origin/RuntimeUpgrade` by 6
+- Slice: unpushed range `origin/RuntimeUpgrade..HEAD`
+- Build: `dotnet build AccraRoadAttendance.sln -c Release --nologo`
+- Test: `dotnet test AccraRoadAttendance.Tests/AccraRoadAttendance.Tests.csproj -c Release --nologo`
+- Lint/benchmark: none (`accraroad-verify`)
+- Commit authorization: granted by this prompt
+- No product code change this iteration
+
+### Pass ledger
+
+| Pass | State | Tools | Findings | Dismissals |
+| --- | --- | --- | --- | --- |
+| 1 Bugs | done | git status/log/diff, Read ReportsPage generate/print, PullAttendances, MainWindow.Navigate | no new P0/P1/P2 | snapshot at ReportsPage.xaml.cs:672-674 matches grid; nav bool at MainWindow.xaml.cs:135 |
+| 2 Edges | done | Read unique index, PullAttendances SingleOrDefault, empty absentee break | none new | IX_Attendances_MemberId_ServiceDate_ServiceType is unique with MemberId filter (snapshot line 77-79), so Id-or-natural-key cannot match two rows |
+| 3 Security | done | Read ToExcelText path, PullMembers full scan | no new secrets | Excel prefix unchanged; no Password= added in this pass |
+| 4 Senior | done | csproj (no TreatWarningsAsErrors), build 0 warnings, test | classification B, no harness | audit migrations unchanged; CI test command unchanged |
+| 5 UI | done | Read PrintToPdf snapshot guard and Navigate SetActiveNav | none new | print refuses when snapshot or grid is missing (ReportsPage.xaml.cs:685-691) |
+
+### Findings
+
+Fixed: none. No new in-scope defect met the autonomy bar.
+
+Dismissed:
+
+- Print/date mismatch: closed in `e8bd356`. Print uses `_generatedStartDate` / `_generatedEndDate` / `_generatedReportType` (`ReportsPage.xaml.cs:685-712`).
+- Sidebar highlight: closed in `609f65e` (`MainWindow.xaml.cs:135`).
+- `PullAttendances` `SingleOrDefault` on Id OR natural key cannot return two rows while `IX_Attendances_MemberId_ServiceDate_ServiceType` is unique (`AttendanceDbContextModelSnapshot.cs:77-79`).
+- Member-pull conflict handling remains out of scope per plan E2.
+
+Open (same items as iterations 8 and 9, still unresolved — stop further loops on these):
+
+- **P3** — no automated WPF or two-database sync tests.
+- **P3** — `PullMembers` loads every online member (`SyncService.cs:477-479`).
+- **P3** — absentee name concatenation leaves a double space when OtherNames is empty (`ReportsPage.xaml.cs:645`).
+
+### Gates
+
+| Gate | State | Evidence |
+| --- | --- | --- |
+| Build | PASS | `dotnet build AccraRoadAttendance.sln -c Release --nologo` → 0 Warning(s) 0 Error(s) |
+| Lint | N/A | no lint script |
+| Test | PASS | `dotnet test ... -c Release --no-build --nologo` → 13 passed, 0 failed |
+| Performance | N/A | Slice class B (roll, reports, full member pull). No harness |
+
+### Teardown
+
+- No `.cursor/ralph/` directory. No scratch files left.
+- No stash/reset. No product files modified.
+
+### Residual notes
+
+Status: COMPLETE WITH NOTES. Loop stopped on the repeated P3s (seen in iterations 8, 9, and 10). Build and test PASS. No open P0/P1. WPF screens were not clicked through. Migrations are generated but not applied to local/online databases.
