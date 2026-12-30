@@ -34,9 +34,7 @@ namespace AccraRoadAttendance.Views.Pages.Reports
 
             // The grid data belongs to the previously selected report type/parameters;
             // clear it so Print/Export cannot run a different report over stale rows.
-            if (ReportDataGrid != null)
-                ReportDataGrid.ItemsSource = null;
-            _selectedMemberForReport = null;
+            ClearGeneratedReport();
 
             var selectedReport = (ReportTypeComboBox.SelectedItem as ComboBoxItem)?.Content.ToString();
             ParametersPanel.Children.Clear();
@@ -348,11 +346,24 @@ namespace AccraRoadAttendance.Views.Pages.Reports
         //}
 
         private Member? _selectedMemberForReport;
+        private DateTime? _generatedStartDate;
+        private DateTime? _generatedEndDate;
+        private string? _generatedReportType;
+
+        private void ClearGeneratedReport()
+        {
+            if (ReportDataGrid != null)
+                ReportDataGrid.ItemsSource = null;
+            _selectedMemberForReport = null;
+            _generatedStartDate = null;
+            _generatedEndDate = null;
+            _generatedReportType = null;
+        }
 
         private void GenerateReport_Click(object sender, RoutedEventArgs e)
         {
             // Never leave a previous report on screen if this generation attempt fails validation.
-            ReportDataGrid.ItemsSource = null;
+            ClearGeneratedReport();
 
             // Use the stored DatePicker references.
             if (_startDatePicker == null || _endDatePicker == null)
@@ -657,32 +668,27 @@ namespace AccraRoadAttendance.Views.Pages.Reports
                         ReportDataGrid.ItemsSource = absenteeRecords;
                         break;
                 }
+
+                _generatedStartDate = startDate;
+                _generatedEndDate = endDate;
+                _generatedReportType = selectedReport;
             }
             catch (Exception ex)
             {
+                ClearGeneratedReport();
                 MessageBox.Show($"Error generating report: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
         private void PrintToPdf_Click(object sender, RoutedEventArgs e)
         {
             // Check if there is data to print
-            if (ReportDataGrid.ItemsSource == null)
+            if (ReportDataGrid.ItemsSource == null ||
+                _generatedReportType is not string selectedReport ||
+                string.IsNullOrEmpty(selectedReport) ||
+                _generatedStartDate is not DateTime startDate ||
+                _generatedEndDate is not DateTime endDate)
             {
                 MessageBox.Show("No report data to print. Please generate a report first.", "Error", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
-            }
-
-            var selectedReport = (ReportTypeComboBox.SelectedItem as ComboBoxItem)?.Content.ToString();
-            if (string.IsNullOrEmpty(selectedReport))
-            {
-                MessageBox.Show("Please select a report type.", "Error", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
-            }
-
-            if (_startDatePicker?.SelectedDate is not DateTime startDate ||
-                _endDatePicker?.SelectedDate is not DateTime endDate)
-            {
-                MessageBox.Show("Please select a start and end date.", "Error", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
             var reportData = ReportDataGrid.ItemsSource.Cast<object>().ToList();
@@ -716,7 +722,7 @@ namespace AccraRoadAttendance.Views.Pages.Reports
                 return;
             }
 
-            var selectedReport = (ReportTypeComboBox.SelectedItem as ComboBoxItem)?.Content.ToString() ?? "Report";
+            var selectedReport = _generatedReportType ?? (ReportTypeComboBox.SelectedItem as ComboBoxItem)?.Content.ToString() ?? "Report";
             var saveFileDialog = new SaveFileDialog
             {
                 Filter = "Excel files (*.xlsx)|*.xlsx",

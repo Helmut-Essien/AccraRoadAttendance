@@ -580,3 +580,79 @@ Open:
 ### Residual notes
 
 Status: COMPLETE WITH NOTES. Build and test PASS; no open P0/P1. Sidebar nav highlight now stays on Mark Attendance when leave is cancelled. WPF screens were not clicked through. Migrations are generated but not applied to local/online databases.
+
+## Iteration 9 - RALPH review of unpushed commits 7af6428..609f65e on RuntimeUpgrade
+
+Snapshot before review:
+
+```
+On branch RuntimeUpgrade
+Your branch is ahead of 'origin/RuntimeUpgrade' by 5 commits.
+nothing to commit, working tree clean
+```
+
+```
+609f65e Fix sidebar nav highlight after cancelled attendance leave
+52fed9a Fix sync natural-key pull and member push tracker cleanup after RALPH review
+fda4638 Fix sync member flag and loading input state after RALPH review
+c22d803 Fix visitors theme trimming and stale report grid after RALPH review
+7af6428 Implement attendance improvement plan with default-Absent roll and review fixes
+37 files changed, 4758 insertions(+), 751 deletions(-)
+```
+
+### Discovery
+
+- Repo root: `C:\Users\helmu\Documents\My projects\AccraRoadAttendance`
+- Branch: `RuntimeUpgrade` at `609f65e`, ahead of `origin/RuntimeUpgrade` by 5
+- Slice: unpushed range `origin/RuntimeUpgrade..HEAD`
+- Build: `dotnet build AccraRoadAttendance.sln -c Release --nologo`
+- Test: `dotnet test AccraRoadAttendance.Tests/AccraRoadAttendance.Tests.csproj -c Release --nologo`
+- Lint/benchmark: none (`accraroad-verify`)
+- Commit authorization: granted by this prompt
+
+### Pass ledger
+
+| Pass | State | Tools | Findings | Dismissals |
+| --- | --- | --- | --- | --- |
+| 1 Bugs | done | git status/log/diff, Read ReportsPage PrintToPdf/GenerateReport, MainWindow.Navigate, INavigationService, AttendanceService | P2 Medium print uses live pickers (open from iter 8) | nav highlight already fixed in 609f65e |
+| 2 Edges | done | Read GenerateReport early-return/clear path, absentee empty list | print snapshot also covers failed generate | load-failure and missing-member paths unchanged |
+| 3 Security | done | grep Password= in cs/json/yml/pubxml; Read ToExcelText | none in slice | no Password= in those globs; Excel prefix still at ToExcelText |
+| 4 Senior | done | build, test, Read ReportGenerator PDF tables | this fix is class C; slice overall B, no harness | PDF summary still omits audit columns by design |
+| 5 UI | done | Read ReportsPage print/export/type-change | print headers now match generated grid | dialog defaults from iter 8 still in place |
+
+### Findings
+
+Fixed:
+
+- **P2 Medium - `ReportsPage.xaml.cs:682`** (was 666-688 in iter 8) - Print read `_startDatePicker`/`_endDatePicker` live while the grid kept the last generated rows, so changing dates after Generate printed a mismatched range. Generate now snapshots type + start + end; Print uses that snapshot; type change and failed generate clear it.
+
+Dismissed:
+
+- Sidebar `SetActiveNav` after cancelled leave: already fixed (`MainWindow.xaml.cs:135`, `INavigationService.cs:37`).
+- Member-pull conflict handling remains out of scope per plan E2.
+- PDF Church Attendance Summary omits audit emails by design.
+- `ToExcelText` still prefixes formula-like values.
+
+Open:
+
+- **P3** - no automated WPF or two-database sync tests.
+- **P3** - `PullMembers` loads every online member (`SyncService.cs:477-479`).
+- **P3** - absentee `FullName` can contain a double space when OtherNames is empty (`ReportsPage.xaml.cs:634` area; concatenation unchanged).
+
+### Gates
+
+| Gate | State | Evidence |
+| --- | --- | --- |
+| Build | PASS | `dotnet build AccraRoadAttendance.sln -c Release --nologo` → 0 Warning(s) 0 Error(s) |
+| Lint | N/A | no lint script |
+| Test | PASS | `dotnet test ... -c Release --nologo` → 13 passed, 0 failed |
+| Performance | N/A | This change stores three fields (C). Slice overall B; no harness |
+
+### Teardown
+
+- No `.cursor/ralph/` directory. Scratch commit message removed after commit.
+- No stash/reset.
+
+### Residual notes
+
+Status: COMPLETE WITH NOTES. Build and test PASS; no open P0/P1. Print/PDF range now matches the generated grid. WPF screens were not clicked through. Migrations are generated but not applied to local/online databases.
