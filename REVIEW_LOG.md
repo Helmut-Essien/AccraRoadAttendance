@@ -499,3 +499,84 @@ Additional verification: `dotnet ef migrations has-pending-model-changes --confi
 ### Residual notes
 
 Status: COMPLETE. Build and test gates PASS; no open P0/P1. Default for active members remains Absent. Phases 0-4 remain implemented; Phase 5 stays deferred per plan. Migrations are generated (model drift clean) but not applied to local/online databases; migrate the online database before shipping new clients.
+
+## Iteration 8 - RALPH review of unpushed commits 7af6428..52fed9a on RuntimeUpgrade
+
+Snapshot before review:
+
+```
+On branch RuntimeUpgrade
+Your branch is ahead of 'origin/RuntimeUpgrade' by 4 commits.
+nothing to commit, working tree clean
+```
+
+```
+origin/RuntimeUpgrade..HEAD
+52fed9a Fix sync natural-key pull and member push tracker cleanup after RALPH review
+fda4638 Fix sync member flag and loading input state after RALPH review
+c22d803 Fix visitors theme trimming and stale report grid after RALPH review
+7af6428 Implement attendance improvement plan with default-Absent roll and review fixes
+37 files changed, 4660 insertions(+), 737 deletions(-)
+```
+
+### Discovery
+
+- Repo root: `C:\Users\helmu\Documents\My projects\AccraRoadAttendance`
+- Branch: `RuntimeUpgrade` at `52fed9a`, ahead of `origin/RuntimeUpgrade` by 4 commits
+- Slice: unpushed range `origin/RuntimeUpgrade..HEAD`
+- Projects: `AccraRoadAttendance`, `AccraRoadAttendance.Tests`
+- Build: `dotnet build AccraRoadAttendance.sln -c Release --nologo`
+- Test: `dotnet test AccraRoadAttendance.Tests/AccraRoadAttendance.Tests.csproj -c Release --nologo`
+- Lint/benchmark: none defined (`accraroad-verify`)
+- Runtime: Windows. LocalDB not exercised. WPF screens not launched.
+- Commit authorization: granted by this prompt
+
+### Pass ledger
+
+| Pass | State | Tools | Findings | Dismissals |
+| --- | --- | --- | --- | --- |
+| 1 Bugs | done | git diff/show, Read AttendanceService/SyncService/MarkAttendance/MainWindow/INavigationService | P2 nav highlight after cancelled leave | previous P1s already in 52fed9a (natural-key PK, member-push tracker) |
+| 2 Edges | done | Read tests, SaveAsync missing-member loop, LoadAttendanceAsync failure path, HasExistingRecords | none blocking | deactivated members skipped; load failure clears roll |
+| 3 Security | done | grep Password/OnlineConnection; Read ReportsPage.ToExcelText, CurrentUserService, migrations | none in slice | Excel prefix at ReportsPage.xaml.cs:767; OnlineConnection empty in tracked json |
+| 4 Senior | done | csproj, migrations, ClickOnceProfile.pubxml, ci.yml, build | classification B, no harness | audit columns/migrations in parity; CI test job on windows-latest |
+| 5 UI | done | Read MarkAttendance.xaml, VisitorsInputWindow.xaml, MainWindow.Navigate | P2 sidebar Tag vs actual page | dialog IsDefault/IsCancel/Owner/MaxLength confirmed |
+
+### Findings
+
+Fixed:
+
+- **P2 - `MainWindow.xaml.cs:135` / `INavigationService.cs:37`** - `NavigateTo` returned void after `INavigationGuard.ConfirmLeave()` cancelled leave, and `MainWindow.Navigate` still called `SetActiveNav`. Sidebar Tag pointed at the destination while Mark Attendance stayed on screen. `NavigateTo` now returns bool; `SetActiveNav` runs only on success.
+
+Dismissed:
+
+- Natural-key pull PK overwrite and member-push tracker cleanup: already fixed in `52fed9a` (`SyncService.cs:610` keeps `localAttendance.Id`; `PushMembers` catch at `SyncService.cs:319` clears the online tracker).
+- Member-pull conflict handling remains out of scope per plan E2.
+- PDF Church Attendance Summary omits audit columns by design (grid/Excel only). `ToExcelText` prefixes `= + - @` tab CR (`ReportsPage.xaml.cs:767-768`).
+- `CurrentUserService` is a singleton and resolves `UserManager` inside `CreateScope()` (`CurrentUserService.cs:42-43`).
+- Duplicate-phone `MessageBox.Show` in `PullMembers` (`SyncService.cs:532`) dates to `446c5c9`, not introduced here. Out of scope.
+- Unique `(MemberId, ServiceDate, ServiceType)` index still backs absentee counts.
+
+Open:
+
+- **P2 Medium - `ReportsPage.xaml.cs:666-688`** - Print uses the current date pickers with whatever is already in `ReportDataGrid`. Changing dates after Generate without regenerating can print a mismatched range. Recorded only.
+- **P3** - no automated WPF or two-database sync tests.
+- **P3** - `PullMembers` still loads every online member (`SyncService.cs:477-479`).
+- **P3** - absentee `FullName` concatenates `FirstName OtherNames LastName` (`ReportsPage.xaml.cs:634`), which leaves a double space when OtherNames is empty.
+
+### Gates
+
+| Gate | State | Evidence |
+| --- | --- | --- |
+| Build | PASS | `dotnet build AccraRoadAttendance.sln -c Release --nologo` → `Build succeeded. 0 Warning(s) 0 Error(s)` |
+| Lint | N/A | `accraroad-verify`: no lint script or benchmark harness |
+| Test | PASS | `dotnet test AccraRoadAttendance.Tests/AccraRoadAttendance.Tests.csproj -c Release --nologo` → Passed 13, failed 0, skipped 0 |
+| Performance | N/A | Classification B (roll load/save, reports, full member pull). No benchmark harness in repo |
+
+### Teardown
+
+- No `.cursor/ralph/` directory. No sentinel files created.
+- No stash/reset.
+
+### Residual notes
+
+Status: COMPLETE WITH NOTES. Build and test PASS; no open P0/P1. Sidebar nav highlight now stays on Mark Attendance when leave is cancelled. WPF screens were not clicked through. Migrations are generated but not applied to local/online databases.

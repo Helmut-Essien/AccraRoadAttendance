@@ -132,26 +132,26 @@ namespace AccraRoadAttendance.Views
             switch (viewName)
             {
                 case "Dashboard":
-                    _navigationService.NavigateTo<Dashboard>();
-                    SetActiveNav(viewName);
+                    if (_navigationService.NavigateTo<Dashboard>())
+                        SetActiveNav(viewName);
                     break;
                 case "Members":
-                    _navigationService.NavigateTo<Members>();
-                    SetActiveNav(viewName);
+                    if (_navigationService.NavigateTo<Members>())
+                        SetActiveNav(viewName);
                     break;
                 case "MarkAttendance":
-                    _navigationService.NavigateTo<MarkAttendance>();
-                    SetActiveNav(viewName);
+                    if (_navigationService.NavigateTo<MarkAttendance>())
+                        SetActiveNav(viewName);
                     break;
                 case "Reports":
-                    _navigationService.NavigateTo<ReportsPage>();
-                    SetActiveNav(viewName);
+                    if (_navigationService.NavigateTo<ReportsPage>())
+                        SetActiveNav(viewName);
                     break;
                 case "Users":
                     if (_currentUserService.IsInRole("Admin"))
                     {
-                        _navigationService.NavigateTo<UsersManagement>();
-                        SetActiveNav(viewName);
+                        if (_navigationService.NavigateTo<UsersManagement>())
+                            SetActiveNav(viewName);
                     }
                     else
                         MessageBox.Show("You do not have permission to manage users.", "Access denied", MessageBoxButton.OK, MessageBoxImage.Information);
