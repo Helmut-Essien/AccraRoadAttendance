@@ -8,7 +8,6 @@
     xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:models="clr-namespace:AccraRoadAttendance.Models"
-    xmlns:sys="clr-namespace:System;assembly=mscorlib"
     d:DesignHeight="450"
     d:DesignWidth="800"
     mc:Ignorable="d">
@@ -48,7 +47,6 @@
                     Name="ServiceDatePicker"
                     Margin="0,0,10,8"
                     Foreground="{DynamicResource MaterialDesignBody}"
-                    SelectedDate="{x:Static sys:DateTime.Today}"
                     SelectedDateChanged="ServiceDatePicker_SelectedDateChanged" />
                 <ComboBox
                     Name="ServiceTypeComboBox"

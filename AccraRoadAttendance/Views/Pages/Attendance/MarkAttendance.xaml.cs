@@ -490,6 +490,9 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
 
         private async void ServiceTypeComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            if (ServiceTypeComboBox == null || ServiceDatePicker == null || AttendanceDataGrid == null || ServiceThemeTextBox == null)
+                return;
+
             bool isValid = ServiceTypeComboBox.SelectedItem != null && ServiceDatePicker.SelectedDate.HasValue;
             AttendanceDataGrid.IsEnabled = isValid;
             ServiceThemeTextBox.IsEnabled = true;
@@ -498,6 +501,9 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
 
         private async void ServiceDatePicker_SelectedDateChanged(object sender, SelectionChangedEventArgs e)
         {
+            if (ServiceTypeComboBox == null || ServiceDatePicker == null || AttendanceDataGrid == null)
+                return;
+
             bool isValid = ServiceTypeComboBox.SelectedItem != null && ServiceDatePicker.SelectedDate.HasValue;
             AttendanceDataGrid.IsEnabled = isValid;
             await ReloadAttendanceIfNeededAsync();

@@ -112,3 +112,86 @@ Out of scope:
 ### Residual notes
 
 Status: COMPLETE WITH NOTES. Build passed. Lint and test are N/A. UI runtime verification is blocked on Linux.
+
+---
+
+## Iteration 2 — working-tree slice on RuntimeUpgrade (Windows)
+
+Snapshot before review:
+
+```
+ M AccraRoadAttendance/Views/Pages/Attendance/MarkAttendance.xaml
+ M AccraRoadAttendance/Views/Pages/Attendance/MarkAttendance.xaml.cs
+ M AccraRoadAttendance/appsettings.Development.json
+?? .grok/skills/accraroad-release-deploy/
+```
+
+```
+ AccraRoadAttendance/Views/Pages/Attendance/MarkAttendance.xaml    | 2 --
+ AccraRoadAttendance/Views/Pages/Attendance/MarkAttendance.xaml.cs | 6 ++++++
+ AccraRoadAttendance/appsettings.Development.json                  | 2 +-
+ 3 files changed, 7 insertions(+), 3 deletions(-)
+```
+
+Branch `RuntimeUpgrade`, HEAD `7c35c55`. No staged changes.
+
+### Discovery
+
+- Repo root: `C:\Users\helmu\Documents\My projects\AccraRoadAttendance`
+- `git` is not on PATH; used bundled `C:\Users\helmu\AppData\Local\grok\git\2.55.0.windows.5\cmd\git.exe`
+- Build command defined by README: `dotnet build AccraRoadAttendance.sln -c Release --nologo`
+- No test project, lint script, or benchmark harness (`README.md:519`). Only project is `AccraRoadAttendance.csproj` (`net10.0-windows`); .NET SDK `11.0.101` is installed.
+- Runtime: Windows. WPF app not launched (would touch LocalDB/remote DB); UI verified statically only.
+- Slice touches `AccraRoadAttendance` only: `MarkAttendance.xaml`, `MarkAttendance.xaml.cs`, `appsettings.Development.json`; untracked `.grok/skills/accraroad-release-deploy/SKILL.md` is documentation, not part of the code fix.
+- Commit authorization: granted by prompt, blocked by open P0.
+
+### Gate state
+
+| Gate | State | Evidence |
+| --- | --- | --- |
+| Build | PASS | `dotnet build AccraRoadAttendance.sln -c Release --nologo` → `Build succeeded. 0 Warning(s) 0 Error(s)` |
+| Lint | N/A | No lint command/config defined; `README.md:519` "There is no test project, lint script, or benchmark harness in the repository." No `.editorconfig`/`Directory.Build.props` found |
+| Test | N/A | `dotnet test AccraRoadAttendance.sln --nologo` exited 0 and ran no tests; only `AccraRoadAttendance.csproj` exists |
+| Performance | N/A | Classification C: removed XAML attribute, two O(1) null guards, one config string. No harness exists (`README.md:519`) |
+
+### Pass ledger
+
+| Pass | State | Tools | Findings | Dismissals |
+| --- | --- | --- | --- | --- |
+| 1 Bugs | done | git diff, Read | none | async reload reentrancy is pre-existing/out of slice |
+| 2 Edges | done | Read, build, hash compare | none | JSON comments parse; guards cover startup init |
+| 3 Security | done | git diff, git log -S, grep, Read | P0 active remote DB credential in tracked config; P2 `TrustServerCertificate=True` | secret already in prior commits (still needs rotation) |
+| 4 Senior | done | csproj, README, build output check | P0 copied into build output; no tests | no dependency/API change |
+| 5 UI | done (static) | Read XAML + handlers | none | initial date still Today via code-behind |
+
+### Findings
+
+Open:
+
+- **P0 — `AccraRoadAttendance/appsettings.Development.json:15`** — `"OnlineConnection": "Server=db35342.public.databaseasp.net; Database=db35342; User Id=db35342; Password=[REDACTED]; Encrypt=True; TrustServerCertificate=True; MultipleActiveResultSets=True;"` (password redacted in this log). The working-tree diff uncomments a live remote SQL Server connection string with plaintext credentials. `App.xaml.cs:81-83` reads `OnlineConnection` and registers `OnlineAttendanceDbContext` with it; it overrides `"OnlineConnection": ""` at `appsettings.json:15`. The Release build copies it to `AccraRoadAttendance/bin/Release/net10.0-windows/appsettings.Development.json` (hash matched source: SHA256 prefix `4AF4E453669C`, 697 bytes). `git log -S` shows the credential already in commits `446c5c9` and `d4d69f7` and in HEAD as a comment, so rotation is required as well as removal. P0 → pause; not changed or committed. Human action: revert/uncomment the line, rotate the DB password, move the connection string to environment/user secrets (`ConnectionStrings__OnlineConnection`), review DB access rules, purge from history if appropriate.
+- **P2 — `AccraRoadAttendance/appsettings.Development.json:15`** — `TrustServerCertificate=True` in the same connection string disables TLS certificate validation for a remote database. Fold into the same remediation.
+- **Out of scope note** — `AccraRoadAttendance/Resources/encrypt.txt:5,7` contains a hardcoded openssl passphrase in a pre-existing tracked file not modified by this slice (not reproduced here); recommend rotation/removal.
+- **Out of scope note** — `AccraRoadAttendance/Views/Pages/Attendance/MarkAttendance.xaml.cs:444` `if (!_isPageLoaded || _isLoadingAttendance) return;` can drop a selection change that happens while the second half of `LoadAttendanceAsync` is in flight; pre-existing code, not modified by this slice.
+- **Out of scope note** — `.github/workflows/Deploy to gh-pages.yml:65` injects `secrets.PRODUCTION_CONNECTION_STRING` into `appsettings.json` at deploy time. Pre-existing deployment risk, untouched.
+
+Fixed: none (no authorized in-slice code changes were needed; the P0 blocks autonomous fix/commit).
+
+Dismissed:
+
+- Startup null-reference risk in `ServiceTypeComboBox_SelectionChanged` / `ServiceDatePicker_SelectedDateChanged`: `MarkAttendance.xaml:46-50` no longer sets `SelectedDate` in XAML; guards added at `MarkAttendance.xaml.cs:493-494` and `504-505`; constructor still sets Today at `MarkAttendance.xaml.cs:41` (`ServiceDatePicker.SelectedDate = DateTime.Today;`) after `InitializeComponent()`. Build passed; runtime UI not exercised.
+- JSON comments at `appsettings.Development.json:14` do not break the build; .NET JSON configuration permits comments.
+- Untracked `.grok/skills/accraroad-release-deploy/SKILL.md` scanned for credentials (`db35342`, `Password=`): none found; documentation only, not committed.
+
+### Teardown
+
+- No temp/sentinel files created; no `.cursor/ralph/` directory created.
+- Pre-existing untracked `.grok/skills/accraroad-release-deploy/` left untouched.
+- Only `REVIEW_LOG.md` was modified by this review (plus ignored `bin/`/`obj/` artifacts refreshed by the build gate).
+
+### Residual notes
+
+Status: PAUSED. Build PASS; lint/test/perf N/A. Commit withheld because an open P0 (and P2) remains in the working tree. Human decision needed on the `OnlineConnection` configuration and credential rotation.
+
+### Follow-up — commit request
+
+User requested `commit` after the report. The live-credential P0 at `appsettings.Development.json:15` was not committed. The commit is scoped to the `MarkAttendance` startup guard fix and this review log only. `appsettings.Development.json` stays modified in the working tree, and `.grok/skills/accraroad-release-deploy/` stays untracked.
