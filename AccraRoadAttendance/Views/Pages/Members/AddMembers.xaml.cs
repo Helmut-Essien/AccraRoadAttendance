@@ -1,7 +1,6 @@
 ﻿using AccraRoadAttendance.Data;
 using AccraRoadAttendance.Models;
 using AccraRoadAttendance.Services;
-using DocumentFormat.OpenXml.Spreadsheet;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Win32;
 using NUlid;
@@ -14,7 +13,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media.Imaging;
 using static AccraRoadAttendance.Models.Member;
-using static System.Runtime.InteropServices.JavaScript.JSType;
 using Member = AccraRoadAttendance.Models.Member;
 
 namespace AccraRoadAttendance.Views.Pages.Members
@@ -104,10 +102,12 @@ namespace AccraRoadAttendance.Views.Pages.Members
         #region INotifyDataErrorInfo Implementation
         public bool HasErrors => _errors.Any();
 
-        public event EventHandler<DataErrorsChangedEventArgs> ErrorsChanged;
+        public event EventHandler<DataErrorsChangedEventArgs>? ErrorsChanged;
 
-        public System.Collections.IEnumerable GetErrors(string propertyName)
+        public System.Collections.IEnumerable GetErrors(string? propertyName)
         {
+            if (string.IsNullOrEmpty(propertyName))
+                return _errors.SelectMany(e => e.Value);
             return _errors.GetValueOrDefault(propertyName, new List<string>());
         }
 
@@ -355,7 +355,7 @@ namespace AccraRoadAttendance.Views.Pages.Members
         private void validateMotherContact()
         {
             var errors = new List<string>();
-            if (!Regex.IsMatch(MotherContact, @"^\d{10}$"))
+            if (!string.IsNullOrEmpty(MotherContact) && !Regex.IsMatch(MotherContact, @"^\d{10}$"))
                 errors.Add("Phone Number must be 10 digits.");
             UpdateErrors(nameof(MotherContact), errors);
         }
@@ -363,7 +363,7 @@ namespace AccraRoadAttendance.Views.Pages.Members
         private void validateFatherContact()
         {
             var errors = new List<string>();
-            if (!Regex.IsMatch(FatherContact, @"^\d{10}$"))
+            if (!string.IsNullOrEmpty(FatherContact) && !Regex.IsMatch(FatherContact, @"^\d{10}$"))
                 errors.Add("Phone Number must be 10 digits.");
             UpdateErrors(nameof(FatherContact), errors);
         }
@@ -372,7 +372,7 @@ namespace AccraRoadAttendance.Views.Pages.Members
         #region Property Implementations with Validation
 
         // 1. First Name
-        private string _firstName;
+        private string _firstName = string.Empty;
         public string FirstName
         {
             get => _firstName;
@@ -386,7 +386,7 @@ namespace AccraRoadAttendance.Views.Pages.Members
         }
 
         // 2. Last Name
-        private string _lastName;
+        private string _lastName = string.Empty;
         public string LastName
         {
             get => _lastName;
@@ -400,7 +400,7 @@ namespace AccraRoadAttendance.Views.Pages.Members
         }
 
         // 3. Other Names
-        private string _otherNames;
+        private string _otherNames = string.Empty;
         public string OtherNames
         {
             get => _otherNames;
@@ -426,7 +426,7 @@ namespace AccraRoadAttendance.Views.Pages.Members
         }
 
         // 5. Phone Number
-        private string _phoneNumber;
+        private string _phoneNumber = string.Empty;
         public string PhoneNumber
         {
             get => _phoneNumber;
@@ -440,7 +440,7 @@ namespace AccraRoadAttendance.Views.Pages.Members
         }
 
         // 6. Email
-        private string _email;
+        private string _email = string.Empty;
         public string Email
         {
             get => _email;
@@ -454,7 +454,7 @@ namespace AccraRoadAttendance.Views.Pages.Members
         }
 
         // 7. Nationality
-        private string _nationality;
+        private string _nationality = string.Empty;
         public string Nationality
         {
             get => _nationality;
@@ -468,7 +468,7 @@ namespace AccraRoadAttendance.Views.Pages.Members
         }
 
         // 8. Address
-        private string _address;
+        private string _address = string.Empty;
         public string Address
         {
             get => _address;
@@ -481,7 +481,7 @@ namespace AccraRoadAttendance.Views.Pages.Members
             }
         }
 
-        private string _location;
+        private string? _location = string.Empty;
         public string? Location
         {
             get => _location;
@@ -522,7 +522,7 @@ namespace AccraRoadAttendance.Views.Pages.Members
             }
         }
 
-        private string _spouseName;
+        private string _spouseName = string.Empty;
         public string SpouseName
         {
             get => _spouseName;
@@ -535,7 +535,7 @@ namespace AccraRoadAttendance.Views.Pages.Members
             }
         }
 
-        private string _spouseContact;
+        private string _spouseContact = string.Empty;
         public string SpouseContact
         {
             get => _spouseContact;
@@ -640,7 +640,7 @@ namespace AccraRoadAttendance.Views.Pages.Members
         }
 
         // 16. Family Member Name
-        private string _familyMemberName;
+        private string _familyMemberName = string.Empty;
         public string FamilyMemberName
         {
             get => _familyMemberName;
@@ -654,7 +654,7 @@ namespace AccraRoadAttendance.Views.Pages.Members
         }
 
         // 17. Family Member Contact
-        private string _familyMemberContact;
+        private string _familyMemberContact = string.Empty;
         public string FamilyMemberContact
         {
             get => _familyMemberContact;
@@ -668,7 +668,7 @@ namespace AccraRoadAttendance.Views.Pages.Members
         }
 
         // 18. Skills
-        private string _skills;
+        private string _skills = string.Empty;
         public string Skills
         {
             get => _skills;
@@ -682,7 +682,7 @@ namespace AccraRoadAttendance.Views.Pages.Members
 
 
         // 19. Hometown
-        private string _hometown;
+        private string _hometown = string.Empty;
         public string Hometown
         {
             get => _hometown;
@@ -747,7 +747,7 @@ namespace AccraRoadAttendance.Views.Pages.Members
         }
 
         // 20. Previous Congregation
-        private string _previousCongregation;
+        private string _previousCongregation = string.Empty;
         public string PreviousCongregation
         {
             get => _previousCongregation;
@@ -773,7 +773,7 @@ namespace AccraRoadAttendance.Views.Pages.Members
         }
 
         // 20. Next of Kin Name
-        private string _nextOfKinName;
+        private string _nextOfKinName = string.Empty;
         public string NextOfKinName
         {
             get => _nextOfKinName;
@@ -787,7 +787,7 @@ namespace AccraRoadAttendance.Views.Pages.Members
         }
 
         // 21. Next of Kin Contact
-        private string _nextOfKinContact;
+        private string _nextOfKinContact = string.Empty;
         public string NextOfKinContact
         {
             get => _nextOfKinContact;
@@ -874,7 +874,7 @@ namespace AccraRoadAttendance.Views.Pages.Members
 
 
         #region INotifyPropertyChanged
-        public event PropertyChangedEventHandler PropertyChanged;
+        public event PropertyChangedEventHandler? PropertyChanged;
         protected virtual void OnPropertyChanged(string propertyName)
         {
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
@@ -902,8 +902,8 @@ namespace AccraRoadAttendance.Views.Pages.Members
         private static string GetEnumDisplayName(Enum value)
         {
             var field = value.GetType().GetField(value.ToString());
-            var attribute = (DisplayAttribute)Attribute.GetCustomAttribute(
-                field, typeof(DisplayAttribute));
+            if (field is null) return value.ToString();
+            var attribute = Attribute.GetCustomAttribute(field, typeof(DisplayAttribute)) as DisplayAttribute;
             return attribute?.Name ?? value.ToString();
         }
         private void UploadPicture_Click(object sender, RoutedEventArgs e)
@@ -955,13 +955,24 @@ namespace AccraRoadAttendance.Views.Pages.Members
                     return;
                 }
 
+                if (!string.IsNullOrWhiteSpace(Email))
+                {
+                    bool emailExists = await _context.Members.AnyAsync(m => m.Email == Email);
+                    if (emailExists)
+                    {
+                        MessageBox.Show("A member with this email already exists.",
+                            "Duplicate Email", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        return;
+                    }
+                }
+
                 // Create a new Member object
                 var newMember = new Member
                 {
                     FirstName = FirstName,
                     LastName = LastName,
                     OtherNames = OtherNames,
-                    Sex = Gender.Value,
+                    Sex = Gender!.Value,
                     PhoneNumber = PhoneNumber,
                     Email = string.IsNullOrWhiteSpace(Email) ? null : Email, // Set to NULL if empty or whitespace
 
@@ -970,14 +981,14 @@ namespace AccraRoadAttendance.Views.Pages.Members
                     Nationality = Nationality,
                     IsBaptized = IsBaptized,
                     BaptismDate = BaptismDate,
-                    occupationType = occupationType.Value,
-                    maritalStatus = maritalStatus.Value,
+                    occupationType = occupationType!.Value,
+                    maritalStatus = maritalStatus!.Value,
                     Hometown = Hometown,
                     NextOfKinName = NextOfKinName,
                     NextOfKinContact = NextOfKinContact,
                     Skills = Skills,
                     Address = Address,
-                    educationalLevel = educationalLevel.Value,
+                    educationalLevel = educationalLevel!.Value,
                     HasFamilyMemberInChurch = HasFamilyMemberInChurch,
                     FamilyMemberName = FamilyMemberName,
                     FamilyMemberContact = FamilyMemberContact,
@@ -1091,6 +1102,8 @@ namespace AccraRoadAttendance.Views.Pages.Members
                                .Replace("|", "_");
             return valid;
         }
+
+        private void Back_Click(object sender, RoutedEventArgs e) => Cancel_Click(sender, e);
 
         private void Cancel_Click(object sender, RoutedEventArgs e)
         {

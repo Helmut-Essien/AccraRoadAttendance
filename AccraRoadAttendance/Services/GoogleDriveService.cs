@@ -293,8 +293,7 @@ namespace AccraRoadAttendance.Services
 
 
 
-            using var kdf = new Rfc2898DeriveBytes(pass, salt, 10000, HashAlgorithmName.SHA256);
-            byte[] keyIv = kdf.GetBytes(48); // 32 bytes key + 16 bytes IV
+            byte[] keyIv = Rfc2898DeriveBytes.Pbkdf2(pass, salt, 10000, HashAlgorithmName.SHA256, 48);
             byte[] key = keyIv.Take(32).ToArray();
             byte[] iv = keyIv.Skip(32).Take(16).ToArray();
 

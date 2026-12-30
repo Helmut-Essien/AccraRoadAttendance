@@ -23,8 +23,8 @@ namespace AccraRoadAttendance.Views.Pages.Reports
             _context = context;
         }
 
-        private DatePicker _startDatePicker;
-        private DatePicker _endDatePicker;
+        private DatePicker? _startDatePicker;
+        private DatePicker? _endDatePicker;
 
 
         private void ReportTypeComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -126,7 +126,7 @@ namespace AccraRoadAttendance.Views.Pages.Reports
                             memberView.Filter = o =>
                             {
                                 var m = o as Member;
-                                return m.FullName.IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0;
+                                return m != null && m.FullName.IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0;
                             };
                         }
                         memberView.Refresh();
@@ -314,7 +314,7 @@ namespace AccraRoadAttendance.Views.Pages.Reports
         //    }
         //}
 
-        private Member _selectedMemberForReport;
+        private Member? _selectedMemberForReport;
 
         private void GenerateReport_Click(object sender, RoutedEventArgs e)
         {
@@ -360,6 +360,11 @@ namespace AccraRoadAttendance.Views.Pages.Reports
                         }
 
                         var selectedMember = memberComboBox.SelectedItem as Member;
+                        if (selectedMember is null)
+                        {
+                            MessageBox.Show("Please select a member.", "Error", MessageBoxButton.OK, MessageBoxImage.Warning);
+                            return;
+                        }
                         _selectedMemberForReport = selectedMember;
                         var individualRecords = _context.Attendances
                          .Where(a => a.MemberId == selectedMember.Id &&
@@ -439,11 +444,13 @@ namespace AccraRoadAttendance.Views.Pages.Reports
                     case "Demographic Report":
                         var demographicRecords = _context.Attendances
                             .Where(a => a.ServiceDate >= startDate && a.ServiceDate <= endDate && a.Status == AttendanceStatus.Present)
-                            .GroupBy(a => a.Member.Sex)
+                            .Select(a => new { a.MemberId, a.Member.Sex })
+                            .Distinct()
+                            .GroupBy(a => a.Sex)
                             .Select(g => new
                             {
                                 Gender = g.Key,
-                                TotalPresent = g.Count()
+                                UniqueMembers = g.Count()
                             })
                             .ToList();
                         ReportDataGrid.ItemsSource = demographicRecords;
@@ -452,19 +459,48 @@ namespace AccraRoadAttendance.Views.Pages.Reports
                     case "Offering Report":
                         var offeringRecords = _context.ChurchAttendanceSummaries
                             .Where(s => s.SummaryDate >= startDate && s.SummaryDate <= endDate)
-                            .Select(s => new { s.SummaryDate, s.ServiceType, s.OfferingAmount })
                             .OrderBy(s => s.SummaryDate)
+                            .Select(s => new
+                            {
+                                Date = s.SummaryDate.ToString("dd/MM/yyyy"),
+                                Service = s.ServiceType.GetDisplayName(),
+                                OfferingAmount = s.OfferingAmount
+                            })
                             .ToList();
+                        offeringRecords.Add(new
+                        {
+                            Date = string.Empty,
+                            Service = "Period total",
+                            OfferingAmount = offeringRecords.Sum(r => r.OfferingAmount)
+                        });
                         ReportDataGrid.ItemsSource = offeringRecords;
                         break;
 
                     case "Visitor and Newcomer Report":
                         var visitorRecords = _context.ChurchAttendanceSummaries
                             .Where(s => s.SummaryDate >= startDate && s.SummaryDate <= endDate)
-                            .Select(s => new { s.SummaryDate, s.ServiceType, s.Visitors })
                             .OrderBy(s => s.SummaryDate)
+                            .Select(s => new
+                            {
+                                RecordType = "Visitors",
+                                Date = s.SummaryDate.ToString("dd/MM/yyyy"),
+                                NameOrService = s.ServiceType.GetDisplayName(),
+                                Detail = s.Visitors.ToString()
+                            })
                             .ToList();
-                        ReportDataGrid.ItemsSource = visitorRecords;
+                        var newcomerRecords = _context.Members
+                            .Where(m => m.MembershipStartDate.Date >= startDate.Date && m.MembershipStartDate.Date <= endDate.Date)
+                            .OrderBy(m => m.MembershipStartDate)
+                            .AsEnumerable()
+                            .Select(m => new
+                            {
+                                RecordType = "Newcomer",
+                                Date = m.MembershipStartDate.ToString("dd/MM/yyyy"),
+                                NameOrService = m.FullName,
+                                Detail = m.PhoneNumber ?? string.Empty
+                            })
+                            .ToList();
+                        ReportDataGrid.ItemsSource = visitorRecords.Concat(newcomerRecords).ToList();
                         break;
 
                     case "Absentee Report":
@@ -523,11 +559,15 @@ namespace AccraRoadAttendance.Views.Pages.Reports
                 return;
             }
 
-            var startDate = _startDatePicker.SelectedDate.Value;
-            var endDate = _endDatePicker.SelectedDate.Value;
+            if (_startDatePicker?.SelectedDate is not DateTime startDate ||
+                _endDatePicker?.SelectedDate is not DateTime endDate)
+            {
+                MessageBox.Show("Please select a start and end date.", "Error", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
             var reportData = ReportDataGrid.ItemsSource.Cast<object>().ToList();
 
-            string memberName = null;
+            string? memberName = null;
             if (selectedReport == "Individual Attendance")
             {
                 memberName = _selectedMemberForReport?.FullName;
@@ -546,6 +586,67 @@ namespace AccraRoadAttendance.Views.Pages.Reports
                 generator.GenerateReport(selectedReport, reportData, startDate, endDate, saveFileDialog.FileName, memberName);
                 MessageBox.Show($"Report saved to {saveFileDialog.FileName}", "Success", MessageBoxButton.OK, MessageBoxImage.Information);
             }
+        }
+
+        private void ExportToExcel_Click(object sender, RoutedEventArgs e)
+        {
+            if (ReportDataGrid.ItemsSource == null)
+            {
+                MessageBox.Show("No report data to export. Please generate a report first.", "Error", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            var selectedReport = (ReportTypeComboBox.SelectedItem as ComboBoxItem)?.Content.ToString() ?? "Report";
+            var saveFileDialog = new SaveFileDialog
+            {
+                Filter = "Excel files (*.xlsx)|*.xlsx",
+                FileName = $"{selectedReport.Replace(" ", "_")}_{DateTime.Now:yyyyMMdd}.xlsx"
+            };
+
+            if (saveFileDialog.ShowDialog() != true)
+                return;
+
+            try
+            {
+                var rows = ReportDataGrid.ItemsSource.Cast<object>().ToList();
+                using var workbook = new ClosedXML.Excel.XLWorkbook();
+                var worksheet = workbook.Worksheets.Add("Report");
+                if (rows.Count == 0)
+                {
+                    worksheet.Cell(1, 1).Value = "No records";
+                }
+                else
+                {
+                    var properties = rows[0].GetType().GetProperties();
+                    for (int column = 0; column < properties.Length; column++)
+                        worksheet.Cell(1, column + 1).Value = properties[column].Name;
+
+                    for (int rowIndex = 0; rowIndex < rows.Count; rowIndex++)
+                    {
+                        for (int column = 0; column < properties.Length; column++)
+                        {
+                            var value = properties[column].GetValue(rows[rowIndex]);
+                            worksheet.Cell(rowIndex + 2, column + 1).Value = ToExcelText(value);
+                        }
+                    }
+                    worksheet.Columns().AdjustToContents();
+                }
+
+                workbook.SaveAs(saveFileDialog.FileName);
+                MessageBox.Show($"Report saved to {saveFileDialog.FileName}", "Success", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"Error exporting report: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private static string ToExcelText(object? value)
+        {
+            var text = value?.ToString() ?? string.Empty;
+            if (text.Length > 0 && text[0] is '=' or '+' or '-' or '@' or '\t' or '\r')
+                return "'" + text;
+            return text;
         }
 
         private void PrintLetterhead_Click(object sender, RoutedEventArgs e)

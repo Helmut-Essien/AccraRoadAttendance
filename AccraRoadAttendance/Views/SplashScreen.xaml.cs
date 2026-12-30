@@ -63,20 +63,21 @@ namespace AccraRoadAttendance.Views
                     // Optionally update UI to show sync success
                     //StatusText.Text = "Synchronization complete.";
                 }
-                catch (Exception ex)
+                catch (Exception)
                 {
-                    //StatusText.Text = "Sync failed.";
-                    ////MessageBox.Show($"Sync failed: {ex.Message}", "Sync Error", MessageBoxButton.OK, MessageBoxImage.Error);
-                    MessageBox.Show(ex.ToString(), "Sync Error", MessageBoxButton.OK, MessageBoxImage.Error);
-
+                    StatusText.Text = "Sync failed. Continuing with local data.";
+                    MessageBox.Show(
+                        "Could not synchronize with the cloud. You can keep working with local data and try Sync later.",
+                        "Sync unavailable",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Warning);
                 }
             }
             else
             {
-                StatusText.Text = "No internet! Skipping sync.";
-                //MessageBox.Show("No internet connection. Data may not be up to date.", "Offline Mode", MessageBoxButton.OK, MessageBoxImage.Warning);
+                StatusText.Text = "No internet connection. Skipping sync.";
                 await Task.Delay(1000);
-                StatusText.Text = "Offline Mode!!..Data may not be up to date";
+                StatusText.Text = "Offline mode. Data may not be up to date.";
             }
             // Wait to show the final message, then transition
             await Task.Delay(1000);
@@ -86,7 +87,7 @@ namespace AccraRoadAttendance.Views
         
         public async Task FadeOutAsync()
         {
-            var tcs = new TaskCompletionSource<object>();
+            var tcs = new TaskCompletionSource<object?>();
             Dispatcher.Invoke(() =>
             {
                 var fadeOut = (Storyboard)this.Resources["FadeOutStoryboard"];

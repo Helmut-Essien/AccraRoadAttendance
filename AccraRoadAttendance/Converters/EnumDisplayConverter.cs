@@ -19,7 +19,7 @@ namespace AccraRoadAttendance.Converters
                 var field = enumValue.GetType().GetField(enumValue.ToString());
                 if (field != null)
                 {
-                    var attribute = (DisplayAttribute)Attribute.GetCustomAttribute(field, typeof(DisplayAttribute));
+                    var attribute = Attribute.GetCustomAttribute(field, typeof(DisplayAttribute)) as DisplayAttribute;
                     return attribute?.Name ?? enumValue.ToString();
                 }
             }

@@ -16,9 +16,17 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
+        <TextBlock
+            Grid.Row="0"
+            Margin="4,8,0,12"
+            FontSize="28"
+            FontWeight="SemiBold"
+            Foreground="{DynamicResource MaterialDesignBody}"
+            Text="Users" />
+
         <!--  Add User Section  -->
         <materialDesign:Card
-            Grid.Row="0"
+            Grid.Row="1"
             Margin="0,0,0,10"
             materialDesign:ElevationAssist.Elevation="Dp2">
             <StackPanel Margin="10">
@@ -27,59 +35,39 @@
                     FontSize="20"
                     FontWeight="Bold"
                     Foreground="{DynamicResource MaterialDesignBody}"
-                    Text="Add New User" />
+                    Text="Add new user" />
 
-                <!--  Member Search  -->
-                <StackPanel Orientation="Horizontal">
-
+                <WrapPanel>
                     <TextBox
                         x:Name="searchTextBox"
                         Width="300"
-                        Margin="0,0,10,0"
-                        materialDesign:HintAssist.Hint="Search members..."
+                        Margin="0,0,10,8"
+                        materialDesign:HintAssist.Hint="Search members"
                         materialDesign:TextFieldAssist.HasLeadingIcon="True"
                         materialDesign:TextFieldAssist.LeadingIcon="AccountSearch"
                         Foreground="{DynamicResource MaterialDesignBody}"
+                        Style="{StaticResource MaterialDesignOutlinedTextBox}"
                         TextChanged="SearchTextBox_TextChanged" />
 
                     <ComboBox
                         x:Name="roleComboBox"
-                        Width="150"
-                        materialDesign:HintAssist.Hint="Select Role"
+                        Width="180"
+                        Margin="0,0,0,8"
+                        materialDesign:HintAssist.Hint="Select role"
                         DisplayMemberPath="Name"
-                        Foreground="{DynamicResource MaterialDesignBody}"/>
-                </StackPanel>
+                        Foreground="{DynamicResource MaterialDesignBody}"
+                        Style="{StaticResource MaterialDesignOutlinedComboBox}" />
+                </WrapPanel>
 
-                <!--  Search Results  -->
                 <ListBox
                     x:Name="membersListBox"
                     MaxHeight="150"
                     Margin="0,10"
                     DisplayMemberPath="FullName"
                     Foreground="{DynamicResource MaterialDesignBody}"
-                    SelectionChanged="MembersListBox_SelectionChanged" />
+                    SelectionChanged="MembersListBox_SelectionChanged"
+                    Visibility="Collapsed" />
 
-                <!--  User Creation Form  -->
-                <!--<StackPanel x:Name="userFormPanel" Visibility="Collapsed">
-                    <TextBox
-                        x:Name="emailTextBox"
-                        Margin="0,10"
-                        materialDesign:HintAssist.Hint="Email"
-                        Style="{StaticResource MaterialDesignOutlinedTextBox}" />
-
-                    <PasswordBox
-                        x:Name="passwordBox"
-                        Margin="0,10"
-                        materialDesign:HintAssist.Hint="Password"
-                        Style="{StaticResource MaterialDesignOutlinedPasswordBox}" />
-
-                    <Button
-                        Margin="0,10"
-                        HorizontalAlignment="Right"
-                        Click="AddUser_Click"
-                        Content="Create User"
-                        Style="{StaticResource MaterialDesignOutlinedButton}" />
-                </StackPanel>-->
                 <StackPanel x:Name="userFormPanel" Visibility="Collapsed">
                     <TextBox
                         x:Name="emailTextBox"
@@ -114,6 +102,7 @@
                             HorizontalAlignment="Right"
                             VerticalAlignment="Center"
                             Checked="TogglePasswordVisibility_Checked"
+                            ToolTip="Show or hide password"
                             Unchecked="TogglePasswordVisibility_Unchecked">
                             <materialDesign:PackIcon Kind="Eye" />
                         </ToggleButton>
@@ -123,9 +112,9 @@
                         Margin="0,10"
                         HorizontalAlignment="Right"
                         Click="AddUser_Click"
-                        Content="Create User"
-                        Style="{StaticResource MaterialDesignOutlinedButton}" 
-                        Foreground="{DynamicResource MaterialDesignBody}"/>
+                        Content="Create user"
+                        Foreground="White"
+                        Style="{StaticResource MaterialDesignRaisedButton}" />
                 </StackPanel>
             </StackPanel>
         </materialDesign:Card>
@@ -135,11 +124,21 @@
             <DataGrid
                 x:Name="usersDataGrid"
                 AutoGenerateColumns="False"
-                IsReadOnly="True">
+                CellStyle="{DynamicResource DataGridCellStyle1}"
+                ColumnHeaderStyle="{DynamicResource DataGridColumnHeaderStyle1}"
+                IsReadOnly="True"
+                RowStyle="{DynamicResource DataGridRowStyle1}"
+                Style="{DynamicResource DataGridStyle1}">
                 <DataGrid.Columns>
-                    <DataGridTextColumn Binding="{Binding User.UserName}" Header="Username" />
-                    <DataGridTextColumn Binding="{Binding User.Member.FullName}" Header="Member Name" />
-                    <DataGridTemplateColumn Header="Roles">
+                    <DataGridTextColumn
+                        Width="*"
+                        Binding="{Binding User.UserName}"
+                        Header="Username" />
+                    <DataGridTextColumn
+                        Width="*"
+                        Binding="{Binding User.Member.FullName}"
+                        Header="Member name" />
+                    <DataGridTemplateColumn Width="160" Header="Roles">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate>
                                 <ComboBox
@@ -150,7 +149,7 @@
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTemplateColumn Header="Actions">
+                    <DataGridTemplateColumn Width="220" Header="Actions">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate>
                                 <StackPanel Orientation="Horizontal">
@@ -159,13 +158,14 @@
                                         Click="SaveRole_Click"
                                         Content="Update role"
                                         Style="{StaticResource MaterialDesignToolButton}"
-                                        Foreground="{DynamicResource MaterialDesignBody}"/>
+                                        ToolTip="Save the selected role" />
                                     <Button
                                         Margin="2"
                                         Click="DeleteUser_Click"
                                         Content="Delete"
+                                        Foreground="#D32F2F"
                                         Style="{StaticResource MaterialDesignToolButton}"
-                                        Foreground="{DynamicResource MaterialDesignBody}"/>
+                                        ToolTip="Delete this user" />
                                 </StackPanel>
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>

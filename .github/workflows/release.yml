@@ -1,0 +1,292 @@
+name: Release ClickOnce
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/master'
+    runs-on: windows-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - uses: microsoft/setup-msbuild@v2
+
+      - name: Resolve and guard version
+        id: version
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $profilePath = "AccraRoadAttendance\Properties\PublishProfiles\ClickOnceProfile.pubxml"
+          if (-not (Test-Path $profilePath)) { throw "Missing $profilePath" }
+
+          $xml = [xml](Get-Content $profilePath -Raw)
+          $groups = @($xml.Project.PropertyGroup)
+          $revNode = $groups | Where-Object { $_.ApplicationRevision } | Select-Object -First 1
+          $verNode = $groups | Where-Object { $_.ApplicationVersion } | Select-Object -First 1
+          if (-not $revNode -or -not $verNode) {
+            throw "ClickOnceProfile.pubxml must set ApplicationVersion and ApplicationRevision."
+          }
+          $rev = [string]$revNode.ApplicationRevision
+          $verPattern = ([string]$verNode.ApplicationVersion).Trim()
+          if ($verPattern -match '^(\d+)\.(\d+)\.(\d+)\.\*$') {
+            $version = "$($Matches[1]).$($Matches[2]).$($Matches[3]).$($rev.Trim())"
+          } elseif ($verPattern -match '^\d+\.\d+\.\d+\.\d+$') {
+            $version = $verPattern
+          } else {
+            throw "Unsupported ApplicationVersion '$verPattern'. Use 1.0.0.* with ApplicationRevision, or a four-part version."
+          }
+          if ($version -notmatch '^\d+\.\d+\.\d+\.\d+$') {
+            throw "Resolved ClickOnce version '$version' is not four-part."
+          }
+          $folder = "AccraRoadAttendance_$($version.Replace('.', '_'))"
+          $liveUrl = "https://helmut-essien.github.io/AccraRoadAttendance/AccraRoadAttendance.application"
+          $floor = [version]"1.0.0.54"
+          $live = $floor
+          try {
+            $resp = Invoke-WebRequest -Uri $liveUrl -UseBasicParsing -TimeoutSec 30
+            $text = $resp.Content
+            if ($text -isnot [string]) {
+              $text = [System.Text.Encoding]::UTF8.GetString($text)
+            }
+            if ($text -notmatch 'assemblyIdentity[^>]*version="([\d.]+)"') {
+              throw "Live URL did not contain a ClickOnce assemblyIdentity version."
+            }
+            $live = [version]$Matches[1]
+          } catch {
+            $status = $null
+            if ($_.Exception.Response) {
+              $status = [int]$_.Exception.Response.StatusCode
+            }
+            if ($status -eq 404) {
+              Write-Host "Live manifest returned 404; using version floor $floor so existing 1.0.0.54 clients cannot be downgraded."
+              $live = $floor
+            } else {
+              throw "Could not read live deployment manifest: $($_.Exception.Message)"
+            }
+          }
+          if ([version]$version -le $live) {
+            throw "Profile ClickOnce version $version must be greater than live version $live. Bump ApplicationRevision in ClickOnceProfile.pubxml."
+          }
+          Write-Host "Deploying profile version $version (live is $live)"
+          "version=$version" | Add-Content $env:GITHUB_OUTPUT
+          "folder=$folder" | Add-Content $env:GITHUB_OUTPUT
+
+      - name: Restore
+        run: dotnet restore AccraRoadAttendance.sln
+
+      - name: Build
+        run: dotnet build AccraRoadAttendance.sln -c Release --no-restore --nologo
+
+      - name: Install dotnet-ef
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          dotnet tool install --global dotnet-ef --version 10.0.16
+          Add-Content -Path $env:GITHUB_PATH -Value "$env:USERPROFILE\.dotnet\tools"
+
+      - name: Migrate online database
+        shell: pwsh
+        env:
+          PRODUCTION_CONNECTION_STRING: ${{ secrets.PRODUCTION_CONNECTION_STRING }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          if ([string]::IsNullOrWhiteSpace($env:PRODUCTION_CONNECTION_STRING)) {
+            throw "Missing PRODUCTION_CONNECTION_STRING secret."
+          }
+          $efArgs = @(
+            "ef", "database", "update",
+            "--context", "OnlineAttendanceDbContext",
+            "--connection", $env:PRODUCTION_CONNECTION_STRING,
+            "--project", "AccraRoadAttendance/AccraRoadAttendance.csproj",
+            "--startup-project", "AccraRoadAttendance/AccraRoadAttendance.csproj",
+            "--", "--environment", "Production"
+          )
+          & dotnet @efArgs
+
+      - name: Publish ClickOnce
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          Remove-Item -Recurse -Force "AccraRoadAttendance\Installer" -ErrorAction SilentlyContinue
+          msbuild "AccraRoadAttendance\AccraRoadAttendance.csproj" `
+            /t:Publish `
+            /p:Configuration=Release `
+            /p:PublishProfile=ClickOnceProfile `
+            /p:IsRevisionIncremented=False
+
+      - name: Add install page and Pages metadata
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $installer = "AccraRoadAttendance\Installer"
+          $source = "ClickOnceWeb\index.html"
+          if (-not (Test-Path $source)) { throw "Missing $source" }
+          if (-not (Test-Path $installer)) { throw "Missing $installer. Publish did not create the ClickOnce folder." }
+
+          $app = Get-ChildItem $installer -Filter *.application | Select-Object -First 1
+          if (-not $app) { throw "Missing deployment manifest (*.application) in $installer" }
+
+          $manifest = Get-Content $app.FullName -Raw
+          if ($manifest -notmatch 'assemblyIdentity[^>]*version="([\d.]+)"') {
+            throw "Could not read version from $($app.Name)"
+          }
+          $version = $Matches[1]
+
+          $html = (Get-Content $source -Raw).Replace("{{CLICKONCE_VERSION}}", $version)
+          Set-Content -Path (Join-Path $installer "index.html") -Value $html -Encoding utf8
+          New-Item -Path (Join-Path $installer ".nojekyll") -ItemType File -Force | Out-Null
+
+      - name: Validate publish output
+        shell: pwsh
+        env:
+          PRODUCTION_CONNECTION_STRING: ${{ secrets.PRODUCTION_CONNECTION_STRING }}
+          EXPECTED_VERSION: ${{ steps.version.outputs.version }}
+          VERSION_FOLDER: ${{ steps.version.outputs.folder }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $installer = "AccraRoadAttendance\Installer"
+          $pagesUrl = "https://helmut-essien.github.io/AccraRoadAttendance/AccraRoadAttendance.application"
+          $required = @(
+            "setup.exe",
+            "index.html",
+            "AccraRoadAttendance.application",
+            ".nojekyll"
+          )
+          foreach ($name in $required) {
+            $path = Join-Path $installer $name
+            if (-not (Test-Path $path)) { throw "Missing $path" }
+          }
+
+          $versionDir = Join-Path $installer "Application Files\$env:VERSION_FOLDER"
+          if (-not (Test-Path $versionDir -PathType Container)) {
+            throw "Missing version folder $versionDir"
+          }
+
+          $manifest = Get-Content (Join-Path $installer "AccraRoadAttendance.application") -Raw
+          if ($manifest -notmatch 'assemblyIdentity[^>]*version="([\d.]+)"') {
+            throw "Could not read version from AccraRoadAttendance.application"
+          }
+          if ($Matches[1] -ne $env:EXPECTED_VERSION) {
+            throw "Published manifest version '$($Matches[1])' does not match '$($env:EXPECTED_VERSION)'."
+          }
+          if ($manifest -notmatch [regex]::Escape($pagesUrl)) {
+            throw "deploymentProvider codebase is not the stable Pages URL."
+          }
+
+          $index = Get-Content (Join-Path $installer "index.html") -Raw
+          if ($index -notmatch [regex]::Escape($env:EXPECTED_VERSION)) {
+            throw "Landing page does not contain the expected version."
+          }
+          if ($index -match '\{\{CLICKONCE_VERSION\}\}') {
+            throw "Landing page still contains the version placeholder."
+          }
+
+          $forbiddenNames = @(
+            "appsettings.Development.json",
+            "appsettings.Development.json.deploy",
+            "launchSettings.json",
+            "launchSettings.json.deploy"
+          )
+          Get-ChildItem $installer -Recurse -File | ForEach-Object {
+            if ($forbiddenNames -contains $_.Name) {
+              throw "Published payload must not include $($_.Name)"
+            }
+            if ($_.Extension -in @(".pfx", ".pubxml")) {
+              throw "Published payload must not include $($_.Name)"
+            }
+          }
+
+          $settingsCandidates = @(
+            (Join-Path $versionDir "appsettings.json.deploy"),
+            (Join-Path $versionDir "appsettings.json")
+          )
+          $settingsFile = $settingsCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $settingsFile) {
+            throw "Published payload is missing appsettings.json (needed for LocalDB DefaultConnection)."
+          }
+          $settingsText = Get-Content $settingsFile -Raw
+          if ($settingsText -match '"OnlineConnection"\s*:\s*"([^"]*)"' -and -not [string]::IsNullOrWhiteSpace($Matches[1])) {
+            throw "Published appsettings.json has a non-empty OnlineConnection."
+          }
+
+          $secret = $env:PRODUCTION_CONNECTION_STRING
+          if (-not [string]::IsNullOrWhiteSpace($secret)) {
+            $skipExt = @(".dll", ".exe", ".so", ".dylib", ".pdb", ".a", ".png", ".jpg", ".jpeg", ".ico", ".svg")
+            Get-ChildItem $installer -Recurse -File | ForEach-Object {
+              if ($skipExt -contains $_.Extension.ToLowerInvariant()) { return }
+              $text = [System.IO.File]::ReadAllText($_.FullName)
+              if ($text.Contains($secret)) {
+                throw "Published payload contains PRODUCTION_CONNECTION_STRING."
+              }
+            }
+          }
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: AccraRoadAttendance/Installer
+
+      - id: deployment
+        uses: actions/deploy-pages@v4
+
+      - name: Verify live deployment
+        shell: pwsh
+        env:
+          EXPECTED_VERSION: ${{ steps.version.outputs.version }}
+          VERSION_FOLDER: ${{ steps.version.outputs.folder }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $base = "https://helmut-essien.github.io/AccraRoadAttendance"
+          $manifestUrl = "$base/AccraRoadAttendance.application"
+          $indexUrl = "$base/index.html"
+          $setupUrl = "$base/setup.exe"
+          $appFilesUrl = "$base/Application%20Files/$($env:VERSION_FOLDER)/AccraRoadAttendance.dll.manifest"
+          $deadline = (Get-Date).AddMinutes(5)
+          $lastError = "Live deployment did not converge."
+          do {
+            try {
+              $manifest = Invoke-WebRequest -Uri $manifestUrl -UseBasicParsing -TimeoutSec 30
+              $text = $manifest.Content
+              if ($text -isnot [string]) {
+                $text = [System.Text.Encoding]::UTF8.GetString($text)
+              }
+              if ($text -notmatch 'assemblyIdentity[^>]*version="([\d.]+)"') {
+                throw "Live manifest has no version."
+              }
+              if ($Matches[1] -ne $env:EXPECTED_VERSION) {
+                throw "Live manifest version '$($Matches[1])' does not match '$($env:EXPECTED_VERSION)'."
+              }
+              $null = Invoke-WebRequest -Uri $indexUrl -UseBasicParsing -TimeoutSec 30
+              $null = Invoke-WebRequest -Uri $setupUrl -Method Head -UseBasicParsing -TimeoutSec 30
+              $null = Invoke-WebRequest -Uri $appFilesUrl -Method Head -UseBasicParsing -TimeoutSec 30
+              Write-Host "Live site is serving $env:EXPECTED_VERSION"
+              exit 0
+            } catch {
+              $lastError = $_.Exception.Message
+              Write-Host "Waiting for Pages: $lastError"
+              Start-Sleep -Seconds 15
+            }
+          } while ((Get-Date) -lt $deadline)
+          throw $lastError

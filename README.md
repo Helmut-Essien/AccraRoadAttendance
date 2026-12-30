@@ -1,6 +1,6 @@
 # Accra Road Attendance
 
-A comprehensive desktop application for managing church attendance records, member profiles, and attendance-related reporting for the Accra-Road Congregation.
+A Windows desktop application for managing church member records, attendance, and reports for the Church of Christ - Accra-Road Congregation. The app is built with WPF on .NET 10, stores data locally in SQL Server LocalDB through Entity Framework Core, and can synchronize with a second SQL Server database when an online connection string is configured.
 
 ## Table of Contents
 
@@ -17,1169 +17,652 @@ A comprehensive desktop application for managing church attendance records, memb
 - [Contributing](#contributing)
 - [License](#license)
 - [Support](#support)
+- [Changelog](#changelog)
 
 ## Overview
 
-**Accra Road Attendance** is a modern WPF-based desktop application built with .NET 8 that streamlines attendance management, member administration, and reporting for church organizations. The application features role-based access control, real-time data synchronization with cloud databases, and comprehensive reporting capabilities.
+**Accra Road Attendance** is a single-project WPF desktop application targeting `net10.0-windows`. It provides:
+
+- A dashboard with membership totals, last Sunday attendance and offering, a six-Sunday attendance chart, and members absent for two weeks or more.
+- Member registration, editing, details, activation/deactivation, photo storage, and Excel import.
+- Attendance marking for four service types, with per-member status, notes, visitor/children counts, offering, and service theme.
+- Seven report types with on-screen preview, PDF output using the church letterhead, and Excel export.
+- Role-based sign-in using ASP.NET Core Identity with `Admin` and `User` roles.
+- Two-way synchronization between a local SQL Server database and an online SQL Server database.
+
+Current implementation notes:
+
+- The runtime database provider is SQL Server (`UseSqlServer`). The SQLite package is referenced in the project but is not used.
+- Google Drive photo synchronization exists as commented-out code and is not registered in dependency injection. Member photos are stored locally.
+- There is no automated test project in the repository.
 
 ## Key Features
 
+### Dashboard
+
+- Animated totals for all members, men, and women.
+- Latest Sunday service figures: date, total present, men, women, and offering formatted in Ghanaian cedis (`en-GH`).
+- Bar chart of attendance for the most recent six Sunday services.
+- Absentee list for active members whose last present attendance was more than 14 days ago, or who have never been marked present and have been members for more than 14 days. New members within their first 14 days are excluded.
+
 ### Member Management
-- **Member Registration**: Add and maintain detailed member profiles with personal, contact, and family information
-- **Profile Management**: Edit member details, update status (active/inactive), and manage photographs
-- **Advanced Filtering**: Search and filter members by various criteria
-- **Membership Tracking**: Track membership start dates, baptism history, and family connections
+
+- Member directory with status filter (`Active` by default, plus `Inactive` and `All`).
+- Search by first name, last name, other names, full name, phone, email, or zone.
+- Pagination sized from the available grid height; the toolbar actions wrap when the window is narrow.
+- Add, edit, view details, delete, and activate/deactivate members. Deleting a member also deletes their attendance records.
+- Member details view with PDF profile output.
+- Excel template download and import with validation preview.
+- Local profile photo storage under `%LocalAppData%\AccraRoadAttendance\ProfilePictures`.
 
 ### Attendance Management
-- **Service Attendance**: Mark and track attendance across multiple service types (Sunday morning, evening, midweek, etc.)
-- **Attendance Status**: Record presence, absence, and late arrivals
-- **Service Themes**: Document service themes and additional notes
-- **Visitor & Children Tracking**: Record visitor counts, children attendance, and offerings
 
-### Reporting System
-Comprehensive report generation capabilities:
-- **Individual Attendance Reports**: Detailed attendance history per member
-- **Church Attendance Summary**: Overall attendance statistics by service type
-- **Service Type Reports**: Attendance breakdowns by service category
-- **Demographic Reports**: Gender-based attendance analysis
-- **Offering Reports**: Financial contribution tracking
-- **Visitor Reports**: Visitor and newcomer tracking
-- **Absentee Reports**: Identify members with low attendance rates
-- **PDF Export**: Generate professional PDF reports with church letterhead and formatting
+- Service types: Sunday Service, Wednesday Prayer, Thursday Bible Study, and Special Event.
+- Loads active members for the selected date and service type; members default to `Absent` when no record exists.
+- Per-member status values: `Present`, `Absent`, and `Excused`, plus optional notes.
+- Live totals for total present, male present, female present, visitors, and children.
+- Save flow collects visitors, children, offering amount, and service theme in a dialog prefilled with previously saved values.
+- Saves attendance records and the matching `ChurchAttendanceSummary` in one database transaction.
+- Prompts before overwriting existing attendance for the same date and service type, and warns before discarding unsaved changes when switching date or service type.
+- Search and pagination over the attendance list.
+
+### Reporting
+
+Seven report types are available on the Reports page:
+
+1. Individual Attendance
+2. Church Attendance Summary
+3. Service Type Report
+4. Demographic Report
+5. Offering Report
+6. Visitor and Newcomer Report
+7. Absentee Report
+
+Report actions:
+
+- **Generate report** displays the results in the report grid.
+- **Print to PDF** saves the generated report as a PDF with church letterhead and footer using MigraDoc.
+- **Export to Excel** writes the generated rows to `.xlsx` using ClosedXML. Text values that begin with `=`, `+`, `-`, `@`, tab, or carriage return are prefixed with an apostrophe to prevent formula injection.
+- **Print letterhead** creates a PDF containing only the church letterhead.
+
+Report-specific parameters:
+
+- Individual Attendance requires a member and date range.
+- Service Type Report also requires a service type.
+- Absentee Report accepts an absent threshold percentage (default `50`, valid range `0`-`100`).
+- Other reports use a start and end date.
 
 ### Data Synchronization
-- **Cloud Sync**: Automatic synchronization with online database
-- **Offline Mode**: Full functionality available offline with automatic sync when connection restored
-- **Internet Detection**: Automatic internet availability checking
-- **Progress Tracking**: Real-time sync progress reporting
+
+- Manual **Sync data** button in the main window, plus an automatic sync attempt during startup when the internet check succeeds.
+- Synchronization runs `PushLocalChanges` before `PullOnlineChanges` for members, attendances, and attendance summaries.
+- Changes are compared by `LastModified` timestamps (`LastModified`, `AttendanceLastModified`, and `SummaryLastModified`).
+- The local `SyncMetadata` table stores the `LastSyncTime` key.
+- Sync retries failed attempts up to three times with a delay and reports progress. If sync fails, the app continues with local data.
+- Photos are not uploaded or downloaded by the active sync implementation.
 
 ### User Management
-- **Role-Based Access Control**: Admin and User roles with granular permissions
-- **User Accounts**: Create, edit, and manage user accounts
-- **Admin Only Features**: User management restricted to administrators
-- **Current User Tracking**: Track logged-in user and their permissions
+
+- Accessible only to users in the `Admin` role. The navigation item is hidden for other users, and the handler also checks the role.
+- Create a user by searching for a member who does not already have an account, choosing a role, confirming the email, and setting a password.
+- User accounts are linked to a member through the optional `MemberId` foreign key.
+- Change a user's role or delete a user from the users grid.
+- Seeded roles: `Admin` and `User`.
 
 ### User Experience
-- **Dark/Light Theme**: Toggle between dark and light color schemes
-- **Responsive UI**: Material Design styling with smooth animations
-- **Pagination**: Efficient data navigation with customizable page sizes
-- **Search & Filter**: Quick member and record lookup
-- **Intuitive Navigation**: Tab-based navigation between modules
+
+- Material Design styling with `Blue` primary and `Lime` secondary colors; light theme is the default.
+- Dark/light toggle on the login window and main window. The selection is kept for the current session.
+- Custom window chrome with minimize, maximize/restore, and close controls.
+- Password visibility toggles and Enter-key navigation on the login form.
+- Dialogs and destructive actions ask for confirmation (delete, deactivate, logout, exit, discarding unsaved attendance).
 
 ## Technology Stack
 
 | Component | Technology |
-|-----------|-----------|
-| **Framework** | .NET 8 |
-| **Language** | C# 12.0 |
-| **Desktop UI** | Windows Presentation Foundation (WPF) |
-| **Database** | SQL Server (Local & Cloud) |
-| **ORM** | Entity Framework Core |
-| **Authentication** | ASP.NET Core Identity |
-| **Reporting** | MigraDoc (PDF generation) |
-| **Cloud Storage** | Google Drive API (member photos) |
-| **UI Components** | Material Design Themes for WPF |
-| **Dependency Injection** | Microsoft.Extensions.DependencyInjection |
+|-----------|------------|
+| Framework | .NET 10 (`net10.0-windows`) |
+| UI | WPF (Windows Presentation Foundation) |
+| Language | C# with nullable reference types and implicit usings enabled |
+| Local database | SQL Server / SQL Server LocalDB |
+| ORM | Entity Framework Core 10.0.16 |
+| Authentication | ASP.NET Core Identity (`IdentityDbContext<User>`) |
+| Hosting / DI | Microsoft.Extensions.Hosting 10.0.16 |
+| UI styling | MaterialDesignThemes 5.2.1, MaterialDesignColors 5.2.1 |
+| Icons | MahApps.Metro.IconPacks.Material 5.1.0 |
+| Excel | ClosedXML 0.104.2 |
+| PDF | PDFsharp-MigraDoc 6.1.1 |
+| IDs | NUlid 1.7.3 |
+| SVG | SharpVectors 1.8.4.2 |
+| MVVM helpers | CommunityToolkit.Mvvm 8.4.0 |
+| Google Drive | Google.Apis.Drive.v3 1.69.0 (referenced, not wired into the running app) |
 
 ## Project Structure
 
-```
+```text
 AccraRoadAttendance/
-├── Views/
-│   ├── MainWindow.xaml                          # Main application shell
-│   ├── MainWindow.xaml.cs                       # Main window code-behind
-│   ├── SplashScreen.xaml                        # Startup splash screen
-│   ├── SplashScreen.xaml.cs                     # Splash screen code-behind
-│   ├── Login.xaml                               # Login window
-│   ├── Login.xaml.cs                            # Login code-behind
-│   ├── LogoSplashWindow.xaml                    # Logo splash window
-│   ├── LogoSplashWindow.xaml.cs                 # Logo splash code-behind
-│   │
-│   └── Pages/
-│       ├── Dashboard/
-│       │   ├── Dashboard.xaml                   # Dashboard/home page
-│       │   └── Dashboard.xaml.cs                # Dashboard code-behind
-│       │
-│       ├── Attendance/
-│       │   ├── MarkAttendance.xaml              # Attendance marking UI
-│       │   ├── MarkAttendance.xaml.cs           # Attendance code-behind
-│       │   └── VisitorsInputWindow.xaml         # Visitor input dialog
-│       │
-│       ├── Members/
-│       │   ├── Members.xaml                     # Members list/management
-│       │   ├── Members.xaml.cs                  # Members code-behind
-│       │   ├── AddMembers.xaml                  # Add new member form
-│       │   ├── AddMembers.xaml.cs               # Add members code-behind
-│       │   ├── EditMembers.xaml                 # Edit member form
-│       │   ├── EditMembers.xaml.cs              # Edit members code-behind
-│       │   ├── MemberDetails.xaml               # Member detail view
-│       │   └── MemberDetails.xaml.cs            # Member details code-behind
-│       │
-│       ├── Reports/
-│       │   ├── ReportsPage.xaml                 # Reports generation UI
-│       │   ├── ReportsPage.xaml.cs              # Reports code-behind
-│       │   └── ReportGenerator.cs               # PDF report generation logic
-│       │
-│       └── Users/
-│           ├── UsersManagement.xaml             # User management UI
-│           └── UsersManagement.xaml.cs          # User management code-behind
-│
-├── Services/
-│   ├── INavigationService.cs                    # Navigation service interface
-│   ├── NavigationService.cs                     # Navigation service implementation
-│   ├── CurrentUserService.cs                    # Current user session tracking
-│   ├── GoogleDriveService.cs                    # Google Drive API integration
-│   ├── SyncService.cs                           # Database synchronization service
-│   └── IParameterReceiver.cs                    # Parameter receiver interface
-│
-├── Data/
-│   ├── AttendanceDbContext.cs                   # Local database context
-│   └── OnlineAttendanceDbContext.cs             # Online database context
-│
-├── Models/
-│   ├── Member.cs                                # Member model
-│   ├── Attendance.cs                            # Attendance record model
-│   ├── ChurchAttendanceSummary.cs               # Attendance summary model
-│   ├── User.cs                                  # User account model
-│   └── ServiceType.cs                           # Service type enumeration
-│
-├── Resources/
-│   ├── service_key.enc                          # Encrypted Google Drive credentials
-│   └── (Configuration files)
-│
-├── AppImages/
-│   ├── CLogoc.png                               # Logo (light theme)
-│   ├── CLogocw.png                              # Logo (dark theme)
-│   ├── CLogoCropped.png                         # Cropped logo for reports
-│   └── (Other image assets)
-│
-├── Migrations/
-│   ├── [YYYYMMDDHHmmss]_InitialCreate.cs        # Initial database migration
-│   ├── [YYYYMMDDHHmmss]_AddMemberFields.cs      # Add member fields migration
-│   ├── [YYYYMMDDHHmmss]_AddAttendanceFields.cs  # Add attendance fields migration
-│   └── (More migration files)                   # Additional migrations
-│
-├── Properties/
-│   ├── PublishProfiles/
-│   │   ├── ClickOnceProfile.pubxml              # ClickOnce publish profile 1
-│   │   └── ClickOnceProfile2.pubxml             # ClickOnce publish profile 2
-│   ├── launchSettings.json                      # Launch settings
-│   └── AssemblyInfo.cs                          # Assembly information
-│
-├── App.xaml                                     # Application XAML configuration
-├── App.xaml.cs                                  # Application code-behind
-├── appsettings.json                             # Application settings (database connections)
-├── appsettings.Development.json                 # Development environment settings
-├── appsettings.Production.json                  # Production environment settings
-├── AccraRoadAttendance.csproj                   # Project file
-├── README.md                                    # This file
-├── LICENSE                                      # MIT License
-└── .gitignore                                   # Git ignore rules
+|-- AccraRoadAttendance.sln
+|-- README.md
+|-- REVIEW_LOG.md
+|-- ClickOnceWeb/index.html                 # GitHub Pages install landing page
+|-- Installer/                              # ClickOnce publish output folder
+|-- .github/workflows/ci.yml                # Release compile on pull requests and master
+|-- .github/workflows/release.yml           # .NET 10 ClickOnce release to GitHub Pages
+`-- AccraRoadAttendance/
+    |-- AccraRoadAttendance.csproj
+    |-- App.xaml / App.xaml.cs              # Theme resources, DI host, startup
+    |-- appsettings.json                    # Base configuration
+    |-- appsettings.Development.json        # Development overrides
+    |-- AppImages/                          # Logos, icons, and UI images
+    |-- Converters/                         # Value converters for XAML binding
+    |-- Data/
+    |   |-- AttendanceDbContext.cs          # Local database context
+    |   |-- OnlineAttendanceDbContext.cs    # Online sync database context
+    |   |-- DesignTimeDbContextFactory.cs
+    |   `-- OnlineAttendanceDbContextFactory.cs
+    |-- Migrations/
+    |   |-- ...                             # OnlineAttendanceDbContext migrations
+    |   `-- AttendanceDb/
+    |       `-- ...                         # AttendanceDbContext migrations
+    |-- Models/
+    |   |-- Member.cs
+    |   |-- Attendance.cs
+    |   |-- ChurchAttendanceSummary.cs
+    |   |-- User.cs
+    |   `-- SyncMetadata.cs
+    |-- Properties/
+    |   |-- launchSettings.json             # Sets DOTNET_ENVIRONMENT=Development
+    |   `-- PublishProfiles/
+    |       |-- ClickOnceProfile.pubxml
+    |       `-- ClickOnceProfile2.pubxml
+    |-- Resources/
+    |   |-- client_secret.enc
+    |   |-- service_key.enc
+    |   `-- encrypt.txt
+    |-- Services/
+    |   |-- CurrentUserService.cs           # Signed-in user session and role checks
+    |   |-- GoogleDriveService.cs           # Present but not registered/used
+    |   |-- INavigationService.cs           # Navigation interface, implementation, IParameterReceiver
+    |   |-- MemberImportService.cs          # Excel template and import validation
+    |   `-- SyncService.cs                  # Local/online database sync
+    `-- Views/
+        |-- Login.xaml(.cs)
+        |-- LogoSplashWindow.xaml(.cs)
+        |-- SplashScreen.xaml(.cs)
+        |-- MainWindow.xaml(.cs)
+        `-- Pages/
+            |-- Dashboard/Dashboard.xaml(.cs)
+            |-- Attendance/
+            |   |-- MarkAttendance.xaml(.cs)
+            |   `-- VisitorsInputWindow.xaml(.cs)
+            |-- Members/
+            |   |-- Members.xaml(.cs)
+            |   |-- AddMembers.xaml(.cs)
+            |   |-- EditMembers.xaml(.cs)
+            |   |-- MemberDetails.xaml(.cs)
+            |   |-- ImportMembersWindow.xaml(.cs)
+            |-- Reports/
+            |   |-- ReportsPage.xaml(.cs)
+            |   `-- ReportGenerator.cs
+            `-- Users/UsersManagement.xaml(.cs)
 ```
 
 ### Key Directories Explained
 
-#### `/Views`
-Contains all WPF window and page definitions with their code-behind files. Organized by feature modules (Dashboard, Attendance, Members, Reports, Users).
+#### `Views/`
 
-#### `/Services`
-Business logic layer containing:
-- Navigation service for page routing
-- User session management
-- Database synchronization
-- Google Drive API integration
+All WPF windows and pages, organized by feature. `MainWindow` is the shell; pages are `UserControl`s loaded into its content area by `INavigationService`.
 
-#### `/Data`
-Entity Framework Core database contexts:
-- `AttendanceDbContext`: Local database
-- `OnlineAttendanceDbContext`: Cloud database for syncing
+#### `Services/`
 
-#### `/Models`
-Data model classes representing database entities and domain objects.
+- `CurrentUserService` validates credentials through `UserManager<User>` and stores the current claims principal for the session.
+- `SyncService` pushes local changes to `OnlineAttendanceDbContext` and pulls online changes back into `AttendanceDbContext`.
+- `MemberImportService` creates the Excel template and validates import rows.
+- `INavigationService.cs` contains `INavigationService`, the `NavigationService` implementation, and `IParameterReceiver`.
+- `GoogleDriveService` is present in the codebase but not registered or called by the active code paths.
 
-#### `/Migrations`
-Entity Framework Core migration files for database schema versioning.
+#### `Data/`
 
-#### `/Resources`
-Application resources including encrypted credentials and configuration files.
+- `AttendanceDbContext` is the local runtime database context and also contains Identity tables.
+- `OnlineAttendanceDbContext` mirrors the sync schema for the online database.
+- Design-time factories read connection strings from `appsettings.json` (and environment-specific configuration where supported).
 
-#### `/AppImages`
-Image assets used throughout the application (logos, icons).
+#### `Models/`
 
-#### `/Properties`
-Project properties, publish profiles, and assembly information.
+EF Core entities: `Member`, `Attendance`, `ChurchAttendanceSummary`, `User` (extends `IdentityUser`), and `SyncMetadata`.
+
+#### `Migrations/`
+
+- `Migrations/` contains migrations for `OnlineAttendanceDbContext`.
+- `Migrations/AttendanceDb/` contains migrations for `AttendanceDbContext`.
+
+Startup applies local migrations automatically. Online migrations are not applied by application startup.
+
+#### `Resources/` and `AppImages/`
+
+- `AppImages/` holds logos and other packaged image assets, including light/dark logo variants used by the login and main windows.
+- `Resources/` holds encrypted Google Drive credential files and `encrypt.txt`. The active app does not use Google Drive photo sync.
+
+#### `Properties/`
+
+Contains `launchSettings.json` (sets `DOTNET_ENVIRONMENT=Development` for Visual Studio) and the ClickOnce publish profiles.
 
 ## Installation
 
 ### Prerequisites
-- **Windows 10** or later (Windows 11 recommended)
-- **.NET 8 Runtime** (v8.0 or higher) OR **.NET 8 SDK** for development
-- **SQL Server 2019+** or **SQL Server LocalDB** (included with Visual Studio)
-- **Visual Studio 2022** (Community, Professional, or Enterprise edition)
-  - Workload: **.NET desktop development**
-  - Workload: **Data storage and processing**
-- **Internet connection** (for first-time data sync and Google Drive integration)
-- **Minimum 500 MB** free disk space (database and application files)
 
-### System Requirements
+- Windows 10 or later (Windows 11 recommended) to run the WPF app.
+- .NET 10 SDK for development and building.
+- .NET 10 Desktop Runtime for running published builds.
+- SQL Server LocalDB (2019 Express LocalDB or later) or another SQL Server instance for the local database. LocalDB is installed with the Visual Studio .NET desktop workload.
+- Visual Studio 2022 with the **.NET desktop development** workload, or the .NET CLI.
+- Optional: a reachable SQL Server online database if you want synchronization.
 
-| Component | Minimum | Recommended |
-|-----------|---------|-------------|
-| **OS** | Windows 10 (Build 19041) | Windows 11 Pro/Enterprise |
-| **.NET** | 8.0 Runtime | 8.0 SDK |
-| **RAM** | 2 GB | 4 GB+ |
-| **CPU** | Dual-core 2.0 GHz | Quad-core 2.5 GHz+ |
-| **Storage** | 500 MB | 1 GB |
-| **SQL Server** | LocalDB (2019) | SQL Server 2019+ Express/Full |
+### Setup
 
-### Step-by-Step Setup
+1. Clone the repository and open `AccraRoadAttendance.sln` in Visual Studio, or use the CLI from the repository root.
 
-#### 1. Clone the Repository
+2. Restore packages:
 
-```bash
-git clone https://github.com/Helmut-Essien/AccraRoadAttendance.git
-cd AccraRoadAttendance
-```
+   ```bash
+   dotnet restore AccraRoadAttendance.sln
+   ```
 
-#### 2. Open in Visual Studio
+3. Configure connection strings in `AccraRoadAttendance/appsettings.json` (or use an environment-specific file or user secrets). The default local connection uses LocalDB:
 
-1. Open **Visual Studio 2022**
-2. Click **File** → **Open** → **Project/Solution**
-3. Navigate to the cloned directory and select `AccraRoadAttendance.csproj`
-4. Wait for Visual Studio to load the project and restore NuGet packages
+   ```json
+   {
+     "ConnectionStrings": {
+       "DefaultConnection": "Data Source=(LocalDB)\\MSSQLLocalDB;Initial Catalog=AttendanceDb;Integrated Security=True;Trusted_Connection=True;",
+       "OnlineConnection": ""
+     }
+   }
+   ```
 
-**Verify Workloads:**
-- Go to **Tools** → **Get Tools and Features**
-- Ensure these workloads are installed:
-  - **.NET desktop development**
-  - **Data storage and processing**
+   Set `OnlineConnection` to a valid SQL Server connection string only if you want online synchronization. Do not commit real credentials.
 
-#### 3. Configure Database Connection
+4. Build and run:
 
-Edit `appsettings.json` in the project root:
+   ```bash
+   dotnet build AccraRoadAttendance.sln -c Release --nologo
+   dotnet run --project AccraRoadAttendance/AccraRoadAttendance.csproj
+   ```
 
-```json
-{
-  "ConnectionStrings": {
-    "DefaultConnection": "Data Source=(LocalDB)\\MSSQLLocalDB;Initial Catalog=AttendanceDb;Integrated Security=True;Trusted_Connection=True;",
-    "OnlineConnection": "Server=your-server;Database=your-database;User Id=your-username;Password=your-password;Encrypt=True;TrustServerCertificate=True;MultipleActiveResultSets=True;"
-  }
-}
-```
+   In Visual Studio, press **F5** with the `AccraRoadAttendance` launch profile. The profile sets `DOTNET_ENVIRONMENT=Development`.
 
-**For LocalDB (Default):**
-- The connection string above works with Windows authentication
-- SQL Server LocalDB must be installed with Visual Studio
-
-**For Remote SQL Server:**
-- Update `Server` with your server address
-- Update `Database` with your database name
-- Update `User Id` and `Password` with valid credentials
-
-#### 4. Install Dependencies
-
-```bash
-dotnet restore
-```
-
-Or in Visual Studio:
-- **Tools** → **NuGet Package Manager** → **Package Manager Console**
-- Run: `Update-Package`
-
-#### 5. Initialize the Database
-
-In **Package Manager Console**:
-
-```powershell
-Add-Migration InitialCreate
-Update-Database
-```
-
-Or using CLI:
-
-```bash
-dotnet ef migrations add InitialCreate
-dotnet ef database update
-```
-
-**This will:**
-- Create the database (if it doesn't exist)
-- Apply all migrations to establish the schema
-- Seed default roles: **Admin** and **User**
-- Create the default admin account
-- Create necessary indexes and relationships
-
-#### 6. Build the Application
-
-```bash
-dotnet build
-```
-
-Or in Visual Studio:
-- **Build** → **Build Solution** (Ctrl+Shift+B)
-
-Expected output: `Build succeeded.`
-
-#### 7. Run the Application
-
-```bash
-dotnet run
-```
-
-Or in Visual Studio:
-- Press **F5** or click **Start** (▶)
-
-**Launch Sequence:**
-1. **Logo Splash Screen** appears (AccraRoad logo)
-2. **Database Initialization Check** - validates database connection
-3. **Internet Connectivity Detection** - checks for internet access
-4. **Automatic Data Sync** (if internet available) - syncs with cloud database
-5. **Login Screen** - ready for user authentication
+5. On startup the app applies local EF Core migrations automatically, creates the `Admin` and `User` roles if missing, and seeds a default administrator account if it does not exist.
 
 ### Default Credentials
 
-After initial setup, log in with these credentials:
-
 | Field | Value |
 |-------|-------|
-| **Email** | admin@example.com |
-| **Password** | Admin@123 |
+| Email | `admin@example.com` |
+| Password | `Admin@123` |
 
-⚠️ **CRITICAL SECURITY NOTICE**: 
-- Change these credentials **immediately** after first login
-- Use a strong, unique password (minimum 12 characters)
-- Store the credentials securely
-- Never share these credentials with unauthorized users
-- Consider implementing additional security policies (password expiration, account lockout)
+The seeded admin account is created only when no user with that email exists. Replace the default account with a dedicated administrator account from **Users** and keep the default credentials out of production use.
+
+### Startup Sequence
+
+1. `LogoSplashWindow` is shown immediately when the application starts.
+2. The host is built and the local database is migrated and seeded in the background.
+3. `LogoSplashWindow` fades out and `SplashScreen` appears.
+4. `SplashScreen` pings `www.google.com`. If the ping succeeds, it runs `SyncService.SyncDataAsync` with progress messages; otherwise it continues in offline mode.
+5. `Login` is shown. A successful sign-in opens `MainWindow` and closes the login window.
 
 ## Configuration
 
-### appsettings.json Structure
+### Configuration Files and Precedence
 
-- `ConnectionStrings`: Database connection strings
-- `Logging`: Log file configuration
-- `AllowedHosts`: CORS settings
+`App.xaml.cs` builds the host with this configuration order (later sources override earlier ones):
 
-### Environment-Specific Settings
+1. `appsettings.json`
+2. `appsettings.{Environment}.json` (optional)
+3. User secrets (only when the environment is `Development`)
+4. Environment variables
 
-- `appsettings.Development.json`: Used during development
-- `appsettings.Production.json`: Used in production environment
+The Visual Studio launch profile sets `DOTNET_ENVIRONMENT=Development`, so `appsettings.Development.json` overrides the base file during local development, and user secrets override both JSON files. The project has a user-secrets ID in `AccraRoadAttendance.csproj`; prefer user secrets or environment variables for sensitive values. User secrets are not loaded when running without the Development environment (for example, launching the built `.exe` directly); use `ConnectionStrings__OnlineConnection` in that case. Local `dotnet ef` commands for `OnlineAttendanceDbContext` also read user secrets via `OnlineAttendanceDbContextFactory`.
 
-Create environment-specific files to override default settings based on the hosting environment.
+`appsettings.json`, `appsettings.Development.json`, and `Properties/launchSettings.json` are copied to the output directory but are marked `ExcludeFromClickOnce` in the project file.
 
-### Google Drive Integration
+### Connection Strings
 
-The application uses Google Drive for storing member profile pictures:
+| Key | Purpose |
+|-----|---------|
+| `ConnectionStrings:DefaultConnection` | Local SQL Server database used by `AttendanceDbContext` and Identity. Defaults to LocalDB database `AttendanceDb`. |
+| `ConnectionStrings:OnlineConnection` | Online SQL Server database used by `OnlineAttendanceDbContext` for sync. Empty in the base `appsettings.json`, so sync requires configuration. |
 
-1. Encrypted credentials are stored in `Resources/service_key.enc`
-2. Decryption passphrase is defined in `GoogleDriveService.cs`
-3. Profile pictures folder ID: `1gN_Hhie-bN7FGIm_MN3DQ1QZF95eHRjR`
+### Google Drive and Photo Storage
 
-To configure your own Google Drive integration:
-1. Create a Google Cloud project
-2. Enable the Google Drive API
-3. Create a service account
-4. Encrypt the JSON key with the application's passphrase
-5. Update the folder ID in `GoogleDriveService.cs`
+- Member photos are copied to `%LocalAppData%\AccraRoadAttendance\ProfilePictures` when a photo is selected in the add or edit member form. The local path is stored in `Member.PicturePath`.
+- `GoogleDriveService` and the Google Drive API package remain in the repository, but the service is commented out in `App.xaml.cs` and its upload/download calls are commented out in `SyncService.cs`.
+- The encrypted Drive credential resources under `Resources/` are still embedded in the project, but they are not used by the active code path.
 
 ## Usage
 
-### Logging In
+### Signing In
 
-1. Launch the application
-2. Enter your credentials on the login screen
-3. Click **Sign In**
-4. The splash screen shows sync progress
-5. Dashboard loads automatically
+1. Start the app and wait for the splash screen to finish any sync attempt.
+2. Enter your email and password on the login window. Use the eye icon to show or hide the password.
+3. Press **Enter** or click **Sign in**. A successful login opens the main window.
+4. Use the theme icon on the login or main window to switch between light and dark colors.
+5. Use **Logout** in the main window to return to the login window after confirming. **Exit** closes the application after confirmation.
 
-### Adding Members
+### Main Window and Navigation
 
-1. Click the **Members** navigation button
-2. Click **Add Member**
-3. Fill in all required fields:
-   - First Name (required)
-   - Last Name (required)
-   - Gender (required)
-   - Phone Number (required, 10 digits)
-   - Date of Birth (required)
-   - Nationality (required)
-   - Address (required)
-   - Marital Status (required)
-   - Occupation Type (required)
-   - Education Level (required)
-4. Optional fields:
-   - Email address
-   - Other names
-   - Profile picture (click "Upload Picture")
-   - Baptism information
-   - Family member details
-   - Spouse information
-   - Emergency contact
+The main window provides navigation for:
 
-5. Click **Save Member**
+- **Dashboard** - membership and attendance overview.
+- **Attendance** - mark and save attendance.
+- **Reports** - generate, print, and export reports.
+- **Members** - member directory and related actions.
+- **Users** - visible and usable only for `Admin` users.
+- **Sync data** - manually runs the same sync process as the splash screen, showing progress in a dialog.
+- Theme toggle, **Logout**, and **Exit**.
 
-### Recording Attendance
+### Dashboard
 
-1. Click the **Mark Attendance** navigation button
-2. Select the **Service Date** (calendar picker)
-3. Select the **Service Type** (Sunday morning, evening, etc.)
-4. Optionally add a **Service Theme**
-5. Mark each member's attendance:
-   - Click the **Status** column to toggle between Present/Absent
-6. Enter visitor information:
-   - Click **Save Attendance**
-   - A dialog appears for visitor, children, and offering data
-7. Click **Save** to confirm and store records
+The dashboard loads:
 
-**Features:**
-- Automatic pagination based on window size
-- Search and filter members
-- Real-time attendance totals
-- Previous attendance records are replaced (not duplicated)
+- Total members, men, and women.
+- The most recent `SundayService` summary: date, total, male present, female present, and offering in Ghanaian cedis.
+- Attendance bars for the latest six `SundayService` summaries.
+- Active members absent for more than 14 days, with a link to open member details.
 
-### Generating Reports
+### Members
 
-1. Click the **Reports** navigation button
-2. Select the **Report Type**:
-   - Individual Attendance
-   - Church Attendance Summary
-   - Service Type Report
-   - Demographic Report
-   - Offering Report
-   - Visitor and Newcomer Report
-   - Absentee Report
+1. Open **Members**. The directory lists active members by default.
+2. Change the status filter to **Inactive** or **All** to see other members.
+3. Search by name, phone, email, or zone.
+4. Use the toolbar to:
+   - **Add New Member** - opens the member form.
+   - **Import from Excel** - opens the import preview dialog.
+   - **Download template** - saves `MemberImportTemplate.xlsx`.
+5. Use the row actions to edit, view details, delete, or activate/deactivate a member.
 
-3. Select date range (Start Date and End Date)
-4. Depending on report type, select additional parameters:
-   - **Individual Attendance**: Select a member
-   - **Service Type Report**: Select service type
-   - **Absentee Report**: Enter absent threshold (%)
+#### Member Form Rules
 
-5. Click **Generate Report**
-   - Report appears in the data grid
-6. Click **Print to PDF**
-   - Choose save location
-   - PDF is generated with church letterhead
+Required fields include first name, last name, gender, 10-digit phone number, date of birth, marital status, occupation type, education level, nationality, address, next of kin name, and 10-digit next of kin contact.
 
-### User Management (Admin Only)
+Additional conditional and validation rules:
 
-1. Click the **Users** navigation button (requires Admin role)
-2. **Create New User**:
-   - Click **Add User**
-   - Enter email address (must be unique)
-   - Set password
-   - Select role (Admin or User)
-   - Click **Save**
+- Email is optional, must look like an email address, and must be unique when present. Phone numbers must be unique.
+- Married members require spouse name and 10-digit spouse contact.
+- Baptized members require a past baptism date and place of baptism.
+- Members with a family member in church require the family member's name and 10-digit contact.
+- Optional mother, father, spouse, and family contacts must be 10 digits when provided.
+- New members receive a ULID string ID on creation. Edits update `LastModified` and set `SyncStatus` to `false`.
 
-3. **Edit User**:
-   - Click on a user in the list
-   - Update information
-   - Click **Save**
+#### Excel Import
 
-4. **Delete User**:
-   - Select user
-   - Click **Delete**
-   - Confirm deletion
+The member import workflow uses ClosedXML:
 
-### Theme Management
+- **Download template** creates a workbook with a `Members` sheet containing 35 columns and an `Instructions` sheet.
+- Required columns: `First Name`, `Last Name`, `Gender`, `Phone Number`, `Date of Birth`, `Nationality`, `Address`, `Marital Status`, `Occupation`, `Education Level`, `Next of Kin Name`, and `Next of Kin Contact`.
+- Phone fields are formatted as text. Imported phone numbers are normalized: a leading `233` prefix on a 12-digit number becomes `0...`, and 9-digit numbers are prefixed with `0`. All phone numbers must end up as 10 digits.
+- Blank `Is Active` defaults to active; blank boolean fields default to false.
+- Dates accept Excel date values or common day/month/year formats such as `15/03/1990`.
+- The preview shows every non-empty row as `Ready` or `Error` with validation messages. Only valid rows are saved, and the dialog rechecks phone/email duplicates against the database immediately before saving.
 
-Click the **Theme Toggle** button (sun/moon icon) in the top right to:
-- Switch between dark and light themes
-- Automatically updates logo and UI colors
-- Settings persist across sessions
+### Marking Attendance
+
+1. Open **Attendance**.
+2. Select a service type and service date. Selecting both loads active members.
+3. Set each member's status to `Present`, `Absent`, or `Excused`, and optionally add notes.
+4. Optionally filter the list with the search box. Totals update as statuses change.
+5. Click **Save**. The visitors dialog opens with any existing visitors, children, offering amount, and service theme values prefilled. Update them if needed and confirm.
+6. If attendance already exists for the selected date and service type, confirm whether to update the existing records.
+7. The app updates or inserts attendance records and creates or updates the `ChurchAttendanceSummary` in one transaction. Records for members no longer on the active attendance list are removed.
+
+Notes:
+
+- Members default to `Absent` until changed.
+- Changing the date or service type while there are unsaved changes asks for confirmation before reloading.
+- The app tracks changes to statuses, notes, and the service theme.
+
+### Reports
+
+1. Open **Reports** and choose a report type.
+2. Fill in the parameters shown for that report and click **Generate report**.
+3. Review the results in the grid.
+4. Use **Print to PDF** to save a formatted PDF with letterhead and footer, **Export to Excel** to save an `.xlsx` file, or **Print letterhead** to save a letterhead-only PDF.
+
+### Users (Admin Only)
+
+1. Sign in with an `Admin` account and open **Users**.
+2. Search for a member who does not already have a user account and select them from the list.
+3. Choose a role (`Admin` or `User`), set a password, and confirm or edit the email shown for the member.
+4. Click **Create user**.
+5. In the users grid, change a user's role with **Update role** or delete a user with **Delete** after confirmation.
+
+Notes:
+
+- User management is restricted to `Admin` in both the navigation visibility and the click handler.
+- The seeded admin user has no linked member record.
+
+### Theme and UI Behavior
+
+- The app starts with the Material Design light theme using Blue and Lime accents.
+- The theme toggle on the login and main windows switches between light and dark for the current session; the choice is not persisted across restarts.
+- The main window uses custom chrome with drag, double-click maximize/restore, and confirmation before exit or logout.
 
 ## Database Schema
 
 ### Core Tables
 
-#### Members
-Stores member profile information.
+| Table | Key and Notes |
+|-------|---------------|
+| `AspNetUsers` | ASP.NET Core Identity users. `User` adds nullable `MemberId`, a one-to-one link to `Members`; email is required and unique by Identity configuration. |
+| `AspNetRoles`, `AspNetUserRoles`, `AspNetUserClaims`, `AspNetUserLogins`, `AspNetUserTokens`, `AspNetRoleClaims` | Standard Identity tables explicitly renamed in both contexts. Seeded roles are `Admin` and `User`. |
+| `Members` | String primary key (`Id`) initialized as a ULID. Unique filtered indexes on `Email` and `PhoneNumber` where non-null. One-to-many attendance navigation with cascade delete. |
+| `Attendances` | String primary key (`Id`). Unique composite index on `(MemberId, ServiceDate, ServiceType)`, index on `ServiceDate`, and index on `(ServiceDate, ServiceType)`. Foreign key to `Members` with cascade delete. Local context also configures a `NEWID()` default for `Id`. |
+| `ChurchAttendanceSummaries` | Composite primary key `(SummaryDate, ServiceType)`. Stores totals, visitors, children, offering (`decimal(18,2)`), service theme, and sync fields. Indexed on `SummaryDate` and `ServiceType`. |
+| `SyncMetadata` | Key/value table with primary key `Key` and required `Value`. Stores `LastSyncTime` as a round-trip (`"o"`) datetime string. |
 
-| Column | Type | Constraints |
-|--------|------|-------------|
-| Id | string | Primary Key, ULID |
-| FirstName | string | Required, Indexed |
-| LastName | string | Required, Indexed |
-| OtherNames | string | Optional |
-| Sex | int | Enum (Gender) |
-| PhoneNumber | string | Required, Unique Index |
-| Email | string | Optional, Unique Index |
-| DateOfBirth | DateTime | Optional |
-| Nationality | string | Optional |
-| Address | string | Optional |
-| Location | string | Optional |
-| PicturePath | string | Optional |
-| IsBaptized | bool | Default: false |
-| BaptismDate | DateTime | Optional |
-| PlaceOfBaptism | string | Optional |
-| maritalStatus | int | Enum (MaritalStatus) |
-| SpouseName | string | Optional |
-| SpouseContact | string | Optional |
-| occupationType | int | Enum (OccupationType) |
-| OccupationDescription | string | Optional |
-| educationalLevel | int | Enum (EducationalLevel) |
-| HasFamilyMemberInChurch | bool | Default: false |
-| FamilyMemberName | string | Optional |
-| FamilyMemberContact | string | Optional |
-| NextOfKinName | string | Optional |
-| NextOfKinContact | string | Optional |
-| Skills | string | Optional |
-| Hometown | string | Optional |
-| MotherName | string | Optional |
-| MotherContact | string | Optional |
-| FatherName | string | Optional |
-| FatherContact | string | Optional |
-| IsActive | bool | Default: true, Indexed |
-| MembershipStartDate | DateTime | Default: UtcNow |
+### Member Fields
 
-#### Attendances
-Records individual attendance for each service.
+`Member` includes:
 
-| Column | Type | Constraints |
-|--------|------|-------------|
-| Id | string | Primary Key, ULID |
-| MemberId | string | Foreign Key (Members) |
-| ServiceDate | DateTime | Required, Indexed |
-| ServiceType | int | Enum (ServiceType) |
-| Status | int | Enum (AttendanceStatus) |
-| Notes | string | Optional |
-| RecordedAt | DateTime | Default: UtcNow |
-| Member | Member | Navigation Property |
+- Identity and status: `Id`, `FirstName`, `LastName`, `OtherNames`, `PhoneNumber`, `Email`, `Sex`, `PicturePath`, `MembershipStartDate`, `IsActive`, `DateOfBirth`.
+- Background: `Nationality`, `educationalLevel`, `Address`, `Location`, `Hometown`, `maritalStatus`, `SpouseName`, `SpouseContact`, `occupationType`, `OccupationDescription`.
+- Church and family: `IsBaptized`, `PlaceOfBaptism`, `BaptismDate`, `HasFamilyMemberInChurch`, `FamilyMemberName`, `FamilyMemberContact`, `MemberRole`, `Skills`, `PreviousCongregation`, `zone`, `MotherName`, `MotherContact`, `FatherName`, `FatherContact`, `NextOfKinName`, `NextOfKinContact`.
+- Sync: `LastModified` (UTC timestamp) and `SyncStatus` (boolean).
+- Computed, not stored: `FullName` and `AgeGroup` (Child through 12, Teen through 19, YoungAdult through 35, Adult through 55, Senior above 55).
 
-#### ChurchAttendanceSummaries
-Summarizes attendance statistics per service date.
+### Attendance Fields
 
-| Column | Type | Constraints |
-|--------|------|-------------|
-| Id | string | Primary Key, ULID |
-| SummaryDate | DateTime | Required, Indexed |
-| ServiceType | int | Enum (ServiceType) |
-| TotalMembers | int | Required |
-| TotalPresent | int | Required |
-| TotalMalePresent | int | Required |
-| TotalFemalePresent | int | Required |
-| Visitors | int | Required |
-| Children | int | Required |
-| OfferingAmount | decimal | Required |
-| ServiceTheme | string | Optional |
-| SummaryLastModified | DateTime | Default: UtcNow |
+- `Id`, `MemberId` (nullable foreign key), `ServiceDate` (date), `ServiceType`, `RecordedAt` (UTC), `Status`, `Notes` (max 500 characters), `AttendanceLastModified`, `AttendanceSyncStatus`.
 
-#### AspNetUsers
-ASP.NET Core Identity user accounts.
+### Summary Fields
 
-| Column | Type | Constraints |
-|--------|------|-------------|
-| Id | string | Primary Key |
-| UserName | string | Required, Unique |
-| Email | string | Required, Unique |
-| PasswordHash | string | Required |
-| SecurityStamp | string | Required |
-| ConcurrencyStamp | string | Required |
-| EmailConfirmed | bool | Required |
-| LockoutEnabled | bool | Required |
-| AccessFailedCount | int | Required |
-
-#### AspNetRoles
-Role definitions (Admin, User).
-
-| Column | Type | Constraints |
-|--------|------|-------------|
-| Id | string | Primary Key |
-| Name | string | Required, Unique |
-| NormalizedName | string | Required, Unique |
-| ConcurrencyStamp | string | Required |
+- `SummaryDate` (date), `ServiceType`, `TotalPresent`, `TotalMalePresent`, `TotalFemalePresent`, `TotalMembers`, `Visitors`, `Children`, `OfferingAmount`, `ServiceTheme` (max 500 characters), `SummaryLastModified`, `SummarySyncStatus`.
 
 ### Enumerations
 
-#### Gender
-- **0**: Other/Prefer not to say
-- **1**: Male
-- **2**: Female
+| Enum | Values |
+|------|--------|
+| `Member.Gender` | `Male`, `Female` |
+| `Member.MaritalStatus` | `Married`, `Single`, `Widowed`, `Divorced` |
+| `Member.OccupationType` | `SelfEmployed` ("Self Employed"), `SalaryWorker` ("Employed"), `Student`, `Unemployed`, `Apprentice`, `Retired` |
+| `Member.EducationalLevel` | `NoFormalEducation` ("No Formal Education"), `PrimarySchool`, `SecondarySchool`, `Tertiary`, `PostGraduate` ("Post Graduate") |
+| `Member.Zone` | `GalileaZone` ("Galilea Zone"), `IronCityZone` ("Iron City Zone"), `AmanfromZone` ("Amanfrom Zone"), `BrigadeZone` ("Brigade Zone"), `TopTownZone` ("Top Town Zone") |
+| `ServiceType` | `SundayService` ("Sunday Service"), `WednesdayPrayer` ("Wednesday Prayer"), `ThursdayBibleStudy` ("Thursday Bible Study"), `SpecialEvent` ("Special Event") |
+| `AttendanceStatus` | `Present`, `Absent`, `Excused` |
 
-#### MaritalStatus
-- **0**: Single
-- **1**: Married
-- **2**: Divorced
-- **3**: Widowed
+Storage notes:
 
-#### OccupationType
-- **0**: Unemployed
-- **1**: Employed
-- **2**: Self-employed
-- **3**: Student
-- **4**: Retired
+- `Member.Sex`, `Attendance.ServiceType`, `Attendance.Status`, and `ChurchAttendanceSummary.ServiceType` are configured with EF Core string conversions.
+- `MaritalStatus`, `OccupationType`, `EducationalLevel`, and `Zone` use EF Core's default enum-to-integer storage.
+- `Zone` is nullable on `Member`.
 
-#### EducationalLevel
-- **0**: None
-- **1**: Primary
-- **2**: Secondary
-- **3**: Tertiary
-- **4**: Diploma
-- **5**: Degree
-- **6**: Postgraduate
+### Migrations
 
-#### ServiceType
-- **0**: Sunday Morning Service
-- **1**: Sunday Evening Service
-- **2**: Midweek Service
-- **3**: Special Event
+The repository maintains separate migration sets:
+
+- `AccraRoadAttendance/Migrations/` for `OnlineAttendanceDbContext` (latest migration: `NullableZone`).
+- `AccraRoadAttendance/Migrations/AttendanceDb/` for `AttendanceDbContext` (latest migration: `NullableZone`).
 
 ## Development
 
-### Prerequisites for Development
-- **Visual Studio 2022** (Community or higher edition)
-- **.NET 8 SDK** (latest version from dotnet.microsoft.com)
-- **Git** for version control
-- **SQL Server Management Studio (SSMS)** - optional but recommended
-- **GitHub Desktop** or command-line Git
+### Prerequisites
 
-### Development Environment Setup
+- Windows with Visual Studio 2022 and the **.NET desktop development** workload, or the .NET 10 SDK.
+- SQL Server LocalDB or another SQL Server instance for `DefaultConnection`.
+- Optional SQL Server database for `OnlineConnection` if testing sync.
 
-#### 1. Clone and Open Project
+### Build and Run
+
 ```bash
-git clone https://github.com/Helmut-Essien/AccraRoadAttendance.git
-cd AccraRoadAttendance
+dotnet restore AccraRoadAttendance.sln
+dotnet build AccraRoadAttendance.sln -c Release --nologo
+dotnet run --project AccraRoadAttendance/AccraRoadAttendance.csproj
 ```
 
-Open with Visual Studio or your preferred editor.
+In Visual Studio, open `AccraRoadAttendance.sln`, select the `AccraRoadAttendance` startup profile, and press **F5**.
 
-#### 2. Restore NuGet Packages
-```bash
-dotnet restore
-```
+There is no test project, lint script, or benchmark harness in the repository. A successful build is not a substitute for manually exercising the affected screens on Windows.
 
-Or in Visual Studio:
-- **Tools** → **NuGet Package Manager** → **Package Manager Console**
-- Run: `Update-Package`
+### Architecture Notes
 
-#### 3. Configure Development Database
-
-Create `appsettings.Development.json`:
-```json
-{
-  "ConnectionStrings": {
-    "DefaultConnection": "Data Source=(LocalDB)\\MSSQLLocalDB;Initial Catalog=AttendanceDb_Dev;Integrated Security=True;",
-    "OnlineConnection": "Server=your-dev-server;Database=your-dev-db;User Id=dev-user;Password=dev-pass;"
-  },
-  "Logging": {
-    "LogLevel": {
-      "Default": "Debug",
-      "Microsoft": "Warning",
-      "AccraRoadAttendance": "Debug"
-    }
-  }
-}
-```
-
-#### 4. Initialize Development Database
-```bash
-dotnet ef database drop -f
-dotnet ef migrations add InitialCreate
-dotnet ef database update
-```
-
-### Building the Project
-
-#### Via Command Line
-```bash
-# Clean build
-dotnet clean
-dotnet restore
-dotnet build
-
-# Release build
-dotnet build -c Release
-```
-
-#### Via Visual Studio
-- **Build** → **Rebuild Solution** (Ctrl+Shift+B)
-
-### Running the Application
-
-#### Development Mode
-```bash
-dotnet run --launch-profile Development
-```
-
-#### Via Visual Studio
-1. Press **F5** or click **Start** (▶)
-2. Application launches with development configuration
-
-### Code Style & Conventions
-
-**Naming Conventions:**
-```csharp
-// Classes, methods, properties
-public class MemberService { }
-public void SaveMember() { }
-public string MemberName { get; set; }
-
-// Private fields
-private readonly AttendanceDbContext _context;
-private string _tempData;
-
-// Constants
-private const string DefaultRole = "User";
-private const int MaxRetries = 3;
-
-// Local variables
-var memberList = GetMembers();
-```
-
-**Organization:**
-- Use `#region` / `#endregion` for logical sections
-- Methods should be focused on single responsibility
-- Keep methods under 50 lines
-- Keep lines under 120 characters
+- `App.xaml.cs` is the composition root. `BuildHost` registers `AttendanceDbContext`, `OnlineAttendanceDbContext`, Identity services, `CurrentUserService`, `SyncService`, `INavigationService`, windows, and pages.
+- `AttendanceDbContext` and `OnlineAttendanceDbContext` both derive from `IdentityDbContext<User>`.
+- Pages are registered as transient services. `NavigationService` creates a DI scope per navigation, resolves the page from that scope, and disposes the previous scope.
+- Pages that accept navigation parameters implement `IParameterReceiver`.
+- Most UI logic lives in code-behind event handlers; several classes implement `INotifyPropertyChanged` directly.
+- Startup applies `AttendanceDbContext` migrations and seeds roles/admin, but does not migrate the online database.
 
 ### Database Migrations
 
-**Create Migration:**
+Add a migration for both contexts whenever a model change affects both the local and online schemas. Run commands from the `AccraRoadAttendance` project directory, or use the Package Manager Console with `AccraRoadAttendance` as the default project.
+
+Package Manager Console:
+
+```powershell
+Add-Migration <MigrationName> -Context AttendanceDbContext -OutputDir Migrations/AttendanceDb
+Add-Migration <MigrationName> -Context OnlineAttendanceDbContext -OutputDir Migrations
+Update-Database -Context AttendanceDbContext
+```
+
+.NET CLI:
+
 ```bash
-dotnet ef migrations add AddNewFeatureFields
+cd AccraRoadAttendance
+dotnet ef migrations add <MigrationName> --context AttendanceDbContext --output-dir Migrations/AttendanceDb
+dotnet ef migrations add <MigrationName> --context OnlineAttendanceDbContext --output-dir Migrations
+dotnet ef database update --context AttendanceDbContext
 ```
 
-**Review Generated Migration:**
-- Check the `Migrations/[timestamp]_AddNewFeatureFields.cs` file
-- Ensure it matches your model changes
+Do not edit migrations that have already been applied. Add a new migration and update the matching snapshot. Applying online migrations requires a valid `OnlineConnection`; startup does not apply them automatically.
 
-**Apply Migration:**
-```bash
-dotnet ef database update
-```
+### Security and Configuration Notes
 
-**Revert Migration:**
-```bash
-dotnet ef database update [PreviousMigrationName]
-```
-
-**Remove Last Migration (not applied):**
-```bash
-dotnet ef migrations remove
-```
-
-**View All Migrations:**
-```bash
-dotnet ef migrations list
-```
-
-### Debugging
-
-**Setting Breakpoints:**
-1. Click in the code editor's left margin
-2. A red circle appears
-3. Run with F5
-4. Execution pauses at the breakpoint
-
-**Debug Windows (Visual Studio):**
-- **Locals** (Alt+4) - View local variables
-- **Watch** - Monitor specific expressions
-- **Call Stack** (Ctrl+Alt+C) - View method hierarchy
-- **Output** (Ctrl+Alt+O) - View debug messages
-- **Immediate** (Ctrl+Alt+I) - Execute commands
-
-**Logging for Debugging:**
-```csharp
-private readonly ILogger<MyService> _logger;
-
-// Log different levels
-_logger.LogInformation("Processing member: {memberId}", id);
-_logger.LogWarning("Duplicate phone number: {phone}", phone);
-_logger.LogError("Save failed: {ex}", exception);
-_logger.LogDebug("Detailed debug info: {data}", debugInfo);
-```
-
-### Performance Tips
-
-**Database Queries:**
-```csharp
-// Good - No tracking, projects only needed fields
-var members = await _context.Members
-    .AsNoTracking()
-    .Where(m => m.IsActive)
-    .Select(m => new { m.Id, m.FullName })
-    .ToListAsync();
-
-// Good - Includes related data to avoid N+1 queries
-var members = await _context.Members
-    .AsNoTracking()
-    .Include(m => m.Attendances)
-    .ToListAsync();
-
-// Avoid - Loads full entities and all related data
-var members = await _context.Members.ToListAsync();
-```
-
-**UI Performance:**
-- Implement pagination for large lists
-- Use async/await for long operations
-- Cache frequently accessed data
-- Minimize event handler complexity
-
-### Git Workflow
-
-**Feature Branch Workflow:**
-```bash
-# Create feature branch
-git checkout -b feature/add-member-validation
-
-# Make changes and commit
-git add .
-git commit -m "[Feature]: Add member phone validation"
-
-# Push to remote
-git push origin feature/add-member-validation
-
-# Create Pull Request on GitHub
-```
-
-**Commit Message Format:**
-```
-[Type]: Description
-
-Types:
-- [Feature]: New functionality
-- [Fix]: Bug fix
-- [Docs]: Documentation update
-- [Refactor]: Code refactoring
-- [Test]: Test additions
-- [Perf]: Performance improvement
-```
-
-**Common Git Commands:**
-```bash
-git status              # View changes
-git diff                # View detailed changes
-git stash               # Temporarily save changes
-git log --oneline -10   # View commit history
-git revert [hash]       # Undo commit
-git merge [branch]      # Merge branches
-```
+- Do not commit real connection strings, passwords, API keys, or certificates to `appsettings.json` or `appsettings.Development.json`. Use user secrets or environment variables for local development.
+- Excel export guards against formula injection. Member import validates required fields, lengths, phone formats, date formats, and duplicates.
+- Authentication and role checks run through ASP.NET Core Identity and `CurrentUserService`; user management is admin-only.
+- Review `Resources/` and configuration files before distributing builds to ensure no real credentials are included.
 
 ### Publishing
 
-**ClickOnce Deployment:**
-1. **Right-click Project** → **Publish**
-2. Select publish profile (ClickOnceProfile.pubxml or ClickOnceProfile2.pubxml)
-3. Click **Publish**
+The project includes ClickOnce publish profiles under `AccraRoadAttendance/Properties/PublishProfiles/`:
 
-**Manual Release Build:**
-```bash
-dotnet publish -c Release -o ./publish/v1.0.0
-```
+- `ClickOnceProfile.pubxml` is framework-dependent (`SelfContained=False`, `PublishSingleFile=False`), publishes to `Installer/`, and uses `https://helmut-essien.github.io/AccraRoadAttendance/` as its install/publish URL.
+- `ClickOnceWeb/index.html` is the GitHub Pages landing page. After publish, copy it into `Installer/index.html` so the site root offers `setup.exe` and the ClickOnce launch link.
+- Its bootstrapper includes .NET Desktop Runtime 10.0 (x64) and SQL Server 2019 Express LocalDB.
+- Compile-only CI is `.github/workflows/ci.yml` on pull requests and pushes to `master`.
+- Production deploy is `.github/workflows/release.yml` on push to `master` and on **workflow_dispatch**. Bump `ApplicationRevision` in `ClickOnceProfile.pubxml` (for example `54` → `55` → ClickOnce `1.0.0.55`) before merging. The job builds with .NET 10, migrates the online database, publishes ClickOnce, and deploys GitHub Pages. Set **Settings -> Pages -> Source** to **GitHub Actions**.
+- `appsettings.json` ships in ClickOnce with LocalDB and an empty `OnlineConnection`. `appsettings.Development.json` and `launchSettings.json` are excluded. Church PCs that sync set `ConnectionStrings__OnlineConnection`.
+
+Use Visual Studio's **Publish** experience for a local folder publish. Production is a merge to `master` after bumping `ApplicationRevision`, or **Actions → Release ClickOnce → Run workflow**.
 
 ## Troubleshooting
 
-### General Issues
+### The app fails during startup with a database error
 
-#### Application Won't Start
-**Problem:** Application crashes immediately
+- Verify SQL Server LocalDB is installed: `sqllocaldb info` should list `MSSQLLocalDB`.
+- Check `ConnectionStrings:DefaultConnection` in the active configuration file.
+- Startup runs `Database.MigrateAsync()`; SQL Server must be reachable and the configured account must be allowed to create or update the database.
+- Check `appsettings.{Environment}.json` and environment variables for overrides.
 
-**Solutions:**
-1. Verify .NET 8 installation:
-   ```bash
-   dotnet --version
-   ```
-   Should output `8.x.x` or higher
+### Cannot sign in
 
-2. Check database connection:
-   - Open `appsettings.json`
-   - Verify connection string is correct
-   - Test SQL Server connectivity
+- Confirm the database initialized successfully; startup seeds `admin@example.com` / `Admin@123` only if that account is missing.
+- Check for extra whitespace in the email; the login handler trims the email before `LoginAsync`.
+- Ensure the user has a role assigned if role-restricted screens are expected to appear.
 
-3. Run database migrations:
-   ```bash
-   dotnet ef database update
-   ```
+### Synchronization fails or stalls
 
-4. Check application logs:
-   - Look in Windows Event Viewer
-   - Review debug output in Visual Studio
+- Confirm `ConnectionStrings:OnlineConnection` is set to a reachable SQL Server database.
+- The startup sync runs only if the ICMP ping to `www.google.com` succeeds. A failed ping puts the app into offline mode even if the online database is reachable.
+- Sync retries three times and then continues with local data; use **Sync data** in the main window to retry manually.
+- Online migrations are not applied at startup. Apply them to the online database before syncing a new schema.
 
-#### Build Errors
-**Problem:** Build fails with compilation errors
+### Excel import reports errors
 
-**Solutions:**
-```bash
-# Clean and rebuild
-dotnet clean
-dotnet restore
-dotnet build
-```
+- Download a fresh template and keep the required header row and column names.
+- Ensure required columns are present and phone numbers are 10 digits after normalization.
+- Check for duplicate phone numbers or emails already in the database or repeated within the sheet.
+- Use valid dates such as `15/03/1990` and allowed enum values from the template's `Instructions` sheet.
+- Only `Ready` rows are imported. Fix error rows and choose the file again to refresh the preview.
 
-If still failing:
-```bash
-# Clear NuGet cache
-dotnet nuget locals all --clear
-dotnet restore
-dotnet build
-```
+### PDF or Excel export fails
 
-### Database Issues
+- Make sure the destination file is not open in another program.
+- Choose a folder where the current user has write permission.
+- For reports, generate the report before clicking **Print to PDF** or **Export to Excel**.
 
-#### Cannot Connect to Database
-**Problem:** "Cannot connect to database" error
+### Theme or UI issues
 
-**Solutions:**
-1. Verify SQL Server is running
-2. Check connection string format
-3. Test with SQL Server Management Studio (SSMS)
-4. For LocalDB:
-   ```bash
-   sqllocaldb v
-   sqllocaldb start mssqllocaldb
-   ```
+- The theme toggle applies for the current session only; restarting returns to the default light theme.
+- If controls look clipped at a small window size, resize or maximize the window; toolbars wrap and pagination sizes itself to the available grid height.
 
-#### Migration Already Applied
-**Problem:** "Migration X has already been applied"
+### Member photos do not sync
 
-**Solution:**
-```bash
-dotnet ef database update
-```
-The tool automatically skips applied migrations.
-
-#### Foreign Key Constraint Error
-**Problem:** "Foreign key constraint error" when saving
-
-**Solutions:**
-1. Ensure referenced records exist
-2. Check cascading delete rules in migrations
-3. Review data relationships in database schema
-
-### Login Issues
-
-#### Cannot Log In
-**Problem:** "Invalid credentials" or authentication fails
-
-**Solutions:**
-1. Verify admin user exists:
-   ```bash
-   dotnet ef database update
-   ```
-
-2. Check user in database:
-   - Open SQL Server Management Studio
-   - Query `AspNetUsers` table
-   - Verify email and password
-
-3. Reset to default credentials:
-   - Email: `admin@example.com`
-   - Password: `Admin@123`
-
-4. Check user roles:
-   ```sql
-   SELECT * FROM AspNetUserRoles WHERE UserId = '[admin-user-id]'
-   ```
-
-### Synchronization Issues
-
-#### Data Won't Sync
-**Problem:** Offline mode active, data not syncing
-
-**Solutions:**
-1. Check internet connection
-2. Verify online connection string in `appsettings.json`
-3. Ensure firewall allows database connection
-4. Check online database is accessible
-5. Review sync logs
-
-#### Google Drive Upload Fails
-**Problem:** Profile picture upload to Google Drive fails
-
-**Solutions:**
-1. Verify encrypted credentials in `Resources/service_key.enc`
-2. Check Google Drive API is enabled
-3. Verify folder ID is correct
-4. Check Google Cloud credentials haven't expired
-
-### Performance Issues
-
-#### Application Running Slowly
-**Problem:** UI lag or slow database queries
-
-**Solutions:**
-1. Check database query performance
-2. Reduce page size for pagination
-3. Use `.AsNoTracking()` for read-only queries
-4. Profile with Visual Studio Diagnostic Tools
-5. Close unnecessary applications
-
-#### Database Locked
-**Problem:** "Database is locked" error
-
-**Solutions:**
-```bash
-# In Visual Studio Package Manager Console:
-Update-Database
-```
-
-### UI/Theme Issues
-
-#### Theme Not Changing
-**Problem:** Dark/Light theme toggle doesn't work
-
-**Solutions:**
-1. Restart application
-2. Clear application cache
-3. Rebuild solution
-4. Update Material Design NuGet package
-
-#### UI Elements Not Rendering
-**Problem:** Buttons, text, or controls appear broken
-
-**Solutions:**
-1. Try switching themes
-2. Restart application
-3. Rebuild solution
+- This is expected in the current implementation. Google Drive photo sync is disabled and member photos are stored only on the local machine.
 
 ## Contributing
 
-We welcome contributions! Please follow these guidelines:
+1. Create a branch for your change.
+2. Keep changes consistent with the existing code-behind, DI, and XAML style.
+3. Do not commit secrets, credentials, or personal member data.
+4. If you change the data model, add migrations for both `AttendanceDbContext` and `OnlineAttendanceDbContext` and update the snapshots.
+5. Build in Release and verify there are no warnings or errors:
 
-### Before You Start
-1. Check existing issues on GitHub
-2. Fork the repository
-3. Create a feature branch
-
-### Development Process
-
-1. **Create Feature Branch**
    ```bash
-   git checkout -b feature/your-feature-name
+   dotnet build AccraRoadAttendance.sln -c Release --nologo
    ```
 
-2. **Make Changes**
-   - Follow code style guidelines
-   - Write clean, readable code
-   - Add comments for complex logic
-   - Test thoroughly
+6. Exercise the changed screens manually on Windows, including validation, empty states, and related screens that read the same data.
+7. Update this README when behavior, configuration, or schema changes.
 
-3. **Commit Changes**
-   ```bash
-   git add .
-   git commit -m "[Feature]: Brief description of changes"
-   ```
-
-4. **Push to Remote**
-   ```bash
-   git push origin feature/your-feature-name
-   ```
-
-5. **Create Pull Request**
-   - Go to GitHub repository
-   - Click "New Pull Request"
-   - Select your feature branch
-   - Provide detailed description
-   - Request reviewers
-
-### Code Review Checklist
-
-Before submitting a PR, verify:
-- [ ] Code follows naming conventions
-- [ ] No hardcoded values (use configuration)
-- [ ] Comments explain complex logic
-- [ ] Error handling implemented
-- [ ] No `Console.WriteLine()` (use `ILogger`)
-- [ ] Async/await properly used
-- [ ] Database queries optimized
-- [ ] UI is responsive
-- [ ] Tests written (if applicable)
-- [ ] No security vulnerabilities
-- [ ] Migrations included (if schema changed)
-- [ ] README updated (if needed)
-
-### Types of Contributions
-
-**Bug Fixes:**
-- Reference the issue number
-- Include steps to reproduce
-- Add unit tests if possible
-
-**Features:**
-- Align with project vision
-- Include documentation
-- Add necessary tests
-- Update README if user-facing
-
-**Documentation:**
-- Clear and concise
-- Include examples
-- Update as needed
-
-**Performance Improvements:**
-- Include benchmark results
-- Explain optimization
-- Ensure no functionality changes
+There is no automated test suite, so describe the manual verification you performed in your pull request.
 
 ## License
 
-This project is licensed under the **MIT License** - see the `LICENSE` file for details.
-
-### MIT License Summary
-- ✓ You can use this commercially
-- ✓ You can modify the code
-- ✓ You can distribute the software
-- ✓ You can use privately
-- ✓ No liability or warranty provided
+No `LICENSE` file is included in this repository. The application is maintained for the Church of Christ - Accra-Road Congregation. Contact the congregation for permission before redistributing or reusing the code.
 
 ## Support
 
-For issues, questions, or suggestions:
-
-### Contact Information
-**Church of Christ - Accra-Road Congregation**
-- **Location**: Y0582, SONATA ST, Amanfro (behind JD Restaurant), Kasoa, Ghana
-- **Phone**: 0244265642 / 0244161872
-- **Email**: archurchofchrist@gmail.com
-- **Digital Address**: GS-0686-7830
-- **P.O. Box**: WU 554, Kasoa
-
-### Support Channels
-1. **GitHub Issues** - [Create an issue](https://github.com/Helmut-Essien/AccraRoadAttendance/issues)
-2. **Email** - archurchofchrist@gmail.com
-3. **In-Person** - Visit during service hours
-
-### FAQ
-
-**Q: Can I use this for a different church?**
-A: Yes! The application is designed to be reusable. Customize branding and settings as needed.
-
-**Q: How do I backup my data?**
-A: Use SQL Server Management Studio or command-line backup tools.
-
-**Q: Is there mobile app support?**
-A: Currently desktop-only. Mobile support may be added in future versions.
-
-**Q: How often should I sync data?**
-A: Automatic sync occurs at startup. Manual sync available from MainWindow.
+- **GitHub Issues**: [Helmut-Essien/AccraRoadAttendance issues](https://github.com/Helmut-Essien/AccraRoadAttendance/issues)
+- **Church of Christ - Accra-Road Congregation**
+  - Location: Y0582, SONATA ST, Amanfro (behind JD Restaurant), Kasoa, Ghana
+  - Digital Address: GS-0686-7830
+  - P.O. Box: WU 554, Kasoa
+  - Phone: 0244265642 / 0244161872
+  - Email: archurchofchrist@gmail.com
 
 ## Changelog
 
-### Version 1.0.0 (Initial Release)
-**Release Date:** December 2024
+No formal release history is maintained in the repository. Recent implementation changes reflected in this README include:
 
-**Features:**
-- ✓ Core attendance tracking
-- ✓ Comprehensive member management
-- ✓ 7 report types with PDF export
-- ✓ Local and cloud data synchronization
-- ✓ User authentication and roles
-- ✓ Dark/Light theme support
-- ✓ Google Drive integration
-- ✓ Offline mode with sync
-- ✓ Pagination and search
-
-**Known Limitations:**
-- Desktop application only
-- Windows-only (no Mac/Linux)
+- Member Excel template download and import preview with validation and duplicate rechecks.
+- Report Excel export with formula-injection protection.
+- Attendance unsaved-change tracking for status edits and service theme edits.
+- Member status toggle rollback on failed saves.
+- Members toolbar wrapping for narrow windows.
+- Dashboard absentee cutoff updated to 14 days with new-member handling.
+- Local photo storage in `%LocalAppData%\AccraRoadAttendance\ProfilePictures`; Google Drive photo sync disabled.
 
 ---
 
 **The Pillar and Foundation of the Truth** - 1 Timothy 3:15
 
-© 2024 Church of Christ - Accra-Road Congregation. All rights reserved.
-
-**Last Updated:** December 2024  
-**Status:** ✓ Production Ready
-
+**Last Updated:** December 2026

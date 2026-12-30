@@ -1,0 +1,87 @@
+<Window
+    x:Class="AccraRoadAttendance.Views.Pages.Members.ImportMembersWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
+    Title="Import members"
+    Width="980"
+    Height="640"
+    MinWidth="820"
+    MinHeight="520"
+    Background="{DynamicResource MaterialDesignPaper}"
+    WindowStartupLocation="CenterOwner">
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <DockPanel Grid.Row="0" Margin="0,0,0,12">
+            <TextBlock
+                VerticalAlignment="Center"
+                FontSize="22"
+                FontWeight="SemiBold"
+                Foreground="{DynamicResource MaterialDesignBody}"
+                Text="Import members from Excel" />
+        </DockPanel>
+
+        <StackPanel Grid.Row="1" Margin="0,0,0,12">
+            <TextBlock
+                x:Name="SummaryText"
+                Margin="0,0,0,8"
+                Foreground="{DynamicResource MaterialDesignBody}"
+                Text="Choose an Excel file that uses the member template."
+                TextWrapping="Wrap" />
+            <StackPanel Orientation="Horizontal">
+                <Button
+                    Margin="0,0,8,0"
+                    Click="DownloadTemplate_Click"
+                    Content="Download template"
+                    Style="{StaticResource MaterialDesignOutlinedButton}" />
+                <Button
+                    Click="ChooseFile_Click"
+                    Content="Choose Excel file"
+                    Style="{StaticResource MaterialDesignRaisedButton}" />
+            </StackPanel>
+        </StackPanel>
+
+        <DataGrid
+            x:Name="PreviewGrid"
+            Grid.Row="2"
+            AutoGenerateColumns="False"
+            CanUserAddRows="False"
+            HeadersVisibility="Column"
+            IsReadOnly="True"
+            Style="{StaticResource MaterialDesignDataGrid}">
+            <DataGrid.Columns>
+                <DataGridTextColumn Width="70" Binding="{Binding RowNumber}" Header="Row" />
+                <DataGridTextColumn Width="140" Binding="{Binding FirstName}" Header="First Name" />
+                <DataGridTextColumn Width="140" Binding="{Binding LastName}" Header="Last Name" />
+                <DataGridTextColumn Width="120" Binding="{Binding PhoneNumber}" Header="Phone" />
+                <DataGridTextColumn Width="80" Binding="{Binding Status}" Header="Status" />
+                <DataGridTextColumn Width="*" Binding="{Binding Errors}" Header="Errors" />
+            </DataGrid.Columns>
+        </DataGrid>
+
+        <StackPanel
+            Grid.Row="3"
+            Margin="0,12,0,0"
+            HorizontalAlignment="Right"
+            Orientation="Horizontal">
+            <Button
+                Margin="0,0,8,0"
+                Click="Cancel_Click"
+                Content="Cancel"
+                IsCancel="True"
+                Style="{StaticResource MaterialDesignOutlinedButton}" />
+            <Button
+                x:Name="ImportButton"
+                Click="Import_Click"
+                Content="Import valid members"
+                IsEnabled="False"
+                Style="{StaticResource MaterialDesignRaisedButton}" />
+        </StackPanel>
+    </Grid>
+</Window>

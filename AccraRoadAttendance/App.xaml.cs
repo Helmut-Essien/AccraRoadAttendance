@@ -34,7 +34,7 @@ namespace AccraRoadAttendance
         private LogoSplashWindow _logoSplash;
 
 
-        private IHost _host;
+        private IHost _host = null!;
 
         public App()
         {
@@ -61,8 +61,14 @@ namespace AccraRoadAttendance
             {
                 config.SetBasePath(Directory.GetCurrentDirectory())
                 .AddJsonFile("appsettings.json"/*, optional: true*/)
-                .AddJsonFile($"appsettings.{context.HostingEnvironment.EnvironmentName}.json", optional: true)
-                .AddEnvironmentVariables();
+                .AddJsonFile($"appsettings.{context.HostingEnvironment.EnvironmentName}.json", optional: true);
+
+                if (context.HostingEnvironment.IsDevelopment())
+                {
+                    config.AddUserSecrets<App>(optional: true);
+                }
+
+                config.AddEnvironmentVariables();
             })
                 .ConfigureServices((context, services) =>
                 {
@@ -322,7 +328,7 @@ namespace AccraRoadAttendance
                     }
                 }
             }
-            catch (Exception ex)
+            catch (Exception)
             {
                 var config = scope.ServiceProvider.GetRequiredService<IConfiguration>();
                 var connectionString = config.GetConnectionString("DefaultConnection");

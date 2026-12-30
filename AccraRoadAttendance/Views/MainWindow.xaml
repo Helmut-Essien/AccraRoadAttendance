@@ -2,14 +2,15 @@
     x:Class="AccraRoadAttendance.Views.MainWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:Icon="http://metro.mahapps.com/winfx/xaml/iconpacks"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
-    Title="Main Window"
-    MinWidth="800"
-    MinHeight="600"
+    Title="Accra Road Attendance"
+    Width="1180"
+    Height="760"
+    MinWidth="960"
+    MinHeight="640"
     AllowsTransparency="True"
     Background="#01FFFFFF"
     ResizeMode="CanResizeWithGrip"
@@ -18,15 +19,14 @@
     mc:Ignorable="d">
     <WindowChrome.WindowChrome>
         <shell:WindowChrome
-            CaptionHeight="60"
+            CaptionHeight="56"
             CornerRadius="15"
             GlassFrameThickness="0"
-            ResizeBorderThickness="5"
+            ResizeBorderThickness="6"
             UseAeroCaptionButtons="False" />
     </WindowChrome.WindowChrome>
     <Grid>
         <materialDesign:DialogHost x:Name="SyncDialogHost" Identifier="SyncDialogHost">
-            <!--  Main Card  -->
             <materialDesign:Card
                 Margin="5"
                 materialDesign:ElevationAssist.Elevation="Dp4"
@@ -34,282 +34,274 @@
                 UniformCornerRadius="15">
                 <Grid>
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="170" />
+                        <ColumnDefinition Width="220" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
 
+                    <Border
+                        Grid.Column="0"
+                        Background="#623ed0"
+                        CornerRadius="15,0,0,15">
+                        <DockPanel>
+                            <Image
+                                x:Name="logoImage"
+                                Height="88"
+                                Margin="16,16,16,8"
+                                DockPanel.Dock="Top"
+                                Stretch="Uniform" />
 
-
-                    <Grid Grid.Column="0">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="auto" />
-                            <RowDefinition Height="*" />
-
-                        </Grid.RowDefinitions>
-                        <Grid Grid.Row="0">
-                            <StackPanel
-                                Width="200"
-                                HorizontalAlignment="Stretch"
-                                VerticalAlignment="Stretch"
-                                Background="{DynamicResource MaterialDesignDrawerBackground}">
-                                <Image
-                                    x:Name="logoImage"
-                                    Height="100"
-                                    Margin="10,10,10,10"
-                                    HorizontalAlignment="Left" />
-                                <!--  Source="pack://application:,,,/AccraRoadAttendance;component/AppImages/CLogoc.png"  -->
-
-                            </StackPanel>
-                        </Grid>
-
-                        <Border
-                            Grid.Row="1"
-                            Background="#623ed0"
-                            CornerRadius="0 50 0 30">
-                            <!--  Side Navigation  -->
-                            <StackPanel
-                                Width="200"
-                                HorizontalAlignment="Left"
-                                VerticalAlignment="Stretch"
-                                Background="{DynamicResource MaterialDesignDrawerBackground}">
-                                <!--  Logo  -->
-
-
-                                <!--  Navigation Buttons  -->
+                            <StackPanel DockPanel.Dock="Top" Margin="0,8,0,0">
                                 <Button
-                                    Margin="12,55,50,0"
-                                    HorizontalAlignment="Stretch"
+                                    x:Name="NavDashboard"
                                     Click="Navigate"
                                     CommandParameter="Dashboard"
-                                    Style="{StaticResource menuButton}">
+                                    Style="{StaticResource menuButton}"
+                                    Tag="Active"
+                                    ToolTip="Dashboard">
                                     <StackPanel Orientation="Horizontal">
                                         <materialDesign:PackIcon
-                                            Width="24"
-                                            Height="24"
-                                            Margin="15,2,8,0"
+                                            Width="22"
+                                            Height="22"
+                                            Margin="8,0,10,0"
                                             VerticalAlignment="Center"
                                             Foreground="White"
                                             Kind="ViewDashboard" />
                                         <TextBlock
                                             VerticalAlignment="Center"
-                                            FontSize="17"
+                                            FontSize="15"
                                             Foreground="White"
                                             Text="Dashboard" />
                                     </StackPanel>
                                 </Button>
                                 <Button
-                                    Margin="12,12,50,0"
-                                    HorizontalAlignment="Stretch"
+                                    x:Name="NavAttendance"
                                     Click="Navigate"
                                     CommandParameter="MarkAttendance"
-                                    Style="{StaticResource menuButton}">
+                                    Style="{StaticResource menuButton}"
+                                    ToolTip="Mark attendance">
                                     <StackPanel Orientation="Horizontal">
                                         <materialDesign:PackIcon
-                                            Width="24"
-                                            Height="24"
-                                            Margin="15,2,8,0"
+                                            Width="22"
+                                            Height="22"
+                                            Margin="8,0,10,0"
+                                            VerticalAlignment="Center"
                                             Foreground="White"
                                             Kind="ClipboardCheckMultipleOutline" />
                                         <TextBlock
                                             VerticalAlignment="Center"
-                                            FontSize="17"
+                                            FontSize="15"
                                             Foreground="White"
                                             Text="Attendance" />
                                     </StackPanel>
                                 </Button>
                                 <Button
-                                    Margin="12,12,50,0"
-                                    HorizontalAlignment="Stretch"
+                                    x:Name="NavReports"
                                     Click="Navigate"
                                     CommandParameter="Reports"
-                                    Style="{StaticResource menuButton}">
+                                    Style="{StaticResource menuButton}"
+                                    ToolTip="Generate reports">
                                     <StackPanel Orientation="Horizontal">
                                         <materialDesign:PackIcon
-                                            Width="24"
-                                            Height="24"
-                                            Margin="15,2,8,0"
+                                            Width="22"
+                                            Height="22"
+                                            Margin="8,0,10,0"
+                                            VerticalAlignment="Center"
                                             Foreground="White"
                                             Kind="ChartBar" />
                                         <TextBlock
                                             VerticalAlignment="Center"
-                                            FontSize="17"
+                                            FontSize="15"
                                             Foreground="White"
                                             Text="Reports" />
                                     </StackPanel>
                                 </Button>
                                 <Button
-                                    Margin="12,12,50,0"
-                                    HorizontalAlignment="Stretch"
+                                    x:Name="NavMembers"
                                     Click="Navigate"
                                     CommandParameter="Members"
-                                    Style="{StaticResource menuButton}">
+                                    Style="{StaticResource menuButton}"
+                                    ToolTip="Manage members">
                                     <StackPanel Orientation="Horizontal">
                                         <materialDesign:PackIcon
-                                            Width="24"
-                                            Height="24"
-                                            Margin="15,2,8,0"
+                                            Width="22"
+                                            Height="22"
+                                            Margin="8,0,10,0"
+                                            VerticalAlignment="Center"
                                             Foreground="White"
                                             Kind="Accounts" />
                                         <TextBlock
                                             VerticalAlignment="Center"
-                                            FontSize="17"
+                                            FontSize="15"
                                             Foreground="White"
                                             Text="Members" />
                                     </StackPanel>
                                 </Button>
                                 <Button
-                                    Margin="12,12,50,0"
-                                    HorizontalAlignment="Stretch"
+                                    x:Name="NavUsers"
                                     Click="Navigate"
                                     CommandParameter="Users"
-                                    Style="{StaticResource menuButton}">
+                                    Style="{StaticResource menuButton}"
+                                    ToolTip="Manage user accounts">
                                     <StackPanel Orientation="Horizontal">
                                         <materialDesign:PackIcon
-                                            Width="24"
-                                            Height="24"
-                                            Margin="15,2,8,0"
+                                            Width="22"
+                                            Height="22"
+                                            Margin="8,0,10,0"
+                                            VerticalAlignment="Center"
                                             Foreground="White"
-                                            Kind="Cog" />
+                                            Kind="AccountCog" />
                                         <TextBlock
                                             VerticalAlignment="Center"
-                                            FontSize="17"
+                                            FontSize="15"
                                             Foreground="White"
                                             Text="Users" />
                                     </StackPanel>
                                 </Button>
-                                <!--  New Test Google Drive Button  -->
                                 <Button
-                                    Margin="12,12,50,0"
-                                    HorizontalAlignment="Stretch"
                                     Click="TestGoogleDrive"
-                                    Style="{StaticResource menuButton}">
+                                    Style="{StaticResource menuButton}"
+                                    ToolTip="Synchronize local and cloud data">
                                     <StackPanel Orientation="Horizontal">
                                         <materialDesign:PackIcon
-                                            Width="24"
-                                            Height="24"
-                                            Margin="15,2,8,0"
+                                            Width="22"
+                                            Height="22"
+                                            Margin="8,0,10,0"
+                                            VerticalAlignment="Center"
                                             Foreground="White"
-                                            Kind="CloudUpload" />
+                                            Kind="CloudSync" />
                                         <TextBlock
                                             VerticalAlignment="Center"
-                                            FontSize="17"
+                                            FontSize="15"
                                             Foreground="White"
                                             Text="Sync data" />
                                     </StackPanel>
                                 </Button>
+                            </StackPanel>
+
+                            <StackPanel DockPanel.Dock="Bottom" Margin="0,0,0,12">
                                 <Button
-                                    Margin="12,12,50,0"
-                                    HorizontalAlignment="Stretch"
-                                    Click="ExitApp"
-                                    Style="{StaticResource menuButton}">
-                                    <StackPanel Orientation="Horizontal">
-                                        <materialDesign:PackIcon
-                                            Width="24"
-                                            Height="24"
-                                            Margin="15,2,8,0"
-                                            Foreground="White"
-                                            Kind="ExitToApp" />
-                                        <TextBlock
-                                            VerticalAlignment="Center"
-                                            FontSize="17"
-                                            Foreground="White"
-                                            Text="Exit" />
-                                    </StackPanel>
-                                </Button>
-                                <Button
-                                    Margin="12,12,50,0"
-                                    HorizontalAlignment="Stretch"
                                     Click="Logout"
-                                    Style="{StaticResource menuButton}">
+                                    Style="{StaticResource menuButton}"
+                                    ToolTip="Sign out">
                                     <StackPanel Orientation="Horizontal">
                                         <materialDesign:PackIcon
-                                            Width="24"
-                                            Height="24"
-                                            Margin="15,2,8,0"
+                                            Width="22"
+                                            Height="22"
+                                            Margin="8,0,10,0"
+                                            VerticalAlignment="Center"
                                             Foreground="White"
                                             Kind="Logout" />
                                         <TextBlock
                                             VerticalAlignment="Center"
-                                            FontSize="17"
+                                            FontSize="15"
                                             Foreground="White"
                                             Text="Logout" />
                                     </StackPanel>
                                 </Button>
+                                <Button
+                                    Click="ExitApp"
+                                    Style="{StaticResource menuButton}"
+                                    ToolTip="Close the application">
+                                    <StackPanel Orientation="Horizontal">
+                                        <materialDesign:PackIcon
+                                            Width="22"
+                                            Height="22"
+                                            Margin="8,0,10,0"
+                                            VerticalAlignment="Center"
+                                            Foreground="White"
+                                            Kind="ExitToApp" />
+                                        <TextBlock
+                                            VerticalAlignment="Center"
+                                            FontSize="15"
+                                            Foreground="White"
+                                            Text="Exit" />
+                                    </StackPanel>
+                                </Button>
                             </StackPanel>
+                        </DockPanel>
+                    </Border>
 
-
-                        </Border>
-
-
-
-                    </Grid>
                     <Grid Grid.Column="1">
                         <Grid.RowDefinitions>
-                            <RowDefinition Height="auto" />
+                            <RowDefinition Height="Auto" />
                             <RowDefinition Height="*" />
                         </Grid.RowDefinitions>
 
-                        <Grid Grid.Row="0">
-                            <Grid Margin="0,0,10,0" VerticalAlignment="Top">
-                                <!--  Header  -->
-                                <DockPanel
-                                    Height="60"
-                                    LastChildFill="True"
-                                    MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
-                                    <TextBlock
-                                        Margin="10,0,0,0"
-                                        HorizontalAlignment="Center"
-                                        VerticalAlignment="Center"
-                                        DockPanel.Dock="Bottom"
-                                        FontSize="24"
-                                        FontWeight="Bold"
-                                        Foreground="{DynamicResource MaterialDesignBody}"
-                                        MouseRightButtonDown="TitleText_MouseRightButtonDown"
-                                        Text="Attendance Management System"
-                                        ToolTip="Double-click to maximize/restore. Right-click to minimize."
-                                        WindowChrome.IsHitTestVisibleInChrome="True" />
-                                    <materialDesign:PopupBox
-                                        Height="25"
-                                        HorizontalAlignment="Right"
-                                        DockPanel.Dock="Right"
-                                        PlacementMode="BottomAndAlignRightEdges"
-                                        StaysOpen="False">
-                                        <StackPanel>
-                                            <Button>
-                                                <StackPanel Orientation="Horizontal">
-                                                    <TextBlock Text="Dark Mode" />
-                                                    <ToggleButton
-                                                        x:Name="themeToggle"
-                                                        Margin="12,0,8,0"
-                                                        Click="ToggleTheme"
-                                                        IsChecked="{Binding IsDarkTheme}" />
-                                                </StackPanel>
-                                            </Button>
-                                        </StackPanel>
-                                    </materialDesign:PopupBox>
-                                </DockPanel>
-                            </Grid>
-                        </Grid>
-                        <!--  ContentControl  -->
-                        <Grid Grid.Row="1">
-                            <ContentControl x:Name="MainContent" Background="{DynamicResource MaterialDesignBackground}" />
-                        </Grid>
+                        <DockPanel
+                            Height="56"
+                            Margin="8,0,8,0"
+                            LastChildFill="True"
+                            MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
+                            <StackPanel
+                                DockPanel.Dock="Right"
+                                Orientation="Horizontal"
+                                VerticalAlignment="Center">
+                                <ToggleButton
+                                    x:Name="themeToggle"
+                                    Margin="0,0,8,0"
+                                    Click="ToggleTheme"
+                                    Cursor="Hand"
+                                    IsChecked="{Binding IsDarkTheme}"
+                                    Style="{StaticResource MaterialDesignSwitchToggleButton}"
+                                    ToolTip="Toggle dark mode"
+                                    WindowChrome.IsHitTestVisibleInChrome="True" />
+                                <Button
+                                    Click="MinimizeWindow"
+                                    Style="{StaticResource windowChromeButton}"
+                                    ToolTip="Minimize"
+                                    WindowChrome.IsHitTestVisibleInChrome="True">
+                                    <materialDesign:PackIcon Kind="WindowMinimize" />
+                                </Button>
+                                <Button
+                                    x:Name="MaximizeButton"
+                                    Click="MaximizeRestoreWindow"
+                                    Style="{StaticResource windowChromeButton}"
+                                    ToolTip="Maximize"
+                                    WindowChrome.IsHitTestVisibleInChrome="True">
+                                    <materialDesign:PackIcon x:Name="MaximizeIcon" Kind="WindowMaximize" />
+                                </Button>
+                                <Button
+                                    Click="CloseWindow"
+                                    Style="{StaticResource windowCloseButton}"
+                                    ToolTip="Close"
+                                    WindowChrome.IsHitTestVisibleInChrome="True">
+                                    <materialDesign:PackIcon Kind="WindowClose" />
+                                </Button>
+                            </StackPanel>
+                            <TextBlock
+                                Margin="12,0,0,0"
+                                VerticalAlignment="Center"
+                                FontSize="20"
+                                FontWeight="SemiBold"
+                                Foreground="{DynamicResource MaterialDesignBody}"
+                                Text="Attendance Management System" />
+                        </DockPanel>
+
+                        <ContentControl
+                            x:Name="MainContent"
+                            Grid.Row="1"
+                            Background="{DynamicResource MaterialDesignBackground}" />
                     </Grid>
                 </Grid>
             </materialDesign:Card>
             <materialDesign:DialogHost.DialogContent>
                 <materialDesign:Card
-                    MinWidth="300"
+                    MinWidth="320"
                     Padding="24"
                     materialDesign:ElevationAssist.Elevation="Dp4"
                     Background="{DynamicResource MaterialDesignPaper}"
                     UniformCornerRadius="8">
                     <StackPanel>
                         <TextBlock
+                            Margin="0,0,0,8"
+                            FontWeight="SemiBold"
+                            Text="Synchronizing data" />
+                        <TextBlock
                             x:Name="SyncStatusText"
                             Margin="0,0,0,16"
                             Style="{StaticResource MaterialDesignBody1TextBlock}"
-                            Text="{Binding SyncStatusMessage}" />
+                            Text="{Binding SyncStatusMessage}"
+                            TextWrapping="Wrap" />
                         <ProgressBar
                             Height="4"
                             IsIndeterminate="True"

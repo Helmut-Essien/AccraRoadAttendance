@@ -19,11 +19,19 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
     public partial class MarkAttendance : UserControl, INotifyPropertyChanged
     {
         private readonly AttendanceDbContext _context;
-        private List<Models.Attendance> attendanceRecords;
-        private List<Member> allMembers;
-        private List<Member> displayedMembers;
-        private int currentPage = 1;
+        private List<Models.Attendance> attendanceRecords = [];
+        private List<Member> allMembers = [];
+        private List<Member> displayedMembers = [];
         private int pageSize = 7;
+        private string _searchQuery = string.Empty;
+        private bool _isLoadingAttendance;
+        private bool _isPageLoaded;
+        private bool _hasUnsavedChanges;
+        private DateTime? _loadedDate;
+        private ServiceType? _loadedServiceType;
+        private int _savedVisitors;
+        private int _savedChildren;
+        private decimal _savedOffering;
 
         public MarkAttendance(AttendanceDbContext context)
         {
@@ -56,13 +64,13 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
         private static string GetEnumDisplayName(Enum value)
         {
             var field = value.GetType().GetField(value.ToString());
-            var attribute = (DisplayAttribute)Attribute.GetCustomAttribute(
-                field, typeof(DisplayAttribute));
+            if (field is null) return value.ToString();
+            var attribute = Attribute.GetCustomAttribute(field, typeof(DisplayAttribute)) as DisplayAttribute;
             return attribute?.Name ?? value.ToString();
         }
 
 
-        public event PropertyChangedEventHandler PropertyChanged;
+        public event PropertyChangedEventHandler? PropertyChanged;
 
         protected virtual void OnPropertyChanged(string propertyName)
         {
@@ -92,7 +100,7 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
         }
 
 
-        private List<int> _pageNumbers;
+        private List<int> _pageNumbers = [];
         public List<int> PageNumbers
         {
             get => _pageNumbers;
@@ -126,7 +134,7 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
         }
 
         // Helper method to find the ScrollViewer in the DataGrid
-        private ScrollViewer GetScrollViewer(DependencyObject depObj)
+        private ScrollViewer? GetScrollViewer(DependencyObject depObj)
         {
             if (depObj is ScrollViewer scrollViewer)
                 return scrollViewer;
@@ -184,13 +192,25 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
 
 
         // Adjust CurrentPage to stay valid after pageSize changes
+        private List<Models.Attendance> VisibleRecords =>
+            string.IsNullOrWhiteSpace(_searchQuery)
+                ? attendanceRecords
+                : attendanceRecords.Where(r => MemberMatchesSearch(r.Member, _searchQuery)).ToList();
+
+        private static bool MemberMatchesSearch(Member member, string query)
+        {
+            return (member.FirstName?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                   (member.LastName?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                   (member.OtherNames?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                   (member.PhoneNumber?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                   (member.FullName?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false);
+        }
+
         private void AdjustCurrentPage()
         {
-            if (allMembers == null) return;
+            if (attendanceRecords == null) return;
 
-            
-
-            int totalPages = (int)Math.Ceiling((double)allMembers.Count / pageSize);
+            int totalPages = (int)Math.Ceiling((double)VisibleRecords.Count / pageSize);
             if (totalPages == 0)
             {
                 CurrentPage = 1; // No pages available
@@ -224,9 +244,9 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
         }
         private async void MarkAttendance_Loaded(object sender, RoutedEventArgs e)
         {
-            
-            await LoadMembersAsync(); // Load the members asynchronously
-            RefreshDataGrid(); // Set the initial ItemsSource to trigger rendering
+            await LoadAttendanceAsync();
+            _isPageLoaded = true;
+            RefreshDataGrid();
 
             // Schedule pagination calculation after UI rendering
             _ = Dispatcher.InvokeAsync(() =>
@@ -241,27 +261,19 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
 
         private void RefreshDataGrid()
         {
-            if (allMembers == null) return;
-
-            displayedMembers = allMembers
+            var visibleRecords = VisibleRecords;
+            AttendanceDataGrid.ItemsSource = visibleRecords
                 .Skip((CurrentPage - 1) * pageSize)
                 .Take(pageSize)
                 .ToList();
-
-            // Filter existing attendance records for the displayed members
-            var displayedAttendanceRecords = attendanceRecords
-                .Where(ar => displayedMembers.Any(dm => dm.Id == ar.MemberId))
-                .ToList();
-
-            AttendanceDataGrid.ItemsSource = displayedAttendanceRecords;
             UpdateTotals();
         }
 
         private void UpdatePagination()
         {
-            if (allMembers == null) return;
+            if (attendanceRecords == null) return;
 
-            int totalPages = (int)Math.Ceiling((double)allMembers.Count / pageSize);
+            int totalPages = (int)Math.Ceiling((double)VisibleRecords.Count / pageSize);
             IsPaginationVisible = totalPages > 1;
 
             if (IsPaginationVisible)
@@ -332,7 +344,7 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
 
         private void NextPage_Click(object sender, RoutedEventArgs e)
         {
-            int totalPages = (int)Math.Ceiling((double)allMembers.Count / pageSize);
+            int totalPages = (int)Math.Ceiling((double)VisibleRecords.Count / pageSize);
             if (CurrentPage < totalPages)
             {
                 CurrentPage++;
@@ -366,29 +378,101 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
 
 
         
-        private async Task LoadMembersAsync()
+        private async Task LoadAttendanceAsync()
         {
             try
             {
+                _isLoadingAttendance = true;
                 allMembers = await _context.Members.ToListAsync();
-                // Initialize attendance records for all active members
-                attendanceRecords = allMembers.Where(m => m.IsActive).Select(m => new Models.Attendance
+                var serviceDate = ServiceDatePicker.SelectedDate ?? DateTime.Today;
+                ServiceType? selectedType = ServiceTypeComboBox.SelectedValue is ServiceType type ? type : null;
+
+                Dictionary<string, Models.Attendance> existingByMember = [];
+                ChurchAttendanceSummary? summary = null;
+                if (selectedType.HasValue)
                 {
-                    MemberId = m.Id,
-                    Member = m,
-                    ServiceDate = DateTime.Today,
-                    Status = AttendanceStatus.Absent,
-                    RecordedAt = DateTime.UtcNow,
-                    Notes = string.Empty
+                    var existingRecords = await _context.Attendances
+                        .AsNoTracking()
+                        .Where(a => a.ServiceDate.Date == serviceDate.Date && a.ServiceType == selectedType.Value)
+                        .ToListAsync();
+                    existingByMember = existingRecords
+                        .Where(a => a.MemberId != null)
+                        .GroupBy(a => a.MemberId!)
+                        .ToDictionary(g => g.Key, g => g.First());
+
+                    summary = await _context.ChurchAttendanceSummaries
+                        .AsNoTracking()
+                        .FirstOrDefaultAsync(s => s.SummaryDate.Date == serviceDate.Date && s.ServiceType == selectedType.Value);
+                }
+
+                attendanceRecords = allMembers.Where(m => m.IsActive).Select(m =>
+                {
+                    existingByMember.TryGetValue(m.Id, out var existing);
+                    return new Models.Attendance
+                    {
+                        MemberId = m.Id,
+                        Member = m,
+                        ServiceDate = serviceDate,
+                        ServiceType = selectedType ?? ServiceType.SundayService,
+                        Status = existing?.Status ?? AttendanceStatus.Absent,
+                        RecordedAt = existing?.RecordedAt ?? DateTime.UtcNow,
+                        Notes = existing?.Notes ?? string.Empty
+                    };
                 }).ToList();
+
+                ServiceThemeTextBox.Text = summary?.ServiceTheme ?? string.Empty;
+                _savedVisitors = summary?.Visitors ?? 0;
+                _savedChildren = summary?.Children ?? 0;
+                _savedOffering = summary?.OfferingAmount ?? 0;
+                _loadedDate = serviceDate;
+                _loadedServiceType = selectedType;
+                _hasUnsavedChanges = false;
                 CurrentPage = 1;
-                //RefreshDataGrid();
-                //UpdatePagination();
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"Error loading members: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show($"Error loading attendance: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
             }
+            finally
+            {
+                _isLoadingAttendance = false;
+            }
+        }
+
+        private async Task ReloadAttendanceIfNeededAsync()
+        {
+            if (!_isPageLoaded || _isLoadingAttendance)
+                return;
+
+            var serviceDate = ServiceDatePicker.SelectedDate;
+            ServiceType? selectedType = ServiceTypeComboBox.SelectedValue is ServiceType type ? type : null;
+            if (serviceDate == _loadedDate && selectedType == _loadedServiceType)
+                return;
+
+            if (_hasUnsavedChanges)
+            {
+                var result = MessageBox.Show(
+                    "You have unsaved attendance changes. Reload this service and discard them?",
+                    "Unsaved changes",
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Question);
+                if (result != MessageBoxResult.Yes)
+                {
+                    _isLoadingAttendance = true;
+                    ServiceDatePicker.SelectedDate = _loadedDate;
+                    if (_loadedServiceType.HasValue)
+                        ServiceTypeComboBox.SelectedValue = _loadedServiceType.Value;
+                    else
+                        ServiceTypeComboBox.SelectedIndex = -1;
+                    _isLoadingAttendance = false;
+                    return;
+                }
+            }
+
+            await LoadAttendanceAsync();
+            AdjustCurrentPage();
+            RefreshDataGrid();
+            UpdatePagination();
         }
 
         private void UpdateTotals()
@@ -397,22 +481,49 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
             int totalMalePresent = attendanceRecords.Count(r => r.Status == AttendanceStatus.Present && r.Member.Sex == Member.Gender.Male);
             int totalFemalePresent = attendanceRecords.Count(r => r.Status == AttendanceStatus.Present && r.Member.Sex == Member.Gender.Female);
 
-            // Update the UI with totals
             TotalPresentText.Text = totalPresent.ToString();
             TotalMalePresentText.Text = totalMalePresent.ToString();
             TotalFemalePresentText.Text = totalFemalePresent.ToString();
-
-            // Calculate TotalMembers (not displayed in the UI)
-            int totalMembers = allMembers.Count; // Total members in the database (active + inactive)
-
-           
+            TotalVisitorsText.Text = _savedVisitors.ToString();
+            TotalChildrenText.Text = _savedChildren.ToString();
         }
 
-        private void ServiceTypeComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        private async void ServiceTypeComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            if (ServiceTypeComboBox == null || ServiceDatePicker == null || AttendanceDataGrid == null || ServiceThemeTextBox == null)
+                return;
+
             bool isValid = ServiceTypeComboBox.SelectedItem != null && ServiceDatePicker.SelectedDate.HasValue;
             AttendanceDataGrid.IsEnabled = isValid;
-            ServiceThemeTextBox.IsEnabled = isValid;
+            ServiceThemeTextBox.IsEnabled = true;
+            await ReloadAttendanceIfNeededAsync();
+        }
+
+        private async void ServiceDatePicker_SelectedDateChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (ServiceTypeComboBox == null || ServiceDatePicker == null || AttendanceDataGrid == null)
+                return;
+
+            bool isValid = ServiceTypeComboBox.SelectedItem != null && ServiceDatePicker.SelectedDate.HasValue;
+            AttendanceDataGrid.IsEnabled = isValid;
+            await ReloadAttendanceIfNeededAsync();
+        }
+
+        private void AttendanceSearchTextBox_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            _searchQuery = AttendanceSearchTextBox.Text?.Trim() ?? string.Empty;
+            CurrentPage = 1;
+            AdjustCurrentPage();
+            RefreshDataGrid();
+            UpdatePagination();
+        }
+
+        private void ServiceThemeTextBox_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            if (_isLoadingAttendance || !_isPageLoaded)
+                return;
+
+            _hasUnsavedChanges = true;
         }
 
         private void ComboBox_PreviewMouseWheel(object sender, System.Windows.Input.MouseWheelEventArgs e)
@@ -434,18 +545,17 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
 
         private void AttendanceDataGrid_CellEditEnding(object sender, DataGridCellEditEndingEventArgs e)
         {
-            // Update totals when a cell edit ends
-            var allMembers = _context.Members.ToList(); // Fetch all members again
+            _hasUnsavedChanges = true;
             UpdateTotals();
         }
         private void StatusComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            // Ensure the ComboBox is bound to an item in the DataGrid
-            if (sender is ComboBox comboBox && comboBox.DataContext is Models.Attendance attendanceRecord)
+            if (_isLoadingAttendance || e.RemovedItems.Count == 0)
+                return;
+
+            if (sender is ComboBox comboBox && comboBox.DataContext is Models.Attendance)
             {
-                // Update the totals whenever the Status changes
-                
-                var allMembers = _context.Members.ToList(); // Fetch all members again
+                _hasUnsavedChanges = true;
                 UpdateTotals();
             }
         }
@@ -575,14 +685,23 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
                 return;
             }
 
-            var visitorsWindow = new VisitorsInputWindow();
+            var visitorsWindow = new VisitorsInputWindow
+            {
+                Owner = Window.GetWindow(this),
+                ServiceTheme = ServiceThemeTextBox.Text,
+                Visitors = _savedVisitors,
+                Children = _savedChildren,
+                OfferingAmount = _savedOffering
+            };
             if (visitorsWindow.ShowDialog() == true)
             {
                 try
                 {
                     var serviceDate = ServiceDatePicker.SelectedDate.Value;
                     var serviceType = (ServiceType)ServiceTypeComboBox.SelectedValue;
-                    var serviceTheme = ServiceThemeTextBox.Text;
+                    var serviceTheme = string.IsNullOrWhiteSpace(visitorsWindow.ServiceTheme)
+                        ? ServiceThemeTextBox.Text
+                        : visitorsWindow.ServiceTheme;
 
                     using var transaction = await _context.Database.BeginTransactionAsync();
                     try
@@ -698,6 +817,12 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
                         await _context.SaveChangesAsync();
                         await transaction.CommitAsync();
 
+                        _savedVisitors = visitorsWindow.Visitors;
+                        _savedChildren = visitorsWindow.Children;
+                        _savedOffering = visitorsWindow.OfferingAmount;
+                        ServiceThemeTextBox.Text = serviceTheme;
+                        _hasUnsavedChanges = false;
+                        UpdateTotals();
                         MessageBox.Show("Attendance saved successfully!", "Success", MessageBoxButton.OK, MessageBoxImage.Information);
                     }
                     catch (Exception ex)

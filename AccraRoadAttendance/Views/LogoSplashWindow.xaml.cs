@@ -35,7 +35,7 @@ namespace AccraRoadAttendance.Views
 
         public Task FadeOutAndCloseAsync()
         {
-            var tcs = new TaskCompletionSource<object>();
+            var tcs = new TaskCompletionSource<object?>();
 
             Dispatcher.Invoke(() =>
             {

@@ -1,7 +1,6 @@
 ﻿using AccraRoadAttendance.Data;
 using AccraRoadAttendance.Models;
 using AccraRoadAttendance.Services;
-using iTextSharp.text.log;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Win32;
@@ -22,7 +21,7 @@ namespace AccraRoadAttendance.Views.Pages.Members
 {
     public partial class EditMembers : UserControl, INotifyPropertyChanged, INotifyDataErrorInfo, IParameterReceiver
     {
-        private Member _currentMember;
+        private Member _currentMember = null!;
         private readonly AttendanceDbContext _context;
         private readonly INavigationService _navigationService;
         private readonly Dictionary<string, List<string>> _errors = new();
@@ -133,36 +132,36 @@ namespace AccraRoadAttendance.Views.Pages.Members
             _currentMember = member ?? throw new ArgumentNullException(nameof(member));
             FirstName = member.FirstName;
             LastName = member.LastName;
-            OtherNames = member.OtherNames;
+            OtherNames = member.OtherNames ?? string.Empty;
             Gender = member.Sex;
-            PhoneNumber = member.PhoneNumber;
-            Email = member.Email;
+            PhoneNumber = member.PhoneNumber ?? string.Empty;
+            Email = member.Email ?? string.Empty;
             DateOfBirth = member.DateOfBirth;
-            Nationality = member.Nationality;
+            Nationality = member.Nationality ?? string.Empty;
             maritalStatus = member.maritalStatus;
             occupationType = member.occupationType;
             OccupationDescription = member.OccupationDescription;
-            Address = member.Address;
-            Location = member.Location;
+            Address = member.Address ?? string.Empty;
+            Location = member.Location ?? string.Empty;
             MotherName = member.MotherName;
             MotherContact = member.MotherContact;
             FatherName = member.FatherName;
             FatherContact = member.FatherContact;
-            NextOfKinName = member.NextOfKinName;
-            NextOfKinContact = member.NextOfKinContact;
-            Hometown = member.Hometown;
-            Skills = member.Skills;
+            NextOfKinName = member.NextOfKinName ?? string.Empty;
+            NextOfKinContact = member.NextOfKinContact ?? string.Empty;
+            Hometown = member.Hometown ?? string.Empty;
+            Skills = member.Skills ?? string.Empty;
             educationalLevel = member.educationalLevel;
             IsBaptized = member.IsBaptized;
             BaptismDate = member.BaptismDate;
             PlaceOfBaptism = member.PlaceOfBaptism;
             HasFamilyMemberInChurch = member.HasFamilyMemberInChurch;
-            FamilyMemberName = member.FamilyMemberName;
-            FamilyMemberContact = member.FamilyMemberContact;
-            SelectedPicturePath = member.PicturePath;
-            SpouseName = member.SpouseName;
-            SpouseContact = member.SpouseContact;
-            PreviousCongregation = member.PreviousCongregation;
+            FamilyMemberName = member.FamilyMemberName ?? string.Empty;
+            FamilyMemberContact = member.FamilyMemberContact ?? string.Empty;
+            SelectedPicturePath = member.PicturePath ?? string.Empty;
+            SpouseName = member.SpouseName ?? string.Empty;
+            SpouseContact = member.SpouseContact ?? string.Empty;
+            PreviousCongregation = member.PreviousCongregation ?? string.Empty;
             zone = member.zone;
             //ImagePreview.Source = string.IsNullOrEmpty(SelectedPicturePath) ? null : new BitmapImage(new Uri(SelectedPicturePath));
             if (!string.IsNullOrEmpty(SelectedPicturePath) && File.Exists(SelectedPicturePath))
@@ -183,7 +182,7 @@ namespace AccraRoadAttendance.Views.Pages.Members
 
         #region INotifyPropertyChanged Implementation
 
-        public event PropertyChangedEventHandler PropertyChanged;
+        public event PropertyChangedEventHandler? PropertyChanged;
 
         protected virtual void OnPropertyChanged(string propertyName)
         {
@@ -196,10 +195,12 @@ namespace AccraRoadAttendance.Views.Pages.Members
 
         public bool HasErrors => _errors.Any();
 
-        public event EventHandler<DataErrorsChangedEventArgs> ErrorsChanged;
+        public event EventHandler<DataErrorsChangedEventArgs>? ErrorsChanged;
 
-        public System.Collections.IEnumerable GetErrors(string propertyName)
+        public System.Collections.IEnumerable GetErrors(string? propertyName)
         {
+            if (string.IsNullOrEmpty(propertyName))
+                return _errors.SelectMany(e => e.Value);
             return _errors.GetValueOrDefault(propertyName, new List<string>());
         }
 
@@ -217,7 +218,7 @@ namespace AccraRoadAttendance.Views.Pages.Members
 
         #region Property Implementations with Validation
 
-        private string _firstName;
+        private string _firstName = string.Empty;
         public string FirstName
         {
             get => _firstName;
@@ -230,7 +231,7 @@ namespace AccraRoadAttendance.Views.Pages.Members
             }
         }
 
-        private string _lastName;
+        private string _lastName = string.Empty;
         public string LastName
         {
             get => _lastName;
@@ -243,7 +244,7 @@ namespace AccraRoadAttendance.Views.Pages.Members
             }
         }
 
-        private string _otherNames;
+        private string _otherNames = string.Empty;
         public string OtherNames
         {
             get => _otherNames;
@@ -268,7 +269,7 @@ namespace AccraRoadAttendance.Views.Pages.Members
             }
         }
 
-        private string _phoneNumber;
+        private string _phoneNumber = string.Empty;
         public string PhoneNumber
         {
             get => _phoneNumber;
@@ -281,7 +282,7 @@ namespace AccraRoadAttendance.Views.Pages.Members
             }
         }
 
-        private string _email;
+        private string _email = string.Empty;
         public string Email
         {
             get => _email;
@@ -307,7 +308,7 @@ namespace AccraRoadAttendance.Views.Pages.Members
             }
         }
 
-        private string _nationality;
+        private string _nationality = string.Empty;
         public string Nationality
         {
             get => _nationality;
@@ -333,7 +334,7 @@ namespace AccraRoadAttendance.Views.Pages.Members
             }
         }
 
-        private string _spouseName;
+        private string _spouseName = string.Empty;
         public string SpouseName
         {
             get => _spouseName;
@@ -346,7 +347,7 @@ namespace AccraRoadAttendance.Views.Pages.Members
             }
         }
 
-        private string _spouseContact;
+        private string _spouseContact = string.Empty;
         public string SpouseContact
         {
             get => _spouseContact;
@@ -384,7 +385,7 @@ namespace AccraRoadAttendance.Views.Pages.Members
             }
         }
 
-        private string _address;
+        private string _address = string.Empty;
         public string Address
         {
             get => _address;
@@ -397,7 +398,7 @@ namespace AccraRoadAttendance.Views.Pages.Members
             }
         }
 
-        private string _location;
+        private string? _location = string.Empty;
         public string? Location
         {
             get => _location;
@@ -463,7 +464,7 @@ namespace AccraRoadAttendance.Views.Pages.Members
         }
 
         // 20. Previous Congregation
-        private string _previousCongregation;
+        private string _previousCongregation = string.Empty;
         public string PreviousCongregation
         {
             get => _previousCongregation;
@@ -488,7 +489,7 @@ namespace AccraRoadAttendance.Views.Pages.Members
             }
         }
 
-        private string _nextOfKinName;
+        private string _nextOfKinName = string.Empty;
         public string NextOfKinName
         {
             get => _nextOfKinName;
@@ -501,7 +502,7 @@ namespace AccraRoadAttendance.Views.Pages.Members
             }
         }
 
-        private string _nextOfKinContact;
+        private string _nextOfKinContact = string.Empty;
         public string NextOfKinContact
         {
             get => _nextOfKinContact;
@@ -514,7 +515,7 @@ namespace AccraRoadAttendance.Views.Pages.Members
             }
         }
 
-        private string _hometown;
+        private string _hometown = string.Empty;
         public string Hometown
         {
             get => _hometown;
@@ -526,7 +527,7 @@ namespace AccraRoadAttendance.Views.Pages.Members
             }
         }
 
-        private string _skills;
+        private string _skills = string.Empty;
         public string Skills
         {
             get => _skills;
@@ -604,7 +605,7 @@ namespace AccraRoadAttendance.Views.Pages.Members
             }
         }
 
-        private string _familyMemberName;
+        private string _familyMemberName = string.Empty;
         public string FamilyMemberName
         {
             get => _familyMemberName;
@@ -617,7 +618,7 @@ namespace AccraRoadAttendance.Views.Pages.Members
             }
         }
 
-        private string _familyMemberContact;
+        private string _familyMemberContact = string.Empty;
         public string FamilyMemberContact
         {
             get => _familyMemberContact;
@@ -630,7 +631,7 @@ namespace AccraRoadAttendance.Views.Pages.Members
             }
         }
 
-        private string _selectedPicturePath;
+        private string _selectedPicturePath = string.Empty;
         public string SelectedPicturePath
         {
             get => _selectedPicturePath;
@@ -861,6 +862,8 @@ namespace AccraRoadAttendance.Views.Pages.Members
         }
         private void MaritalStatus_Married(object sender, SelectionChangedEventArgs e)
         {
+            if (!maritalStatus.HasValue)
+                return;
             var selectedItem = maritalStatus.Value;
             if (selectedItem == 0)
             {
@@ -926,17 +929,28 @@ namespace AccraRoadAttendance.Views.Pages.Members
                     return;
                 }
 
+                if (!string.IsNullOrWhiteSpace(Email))
+                {
+                    bool emailExists = await _context.Members.AnyAsync(m => m.Email == Email && m.Id != memberToUpdate.Id);
+                    if (emailExists)
+                    {
+                        MessageBox.Show("A member with this email already exists.",
+                            "Duplicate Email", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        return;
+                    }
+                }
+
                 // Update member details
                 memberToUpdate.FirstName = FirstName;
                 memberToUpdate.LastName = LastName;
                 memberToUpdate.OtherNames = OtherNames;
-                memberToUpdate.Sex = Gender.Value;
+                memberToUpdate.Sex = Gender!.Value;
                 memberToUpdate.PhoneNumber = PhoneNumber;
-                memberToUpdate.Email = Email;
+                memberToUpdate.Email = string.IsNullOrWhiteSpace(Email) ? null : Email;
                 memberToUpdate.DateOfBirth = DateOfBirth;
                 memberToUpdate.Nationality = Nationality;
-                memberToUpdate.maritalStatus = maritalStatus.Value;
-                memberToUpdate.occupationType = occupationType.Value;
+                memberToUpdate.maritalStatus = maritalStatus!.Value;
+                memberToUpdate.occupationType = occupationType!.Value;
                 memberToUpdate.OccupationDescription = OccupationDescription;
                 memberToUpdate.Address = Address;
                 memberToUpdate.Location = Location;
@@ -948,7 +962,7 @@ namespace AccraRoadAttendance.Views.Pages.Members
                 memberToUpdate.NextOfKinContact = NextOfKinContact;
                 memberToUpdate.Hometown = Hometown;
                 memberToUpdate.Skills = Skills;
-                memberToUpdate.educationalLevel = educationalLevel.Value;
+                memberToUpdate.educationalLevel = educationalLevel!.Value;
                 memberToUpdate.IsBaptized = IsBaptized;
                 memberToUpdate.BaptismDate = IsBaptized ? BaptismDate : null;
                 memberToUpdate.PlaceOfBaptism = IsBaptized ? PlaceOfBaptism : null;
@@ -960,7 +974,7 @@ namespace AccraRoadAttendance.Views.Pages.Members
                 memberToUpdate.PreviousCongregation = PreviousCongregation;
                 memberToUpdate.zone = zone;
 
-                if (maritalStatus.Value != 0)
+                if (maritalStatus!.Value != 0)
                 {
                     memberToUpdate.SpouseName = null;
                     memberToUpdate.SpouseContact = null;
@@ -1014,6 +1028,8 @@ namespace AccraRoadAttendance.Views.Pages.Members
             }
         }
 
+        private void Back_Click(object sender, RoutedEventArgs e) => Cancel_Click(sender, e);
+
         private void Cancel_Click(object sender, RoutedEventArgs e)
         {
             _navigationService.NavigateTo<Members>();
@@ -1026,7 +1042,8 @@ namespace AccraRoadAttendance.Views.Pages.Members
         private static string GetEnumDisplayName(Enum value)
         {
             var field = value.GetType().GetField(value.ToString());
-            var attribute = (DisplayAttribute)Attribute.GetCustomAttribute(field, typeof(DisplayAttribute));
+            if (field is null) return value.ToString();
+            var attribute = Attribute.GetCustomAttribute(field, typeof(DisplayAttribute)) as DisplayAttribute;
             return attribute?.Name ?? value.ToString();
         }
 

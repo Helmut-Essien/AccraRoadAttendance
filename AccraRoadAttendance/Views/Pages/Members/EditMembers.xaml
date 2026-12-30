@@ -27,30 +27,47 @@
         </Style>
     </UserControl.Resources>
 
-    <Grid Margin="10" Background="#F5F5F5">
+    <Grid Margin="10" Background="{DynamicResource MaterialDesignBackground}">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
         <!--  Form Header  -->
-        <StackPanel
-            Grid.Row="0"
-            Margin="10"
-            Orientation="Horizontal">
+        <DockPanel Grid.Row="0" Margin="10">
+            <Button
+                DockPanel.Dock="Left"
+                Margin="0,0,12,0"
+                Click="Back_Click"
+                Style="{StaticResource MaterialDesignFlatButton}"
+                ToolTip="Back to members">
+                <StackPanel Orientation="Horizontal">
+                    <materialDesign:PackIcon
+                        Width="20"
+                        Height="20"
+                        VerticalAlignment="Center"
+                        Kind="ArrowLeft" />
+                    <TextBlock
+                        Margin="6,0,0,0"
+                        VerticalAlignment="Center"
+                        Text="Back" />
+                </StackPanel>
+            </Button>
             <materialDesign:PackIcon
                 Width="30"
                 Height="30"
-                Foreground="#4880FF"
+                VerticalAlignment="Center"
+                Foreground="{DynamicResource PrimaryHueMidBrush}"
                 Kind="AccountEdit" />
             <TextBlock
                 Margin="10,0,0,0"
                 VerticalAlignment="Center"
                 FontSize="24"
                 FontWeight="Bold"
-                Foreground="#374655"
+                Foreground="{DynamicResource MaterialDesignBody}"
                 Text="Edit Member" />
-        </StackPanel>
+        </DockPanel>
 
         <!--  Form Inputs  -->
         <ScrollViewer Grid.Row="1" Margin="10">
@@ -84,7 +101,7 @@
                     <TextBlock
                         Margin="0,0,0,5"
                         FontWeight="SemiBold"
-                        Foreground="#374655">
+                        Foreground="{DynamicResource MaterialDesignBody}">
                         <Run Text="First Name:" />
                         <Run Foreground="Red" Text="*" />
                     </TextBlock>
@@ -102,7 +119,7 @@
                     <TextBlock
                         Margin="0,0,0,5"
                         FontWeight="SemiBold"
-                        Foreground="#374655">
+                        Foreground="{DynamicResource MaterialDesignBody}">
                         <Run Text="Last Name:" />
                         <Run Foreground="Red" Text="*" />
                     </TextBlock>
@@ -120,7 +137,7 @@
                     <TextBlock
                         Margin="0,0,0,5"
                         FontWeight="SemiBold"
-                        Foreground="#374655"
+                        Foreground="{DynamicResource MaterialDesignBody}"
                         Text="Other Names:" />
                     <TextBox
                         materialDesign:HintAssist.Hint="Enter other names"
@@ -136,7 +153,7 @@
                     <TextBlock
                         Margin="0,0,0,5"
                         FontWeight="SemiBold"
-                        Foreground="#374655">
+                        Foreground="{DynamicResource MaterialDesignBody}">
                         <Run Text="Gender:" />
                         <Run Foreground="Red" Text="*" />
                     </TextBlock>
@@ -158,7 +175,7 @@
                     <TextBlock
                         Margin="0,0,0,5"
                         FontWeight="SemiBold"
-                        Foreground="#374655">
+                        Foreground="{DynamicResource MaterialDesignBody}">
                         <Run Text="Phone number:" />
                         <Run Foreground="Red" Text="*" />
                     </TextBlock>
@@ -176,7 +193,7 @@
                     <TextBlock
                         Margin="0,0,0,5"
                         FontWeight="SemiBold"
-                        Foreground="#374655"
+                        Foreground="{DynamicResource MaterialDesignBody}"
                         Text="Email:" />
                     <TextBox
                         materialDesign:HintAssist.Hint="Enter email"
@@ -192,7 +209,7 @@
                     <TextBlock
                         Margin="0,0,0,5"
                         FontWeight="SemiBold"
-                        Foreground="#374655">
+                        Foreground="{DynamicResource MaterialDesignBody}">
                         <Run Text="Date of birth:" />
                         <Run Foreground="Red" Text="*" />
                     </TextBlock>
@@ -211,7 +228,7 @@
                     <TextBlock
                         Margin="0,0,0,5"
                         FontWeight="SemiBold"
-                        Foreground="#374655">
+                        Foreground="{DynamicResource MaterialDesignBody}">
                         <Run Text="Nationality:" />
                         <Run Foreground="Red" Text="*" />
                     </TextBlock>
@@ -229,7 +246,7 @@
                     <TextBlock
                         Margin="0,0,0,5"
                         FontWeight="SemiBold"
-                        Foreground="#374655">
+                        Foreground="{DynamicResource MaterialDesignBody}">
                         <Run Text="Marital status:" />
                         <Run Foreground="Red" Text="*" />
                     </TextBlock>
@@ -269,7 +286,7 @@
                     <TextBlock
                         Margin="0,0,0,5"
                         FontWeight="SemiBold"
-                        Foreground="#374655">
+                        Foreground="{DynamicResource MaterialDesignBody}">
                         <Run Text="Occupation:" />
                         <Run Foreground="Red" Text="*" />
                     </TextBlock>
@@ -285,7 +302,7 @@
                     <TextBlock
                         Margin="0,23,0,5"
                         FontWeight="SemiBold"
-                        Foreground="#374655">
+                        Foreground="{DynamicResource MaterialDesignBody}">
                         <Run Text="Occupation description:" />
                         <!--<Run Foreground="Red" Text="*" />-->
                     </TextBlock>
@@ -304,7 +321,7 @@
                     <TextBlock
                         Margin="0,0,0,5"
                         FontWeight="SemiBold"
-                        Foreground="#374655">
+                        Foreground="{DynamicResource MaterialDesignBody}">
                         <Run Text="Address:" />
                         <Run Foreground="Red" Text="*" />
                     </TextBlock>
@@ -322,7 +339,7 @@
                     <TextBlock
                         Margin="0,0,0,5"
                         FontWeight="SemiBold"
-                        Foreground="#374655">
+                        Foreground="{DynamicResource MaterialDesignBody}">
                         <Run Text="Location:" />
                         <!--  <Run Foreground="Red" Text="*"  -->
 
@@ -341,7 +358,7 @@
                     <TextBlock
                         Margin="0,0,0,5"
                         FontWeight="SemiBold"
-                        Foreground="#374655">
+                        Foreground="{DynamicResource MaterialDesignBody}">
                         <Run Text="Mother's name:" />
                         <!--  <Run Foreground="Red" Text="*"  -->
 
@@ -360,7 +377,7 @@
                     <TextBlock
                         Margin="0,0,0,5"
                         FontWeight="SemiBold"
-                        Foreground="#374655">
+                        Foreground="{DynamicResource MaterialDesignBody}">
                         <Run Text="Mother's contact:" />
                         <!--  <Run Foreground="Red" Text="*"  -->
 
@@ -379,7 +396,7 @@
                     <TextBlock
                         Margin="0,0,0,5"
                         FontWeight="SemiBold"
-                        Foreground="#374655">
+                        Foreground="{DynamicResource MaterialDesignBody}">
                         <Run Text="Father's name:" />
                         <!--  <Run Foreground="Red" Text="*"  -->
 
@@ -398,7 +415,7 @@
                     <TextBlock
                         Margin="0,0,0,5"
                         FontWeight="SemiBold"
-                        Foreground="#374655">
+                        Foreground="{DynamicResource MaterialDesignBody}">
                         <Run Text="Father's contact:" />
                         <!--  <Run Foreground="Red" Text="*"  -->
 
@@ -418,7 +435,7 @@
                     <TextBlock
                         Margin="0,0,0,5"
                         FontWeight="SemiBold"
-                        Foreground="#374655">
+                        Foreground="{DynamicResource MaterialDesignBody}">
                         <Run Text="Next of Kin name:" />
                         <Run Foreground="Red" Text="*" />
                     </TextBlock>
@@ -436,7 +453,7 @@
                     <TextBlock
                         Margin="0,0,0,5"
                         FontWeight="SemiBold"
-                        Foreground="#374655">
+                        Foreground="{DynamicResource MaterialDesignBody}">
                         <Run Text="Next of Kin contact:" />
                         <Run Foreground="Red" Text="*" />
                     </TextBlock>
@@ -454,7 +471,7 @@
                     <TextBlock
                         Margin="0,0,0,5"
                         FontWeight="SemiBold"
-                        Foreground="#374655"
+                        Foreground="{DynamicResource MaterialDesignBody}"
                         Text="Previous Congregation:" />
                     <TextBox
                         materialDesign:HintAssist.Hint="Enter previous congregation"
@@ -470,7 +487,7 @@
                     <TextBlock
                         Margin="0,0,0,5"
                         FontWeight="SemiBold"
-                        Foreground="#374655">
+                        Foreground="{DynamicResource MaterialDesignBody}">
                         <Run Text="Zone:" />
                         <!--<Run Foreground="Red" Text="*" />-->
                     </TextBlock>
@@ -494,7 +511,7 @@
                     <TextBlock
                         Margin="0,0,0,5"
                         FontWeight="SemiBold"
-                        Foreground="#374655"
+                        Foreground="{DynamicResource MaterialDesignBody}"
                         Text="Hometown:" />
                     <TextBox
                         materialDesign:HintAssist.Hint="Enter hometown"
@@ -510,7 +527,7 @@
                     <TextBlock
                         Margin="0,0,0,5"
                         FontWeight="SemiBold"
-                        Foreground="#374655"
+                        Foreground="{DynamicResource MaterialDesignBody}"
                         Text="Skills:" />
                     <TextBox
                         materialDesign:HintAssist.Hint="Enter what you can do in church"
@@ -582,11 +599,11 @@
                     <TextBlock
                         Margin="0,0,0,5"
                         FontWeight="SemiBold"
-                        Foreground="#374655"
+                        Foreground="{DynamicResource MaterialDesignBody}"
                         Text="Upload Picture:" />
                     <Button
                         Height="40"
-                        Background="#4880FF"
+                        Background="{DynamicResource PrimaryHueMidBrush}"
                         Click="UploadPicture_Click"
                         Content="Select Picture"
                         Foreground="White"
@@ -594,7 +611,7 @@
                     <TextBlock
                         Margin="0,5,0,0"
                         FontSize="12"
-                        Foreground="#888"
+                        Foreground="{DynamicResource MaterialDesignBodyLight}"
                         Text="{Binding SelectedPicturePath, UpdateSourceTrigger=PropertyChanged, ValidatesOnDataErrors=True, NotifyOnValidationError=True}" />
 
                     <!--  Image Preview  -->
@@ -602,7 +619,7 @@
                         Width="150"
                         Height="150"
                         Margin="0,10,0,0"
-                        BorderBrush="#CCC"
+                        BorderBrush="{DynamicResource MaterialDesignDivider}"
                         BorderThickness="1"
                         CornerRadius="5">
                         <Image x:Name="ImagePreview" Stretch="UniformToFill" />
@@ -617,7 +634,7 @@
                     <TextBlock
                         Margin="0,0,0,5"
                         FontWeight="SemiBold"
-                        Foreground="#374655">
+                        Foreground="{DynamicResource MaterialDesignBody}">
                         <Run Text="Education:" />
                         <Run Foreground="Red" Text="*" />
                     </TextBlock>
@@ -633,29 +650,28 @@
 
                 </StackPanel>
 
-                <!--  Action Buttons  -->
-                <StackPanel
-                    Grid.Row="13"
-                    Grid.ColumnSpan="2"
-                    Margin="10"
-                    HorizontalAlignment="Left"
-                    Orientation="Horizontal">
-                    <Button
-                        Width="100"
-                        Margin="5"
-                        Background="#4880FF"
-                        Click="UpdateMember_Click"
-                        Content="Update"
-                        Foreground="White"
-                        Style="{StaticResource MaterialDesignRaisedButton}" />
-                    <Button
-                        Width="100"
-                        Margin="5"
-                        Click="Cancel_Click"
-                        Content="Cancel"
-                        Style="{StaticResource MaterialDesignFlatButton}" />
-                </StackPanel>
             </Grid>
         </ScrollViewer>
+
+        <StackPanel
+            Grid.Row="2"
+            Margin="10"
+            HorizontalAlignment="Right"
+            Orientation="Horizontal">
+            <Button
+                Width="100"
+                Margin="5"
+                Click="Cancel_Click"
+                Content="Cancel"
+                Style="{StaticResource MaterialDesignOutlinedButton}" />
+            <Button
+                Width="100"
+                Margin="5"
+                Background="{DynamicResource PrimaryHueMidBrush}"
+                Click="UpdateMember_Click"
+                Content="Update"
+                Foreground="White"
+                Style="{StaticResource MaterialDesignRaisedButton}" />
+        </StackPanel>
     </Grid>
 </UserControl>

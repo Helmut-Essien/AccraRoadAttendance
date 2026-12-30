@@ -74,7 +74,7 @@ namespace AccraRoadAttendance.Models
             {
                 var displayAttribute = memberInfo[0].GetCustomAttribute<DisplayAttribute>();
                 if (displayAttribute != null)
-                    return displayAttribute.Name;
+                    return displayAttribute.Name ?? enumValue.ToString();
             }
             return enumValue.ToString();
         }

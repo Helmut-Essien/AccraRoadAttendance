@@ -20,11 +20,10 @@ namespace AccraRoadAttendance.Views.Pages.Users
         private readonly AttendanceDbContext _context;
         private readonly UserManager<User> _userManager;
         private readonly RoleManager<IdentityRole> _roleManager;
-        private readonly INavigationService _navigationService;
-        private System.Windows.Threading.DispatcherTimer _searchTimer;
-        private CancellationTokenSource _searchCts;
+        private readonly System.Windows.Threading.DispatcherTimer _searchTimer;
+        private CancellationTokenSource? _searchCts;
         private readonly ILogger<UsersManagement> _logger;
-        private Member _selectedMember; // Add this at the class level
+        private Member? _selectedMember;
 
         public UsersManagement(AttendanceDbContext context, UserManager<User> userManager, RoleManager<IdentityRole> roleManager, ILogger<UsersManagement> logger)
         {
@@ -77,7 +76,7 @@ namespace AccraRoadAttendance.Views.Pages.Users
                 {
                     User = user,
                     Roles = allRoles,
-                    SelectedRole = allRoles.FirstOrDefault(r => r.Name == roles.FirstOrDefault())
+                    SelectedRole = allRoles.FirstOrDefault(r => r.Name == roles.FirstOrDefault()) ?? allRoles.First()
                 });
             }
 
@@ -86,14 +85,21 @@ namespace AccraRoadAttendance.Views.Pages.Users
             usersDataGrid.Items.Refresh();
         }
 
-        private async void SearchTimer_Tick(object sender, EventArgs e)
+        private async void SearchTimer_Tick(object? sender, EventArgs e)
         {
             _searchTimer.Stop(); // Prevent re-triggering
 
-            if (_searchCts.IsCancellationRequested)
+            if (_searchCts is null || _searchCts.IsCancellationRequested)
                 return;
 
             var token = _searchCts.Token;
+            if (string.IsNullOrWhiteSpace(searchTextBox.Text))
+            {
+                membersListBox.ItemsSource = null;
+                membersListBox.Visibility = Visibility.Collapsed;
+                return;
+            }
+
             var searchText = searchTextBox.Text.ToLower();
 
             try
@@ -112,11 +118,12 @@ namespace AccraRoadAttendance.Views.Pages.Users
                                (m.FirstName.ToLower().Contains(searchText) ||
                                 m.LastName.ToLower().Contains(searchText) ||
                                 (m.OtherNames != null && m.OtherNames.ToLower().Contains(searchText)) ||
-                                m.PhoneNumber.Contains(searchText) ||
-                                m.Email.Contains(searchText)))
+                                (m.PhoneNumber != null && m.PhoneNumber.Contains(searchText)) ||
+                                (m.Email != null && m.Email.Contains(searchText))))
                     .ToListAsync(token);
 
                 membersListBox.ItemsSource = members;
+                membersListBox.Visibility = members.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             }
             catch (OperationCanceledException)
             {
@@ -224,6 +231,11 @@ namespace AccraRoadAttendance.Views.Pages.Users
                 if (result.Succeeded)
                 {
                     System.Diagnostics.Debug.WriteLine("User created successfully, adding role...");
+                    if (string.IsNullOrEmpty(selectedRole.Name))
+                    {
+                        MessageBox.Show("Selected role is invalid.");
+                        return;
+                    }
                     var roleResult = await _userManager.AddToRoleAsync(user, selectedRole.Name);
 
                     if (roleResult.Succeeded)
@@ -320,6 +332,11 @@ namespace AccraRoadAttendance.Views.Pages.Users
                 _logger.LogInformation("Successfully removed all roles for user {UserId}", user.Id);
 
                 // Add new role
+                if (string.IsNullOrEmpty(viewModel.SelectedRole.Name))
+                {
+                    MessageBox.Show("Selected role is invalid.");
+                    return;
+                }
                 var addResult = await _userManager.AddToRoleAsync(user, viewModel.SelectedRole.Name);
                 if (!addResult.Succeeded)
                 {
@@ -389,7 +406,8 @@ namespace AccraRoadAttendance.Views.Pages.Users
             passwordBox.Visibility = Visibility.Collapsed;
             passwordTextBox.Visibility = Visibility.Visible;
             // Change icon to "EyeOff"
-            (togglePasswordVisibility.Content as PackIcon).Kind = PackIconKind.EyeOff;
+            if (togglePasswordVisibility.Content is PackIcon hideIcon)
+                hideIcon.Kind = PackIconKind.EyeOff;
             // Set focus to TextBox
             passwordTextBox.Focus();
         }
@@ -402,7 +420,8 @@ namespace AccraRoadAttendance.Views.Pages.Users
             passwordTextBox.Visibility = Visibility.Collapsed;
             passwordBox.Visibility = Visibility.Visible;
             // Change icon to "Eye"
-            (togglePasswordVisibility.Content as PackIcon).Kind = PackIconKind.Eye;
+            if (togglePasswordVisibility.Content is PackIcon showIcon)
+                showIcon.Kind = PackIconKind.Eye;
             // Set focus to PasswordBox
             passwordBox.Focus();
         }
@@ -461,8 +480,8 @@ namespace AccraRoadAttendance.Views.Pages.Users
 
         public class UserViewModel : INotifyPropertyChanged
         {
-            private User _user;
-            private IdentityRole _selectedRole;
+            private User _user = null!;
+            private IdentityRole _selectedRole = null!;
 
             public User User
             {
@@ -474,7 +493,7 @@ namespace AccraRoadAttendance.Views.Pages.Users
                 }
             }
 
-            public List<IdentityRole> Roles { get; set; }
+            public List<IdentityRole> Roles { get; set; } = [];
 
             public IdentityRole SelectedRole
             {
@@ -486,7 +505,7 @@ namespace AccraRoadAttendance.Views.Pages.Users
                 }
             }
 
-            public event PropertyChangedEventHandler PropertyChanged;
+            public event PropertyChangedEventHandler? PropertyChanged;
 
             protected virtual void OnPropertyChanged(string propertyName)
             {

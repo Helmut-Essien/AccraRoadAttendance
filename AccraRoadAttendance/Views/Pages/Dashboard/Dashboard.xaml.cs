@@ -2,8 +2,6 @@
 using AccraRoadAttendance.Models;
 using AccraRoadAttendance.Services;
 using AccraRoadAttendance.Views.Pages.Members;
-using LiveCharts;
-using LiveCharts.Wpf;
 using Microsoft.EntityFrameworkCore;
 using System;
 using System.Collections.Generic;
@@ -98,21 +96,25 @@ namespace AccraRoadAttendance.Views.Pages.Dashboard
                     LastSundayMen = "0";
                     LastSundayWomen = "0";
                     LastSundayTotal = "0";
-                    //LastSundayOffering = "0.00";
-                    0m.ToString("C", CultureInfo.GetCultureInfo("en-GH")); // Use 0m for decimal
+                    LastSundayOffering = 0m.ToString("C", CultureInfo.GetCultureInfo("en-GH"));
                 }
 
-                // Load absent members (2+ weeks)
-                var twoWeeksAgo = DateTime.UtcNow.AddDays(-14);
+                // Load absent members (2+ weeks). New members are excluded until they have been
+                // on the roll for two weeks, and last-attended stays empty when they have never been present.
+                var twoWeeksAgo = DateTime.Today.AddDays(-14);
                 var absentMembers = _context.Members
+                    .Where(m => m.IsActive)
                     .Select(m => new
                     {
                         Member = m,
                         LastAttendanceDate = _context.Attendances
                             .Where(a => a.MemberId == m.Id && a.Status == AttendanceStatus.Present)
-                            .Max(a => (DateTime?)a.ServiceDate) ?? m.MembershipStartDate
+                            .Max(a => (DateTime?)a.ServiceDate),
+                        MembershipStartDate = m.MembershipStartDate
                     })
-                    .Where(m => m.LastAttendanceDate < twoWeeksAgo)
+                    .Where(m =>
+                        (m.LastAttendanceDate.HasValue && m.LastAttendanceDate.Value < twoWeeksAgo) ||
+                        (!m.LastAttendanceDate.HasValue && m.MembershipStartDate < twoWeeksAgo))
                     .ToList();
                 AbsentMembersList.ItemsSource = absentMembers;
 
@@ -140,33 +142,15 @@ namespace AccraRoadAttendance.Views.Pages.Dashboard
                 var dates = lastSixSundays.Select(s => s.SummaryDate.ToString("dd/MM/yyyy")).ToArray();
                 var counts = lastSixSundays.Select(s => (double)s.TotalPresent).ToArray();
 
-                // Set up the chart as a bar chart
-                AttendanceChart.Series = new SeriesCollection
-        {
-            new ColumnSeries
-            {
-                Title = "Attendance",
-                Values = new ChartValues<double>(counts)
-            }
-        };
-
-                AttendanceChart.AxisX = new AxesCollection
-        {
-            new Axis
-            {
-                Title = "Date",
-                Labels = dates
-            }
-        };
-
-                AttendanceChart.AxisY = new AxesCollection
-        {
-            new Axis
-            {
-                Title = "Attendance Count",
-                LabelFormatter = value => value.ToString("N0")
-            }
-        };
+                var maxCount = counts.DefaultIfEmpty(0).Max();
+                var scale = maxCount <= 0 ? 1 : 220.0 / maxCount;
+                AttendanceBars = dates.Zip(counts, (date, count) => new AttendanceBarPoint
+                {
+                    Date = date,
+                    Count = count.ToString("N0"),
+                    BarHeight = Math.Max(4, count * scale)
+                }).ToList();
+                OnPropertyChanged(nameof(AttendanceBars));
             }
             catch (Exception ex)
             {
@@ -175,35 +159,37 @@ namespace AccraRoadAttendance.Views.Pages.Dashboard
             }
         }
 
-        private string _lastSundayDate;
+        public IReadOnlyList<AttendanceBarPoint> AttendanceBars { get; private set; } = [];
+
+        private string _lastSundayDate = "N/A";
         public string LastSundayDate
         {
             get => _lastSundayDate;
             set { _lastSundayDate = value; OnPropertyChanged(nameof(LastSundayDate)); }
         }
 
-        private string _lastSundayMen;
+        private string _lastSundayMen = "0";
         public string LastSundayMen
         {
             get => _lastSundayMen;
             set { _lastSundayMen = value; OnPropertyChanged(nameof(LastSundayMen)); }
         }
 
-        private string _lastSundayWomen;
+        private string _lastSundayWomen = "0";
         public string LastSundayWomen
         {
             get => _lastSundayWomen;
             set { _lastSundayWomen = value; OnPropertyChanged(nameof(LastSundayWomen)); }
         }
 
-        private string _lastSundayTotal;
+        private string _lastSundayTotal = "0";
         public string LastSundayTotal
         {
             get => _lastSundayTotal;
             set { _lastSundayTotal = value; OnPropertyChanged(nameof(LastSundayTotal)); }
         }
 
-        private string _lastSundayOffering;
+        private string _lastSundayOffering = string.Empty;
         public string LastSundayOffering
         {
             get => _lastSundayOffering;
@@ -254,10 +240,17 @@ namespace AccraRoadAttendance.Views.Pages.Dashboard
             }
         }
 
-        public event PropertyChangedEventHandler PropertyChanged;
+        public event PropertyChangedEventHandler? PropertyChanged;
         protected void OnPropertyChanged(string propertyName)
         {
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
         }
+    }
+
+    public sealed class AttendanceBarPoint
+    {
+        public string Date { get; init; } = string.Empty;
+        public string Count { get; init; } = string.Empty;
+        public double BarHeight { get; init; }
     }
 }

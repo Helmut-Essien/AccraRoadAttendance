@@ -9,7 +9,7 @@ namespace AccraRoadAttendance.Services
     {
         //private readonly UserManager<User> _userManager;
         private readonly IServiceProvider _serviceProvider;
-        private ClaimsPrincipal _currentPrincipal;
+        private ClaimsPrincipal? _currentPrincipal;
         private readonly object _lock = new object();
         //public ClaimsPrincipal CurrentPrincipal { get; private set; }
 
@@ -18,7 +18,7 @@ namespace AccraRoadAttendance.Services
             _serviceProvider = serviceProvider;
         }
 
-        public ClaimsPrincipal CurrentPrincipal
+        public ClaimsPrincipal? CurrentPrincipal
         {
             get
             {
@@ -49,8 +49,8 @@ namespace AccraRoadAttendance.Services
                 var claims = new List<Claim>
                 {
                     new Claim(ClaimTypes.NameIdentifier, user.Id),
-                    new Claim(ClaimTypes.Email, user.Email),
-                    new Claim(ClaimTypes.Name, user.UserName)
+                    new Claim(ClaimTypes.Email, user.Email ?? string.Empty),
+                    new Claim(ClaimTypes.Name, user.UserName ?? string.Empty)
                 };
 
                 // Add roles as claims
@@ -86,12 +86,12 @@ namespace AccraRoadAttendance.Services
             return CurrentPrincipal?.HasClaim(type, value) ?? false;
         }
 
-        public string GetUserId()
+        public string? GetUserId()
         {
             return CurrentPrincipal?.FindFirst(ClaimTypes.NameIdentifier)?.Value;
         }
 
-        public string GetUserEmail()
+        public string? GetUserEmail()
         {
             return CurrentPrincipal?.FindFirst(ClaimTypes.Email)?.Value;
         }

@@ -22,6 +22,12 @@
 
                 <!--  Report Selection and Parameters  -->
                 <StackPanel Grid.Row="0" Orientation="Vertical">
+                    <TextBlock
+                        Margin="0,4,0,12"
+                        FontSize="28"
+                        FontWeight="SemiBold"
+                        Foreground="{DynamicResource MaterialDesignBody}"
+                        Text="Reports" />
                     <ComboBox
                         x:Name="ReportTypeComboBox"
                         Margin="0,0,0,10"
@@ -72,22 +78,29 @@
                         Margin="5"
                         Background="{DynamicResource PrimaryHueMidBrush}"
                         Click="PrintLetterhead_Click"
-                        Content="Print Letterhead"
-                        Foreground="{DynamicResource MaterialDesignBody}"
+                        Content="Print letterhead"
+                        Foreground="White"
                         Style="{StaticResource MaterialDesignRaisedButton}" />
                     <Button
                         Margin="5"
                         Background="{DynamicResource PrimaryHueMidBrush}"
                         Click="GenerateReport_Click"
-                        Content="Generate Report"
-                        Foreground="{DynamicResource MaterialDesignBody}"
+                        Content="Generate report"
+                        Foreground="White"
                         Style="{StaticResource MaterialDesignRaisedButton}" />
                     <Button
                         Margin="5"
                         Background="{DynamicResource PrimaryHueMidBrush}"
                         Click="PrintToPdf_Click"
                         Content="Print to PDF"
-                        Foreground="{DynamicResource MaterialDesignBody}"
+                        Foreground="White"
+                        Style="{StaticResource MaterialDesignRaisedButton}" />
+                    <Button
+                        Margin="5"
+                        Background="{DynamicResource PrimaryHueMidBrush}"
+                        Click="ExportToExcel_Click"
+                        Content="Export to Excel"
+                        Foreground="White"
                         Style="{StaticResource MaterialDesignRaisedButton}" />
 
 
