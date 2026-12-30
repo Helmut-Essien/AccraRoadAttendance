@@ -351,6 +351,9 @@ namespace AccraRoadAttendance.Views.Pages.Reports
 
         private void GenerateReport_Click(object sender, RoutedEventArgs e)
         {
+            // Never leave a previous report on screen if this generation attempt fails validation.
+            ReportDataGrid.ItemsSource = null;
+
             // Use the stored DatePicker references.
             if (_startDatePicker == null || _endDatePicker == null)
             {

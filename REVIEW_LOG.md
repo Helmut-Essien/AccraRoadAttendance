@@ -346,3 +346,52 @@ Open:
 ### Residual notes
 
 Status: COMPLETE. Phases 0-4 of the attendance improvement plan implemented; Phase 5 deferred per plan. Default remains Absent. Migrations generated but not applied to local/online databases; migrate the online database before shipping new clients. UI was not launched interactively (no WPF runtime harness).
+## Iteration 5 - RALPH review of commit 7af6428 on RuntimeUpgrade
+
+Snapshot before review: clean working tree at `7af6428` (`RuntimeUpgrade`, one commit ahead of `origin/RuntimeUpgrade` / `6b278f8`). Slice reviewed: `git diff origin/RuntimeUpgrade..HEAD` (36 files, +4488/-731). Commit authorized by the prompt.
+
+### Pass ledger
+
+| Pass | Done | Inspected | Key result |
+| --- | --- | --- | --- |
+| 1 Bugs | done | `AttendanceService`, `MarkAttendance` (xaml/cs), `VisitorsInputWindow` (xaml/cs), `SyncService`, `ReportsPage`/`ReportGenerator`, `Members`, both DbContexts + migrations/designers/snapshots, tests | 2 UI correctness defects found and fixed (theme typing trim, stale report grid); no P0/P1 |
+| 2 Edges | done | theme typing/empty/save path, failed report generation, missing active members roll, partial sync failure watermark, duplicate attendance upsert, migration parity | all closed; watermark still advances only when `_failedRowCount == 0` |
+| 3 Security | done | audit columns/`CurrentUserService`, EF usage, migrations, dialog/report strings | no auth or injection regressions; `CurrentUserService` resolves scoped `UserManager` in its own scope |
+| 4 Senior | done | transaction/audit semantics, UTC timestamps, idempotent upsert, navigation guard, DI lifetimes, conflict handling scope | no P0/P1; conflict handling matches plan E2 scope; both contexts/migrations in parity |
+| 5 UI | done | visitors dialog defaults/focus/validation/warnings/MaxLength, report grid lifecycle, stale-grid handling on generate | zero-present warning and MaxLength fixes confirmed; theme spaces and stale grid fixed |
+
+### Findings
+
+Fixed:
+
+- **P2 - `VisitorsInputWindow.xaml.cs` `ServiceTheme`** - the setter trimmed on every `PropertyChanged` update, while `ThemeTextBox` binds with `UpdateSourceTrigger=PropertyChanged`. Typing a space between words was immediately stripped, making multi-word themes impossible to enter. The setter now stores `value ?? string.Empty`, and `SaveButton_Click` trims before saving; `AttendanceService` normalization still trims and enforces `MaxThemeLength`.
+- **P2 - `ReportsPage.xaml.cs` `GenerateReport_Click`** - any validation failure (missing date, bad range, missing member/service type, invalid threshold) returned early leaving the previous report's rows in `ReportDataGrid`, so Print/Export could still run over stale rows. The grid is now cleared at the start of every generate attempt.
+
+Dismissed:
+
+- `ReportGenerator` PDF Church Attendance Summary table omits audit columns: plan B1 scopes audit emails to the report grid and Excel export; PDF table is intentionally unchanged in this pass.
+- `SyncService` member pull keeps the online row's `SyncStatus` and has no local-edit conflict prompt: plan E2 explicitly scopes conflict handling to `PushAttendances`/`PullAttendances` and summaries; member sync can follow later. Push still compares `LastModified` and re-evaluates rows, so no data loss path found.
+- `SyncService.SyncDataAsync` has pre-existing redundant `Task.Delay` calls on success/retry paths (unchanged by this commit); cosmetic latency only, not introduced here.
+- Existing 13 xUnit tests cover the service/calculator paths on SQLite in-memory; WPF UI and SQL Server/LocalDB are not exercised at runtime.
+
+Open:
+
+- None blocking. P3: no automated WPF UI tests; UI fixes verified by inspection and build only.
+
+### Gates
+
+| Gate | Result | Evidence |
+| --- | --- | --- |
+| Build | PASS | `dotnet build AccraRoadAttendance.sln -c Release --nologo`: 0 warnings, 0 errors |
+| Lint | N/A | no `.editorconfig`, ruleset, analyzers, or lint script in repo |
+| Test | PASS | `dotnet test AccraRoadAttendance.Tests\AccraRoadAttendance.Tests.csproj -c Release --no-build --nologo`: 13 passed, 0 failed, 0 skipped |
+| Perf | C | no hot-path change in this review; no benchmark harness in repo |
+
+### Teardown
+
+- No `.cursor/ralph/` directory. No temp `.orig`/`.tmp`/`.bak` files outside `bin`/`obj`.
+- No stash/reset.
+
+### Residual notes
+
+Status: COMPLETE. Build and test gates PASS; no open P0/P1. Default for active members remains Absent. Phases 0-4 remain implemented; Phase 5 stays deferred per plan. Migrations are generated but not applied to local/online databases; migrate the online database before shipping new clients.

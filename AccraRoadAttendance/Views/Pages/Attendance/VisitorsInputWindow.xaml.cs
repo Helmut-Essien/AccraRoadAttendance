@@ -89,7 +89,9 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
             get => _serviceTheme;
             set
             {
-                _serviceTheme = value?.Trim() ?? string.Empty;
+                // Do not trim here: the TextBox binds with UpdateSourceTrigger=PropertyChanged,
+                // so trimming while typing would swallow spaces between words.
+                _serviceTheme = value ?? string.Empty;
                 OnPropertyChanged(nameof(ServiceTheme));
             }
         }
@@ -121,7 +123,7 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
                 this.Visitors = ParseNonNegativeInt(VisitorsTextBox.Text, "Visitors");
                 this.Children = ParseNonNegativeInt(ChildrenTextBox.Text, "Children");
                 this.OfferingAmount = ParseNonNegativeDecimal(OfferingTextBox.Text);
-                this.ServiceTheme = ThemeTextBox.Text;
+                this.ServiceTheme = ThemeTextBox.Text.Trim();
 
                 // Setting DialogResult closes a dialog shown with ShowDialog.
                 DialogResult = true;
