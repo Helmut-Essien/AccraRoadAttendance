@@ -21,8 +21,8 @@ trigger. ClickOnce version comes from the committed publish profile.
 - New users install through `setup.exe`, which installs missing prerequisites.
 - The workflow reads the profile version, migrates the online database, builds
   and validates the app, then deploys the site.
-- No production database credential is written into the published ClickOnce
-  payload.
+- By owner request, `PRODUCTION_CONNECTION_STRING` is injected into published
+  `appsettings.json` so church PCs can sync. That file is public on Pages.
 
 GitHub Pages is the ClickOnce host, not GitHub Releases. ClickOnce needs a
 directory tree (`<name>.application` plus `Application Files/...`); GitHub
@@ -42,23 +42,24 @@ cannot serve as `UpdateUrl`/`InstallUrl`.
   `actions/configure-pages@v5`, `actions/upload-pages-artifact@v3`, and
   `actions/deploy-pages@v4`.
 - ClickOnce version is `ApplicationVersion` plus `ApplicationRevision` in
-  `ClickOnceProfile.pubxml` (`1.0.0.*` and revision `55` → `1.0.0.55`). Bump
+  `ClickOnceProfile.pubxml` (`1.0.0.*` and revision `56` → `1.0.0.56`). Bump
   `ApplicationRevision` in git before each deploy. `IsRevisionIncremented` is
   `False`; CI does not increment. The job fails if that version is less than or
   equal to the live manifest.
-- `PRODUCTION_CONNECTION_STRING` is used only by `dotnet ef database update
-  --context OnlineAttendanceDbContext` via an environment variable. The
-  workflow does not rewrite `appsettings.json`.
+- `PRODUCTION_CONNECTION_STRING` is used by `dotnet ef database update
+  --context OnlineAttendanceDbContext` and, by owner request, injected into
+  `appsettings.json` on the runner immediately before ClickOnce publish. The
+  committed `appsettings.json` keeps an empty `OnlineConnection`. The published
+  Pages payload contains the online connection string.
 - After publish, `ClickOnceWeb/index.html` is copied to `Installer/index.html`
   with `{{CLICKONCE_VERSION}}` replaced. Validation throws if required files,
   the manifest version, or the Pages `deploymentProvider` URL are wrong, if
-  `OnlineConnection` is non-empty, or if the production secret appears in the
-  payload.
-- `appsettings.json` (LocalDB `DefaultConnection`, empty `OnlineConnection`)
-  is included in ClickOnce. `appsettings.Development.json` and
-  `launchSettings.json` use `CopyToPublishDirectory=Never`. SDK ClickOnce
-  ignores `ExcludeFromClickOnce` and publishes Content unless that metadata is
-  `Never`.
+  published `OnlineConnection` is empty, or if the production secret appears
+  outside `appsettings.json`.
+- Committed `appsettings.json` has LocalDB `DefaultConnection` and empty
+  `OnlineConnection`. Publish injects the secret into `OnlineConnection`.
+  `appsettings.Development.json` and `launchSettings.json` use
+  `CopyToPublishDirectory=Never`. SDK ClickOnce ignores `ExcludeFromClickOnce`.
 - Live Pages check (2026-12-30):
   `https://helmut-essien.github.io/AccraRoadAttendance/AccraRoadAttendance.application`
   is still version `1.0.0.54`, `tfm` `net8.0`, `setup.exe` present, `index.html`
@@ -67,7 +68,7 @@ cannot serve as `UpdateUrl`/`InstallUrl`.
   before the first `release.yml` deploy. The next ClickOnce version must be
   greater than `1.0.0.54`.
 - `ClickOnceProfile.pubxml`: `ApplicationVersion=1.0.0.*`,
-  `ApplicationRevision=55`, `IsRevisionIncremented=False`, framework-dependent
+  `ApplicationRevision=56`, `IsRevisionIncremented=False`, framework-dependent
   (`SelfContained=False`), `InstallUrl`/`PublishUrl` set to the Pages URL,
   no `UpdateUrl` (falls back to `InstallUrl`), `UpdateEnabled=True`,
   `UpdateMode=Foreground`, `UpdateRequired=False`, unsigned manifests
@@ -75,8 +76,8 @@ cannot serve as `UpdateUrl`/`InstallUrl`.
   `.NET Desktop Runtime 10.0 (x64)` and `SQL Server 2019 Express LocalDB`.
 - `appsettings.json` is loaded by `App.xaml.cs` with `AddJsonFile` (not
   optional), then `appsettings.{Environment}.json` (optional), then environment
-  variables. Online sync on a church PC uses
-  `ConnectionStrings__OnlineConnection`.
+  variables. Installed clients get `OnlineConnection` from the injected
+  published `appsettings.json`.
 
 ## Target decisions
 
@@ -93,7 +94,7 @@ cannot serve as `UpdateUrl`/`InstallUrl`.
 
 - Version source is `ClickOnceProfile.pubxml`. Keep `ApplicationVersion` as
   `1.0.0.*` and bump `ApplicationRevision` in git before each deploy (live
-  clients are `1.0.0.54`; next is `55` → ClickOnce `1.0.0.55`).
+  clients are `1.0.0.55`; next is `56` → ClickOnce `1.0.0.56`).
 - Keep `IsRevisionIncremented` `False`. Visual Studio and CI both publish the
   committed revision. Do not use `/p:Revision=...` or override
   `ApplicationVersion` / `ApplicationRevision` in the workflow.
@@ -167,37 +168,24 @@ project so it is not compiled or included in the ClickOnce payload).
 
 ### Deployed configuration and secrets
 
-Required secret: `PRODUCTION_CONNECTION_STRING`, used only by the online EF
-migration step. Pass it through an environment variable in the workflow step.
-Call `dotnet ef` with a PowerShell argument array so `--connection` is one
-argv element (quotes and spaces in the secret stay inside that argument).
-Never echo it, never interpolate it into a double-quoted command line, and
-fail early if it is empty.
-
-Do not rewrite `appsettings.json` in CI and do not ship a production connection
-string in the ClickOnce payload. The site is public; any file published there
-can be downloaded by anyone.
+Required secret: `PRODUCTION_CONNECTION_STRING`. Pass it through an environment
+variable. Call `dotnet ef` with a PowerShell argument array so `--connection`
+is one argv element. Immediately before publish, JSON-escape it and replace the
+empty `"OnlineConnection": ""` placeholder in `appsettings.json` on the runner
+(do not commit that rewrite). Never echo the value. Fail early if it is empty.
+The ClickOnce payload will contain this string so church PCs can sync; GitHub
+Pages is public.
 
 Client configuration:
 
-1. Ship the sanitized base `appsettings.json` in the ClickOnce payload (LocalDB
-   `DefaultConnection`, empty `OnlineConnection`, no secrets). Keep
-   `appsettings.Development.json` and `launchSettings.json` at
-   `CopyToPublishDirectory=Never`. Do not rely on `ExcludeFromClickOnce`.
-2. Never ship `appsettings.Development.json`, `.pfx` files, publish profiles, or
-   any file containing `OnlineConnection` credentials.
-3. For church PCs that need online sync, supply the online connection through a
-   per-machine/user environment variable `ConnectionStrings__OnlineConnection`
-   (environment variables override JSON because `AddEnvironmentVariables` is
-   last), or load an optional external config from a stable location such as
-   `%ProgramData%`/`%LocalAppData%` outside the versioned ClickOnce cache.
-   Confirm the chosen approach survives ClickOnce updates and works on a clean
-   install. Direct online DB credentials on client machines are still
-   extractable; treat that as an interim step, use a least-privilege database
-   login, and plan a server-side API if stronger protection is needed.
+1. Commit `appsettings.json` with LocalDB `DefaultConnection` and empty
+   `OnlineConnection`. Keep `appsettings.Development.json` and
+   `launchSettings.json` at `CopyToPublishDirectory=Never`.
+2. Inject `PRODUCTION_CONNECTION_STRING` into `OnlineConnection` on the runner
+   before publish. Do not commit the filled file.
+3. Never ship `appsettings.Development.json`, `.pfx` files, or publish profiles.
 4. Do not turn on Google Drive photo sync, do not add signing certificates, and
-   do not put secrets in the skill, README, workflow, or responses. Rotate any
-   credential that was previously committed or exposed. Follow
+   do not put secrets in the skill, README, workflow, or responses. Follow
    `accraroad-security`.
 
 ## Workflow specification
@@ -260,7 +248,7 @@ Sequencing and safety rules:
 
 1. Run the verification checklist locally on Windows.
 2. Set `ApplicationRevision` in `ClickOnceProfile.pubxml` higher than the live
-   ClickOnce version (first time: `55` for `1.0.0.55`).
+   ClickOnce version (next: `56` for `1.0.0.56`).
 3. Merge that commit to `master`, or run **Release ClickOnce** with
    `workflow_dispatch` on `master`.
 4. Watch the `Release ClickOnce` workflow: version guard (from profile) ->
@@ -288,13 +276,13 @@ pass.
      GitHub Actions** and the `github-pages` environment.
    - Rotate previously exposed credentials; reference `accraroad-security`.
 2. **App configuration readiness**
-   - `appsettings.json` is included in ClickOnce. Keep production credentials
-     out of the payload. Supply per-client `OnlineConnection` with
-     `ConnectionStrings__OnlineConnection`.
-   - Verify no dev config, PFX, or secret enters `AccraRoadAttendance/Installer`.
+   - `appsettings.json` is included in ClickOnce. The runner injects
+     `OnlineConnection` from `PRODUCTION_CONNECTION_STRING` before publish.
+   - Verify no dev config or PFX enters `AccraRoadAttendance/Installer`.
+     `OnlineConnection` in published `appsettings.json` is expected.
 3. **Versioning**
-   - First `master` deploy must have `ApplicationRevision` greater than live
-     `1.0.0.54` (profile is currently `55`).
+   - Next `master` deploy must have `ApplicationRevision` greater than live
+     `1.0.0.55` (profile is currently `56`).
 4. **Workflow**
    - Keep `.github/workflows/release.yml` as the only Pages deploy (`master`
      and `workflow_dispatch`). Do not add `peaceiris/actions-gh-pages` alongside
@@ -331,9 +319,9 @@ Build/static:
 - Root deployment manifest version equals the profile-derived version and its
   `deploymentProvider`/codebase points to the stable Pages URL.
 - A same-or-lower target version fails before migration/deploy.
-- Secret scan of `AccraRoadAttendance/Installer` finds no production connection
-  string; `appsettings.Development.json`, `.pfx`, and publish profiles are
-  absent.
+- Published `appsettings.json` contains `OnlineConnection` from the secret.
+  `appsettings.Development.json`, `.pfx`, and publish profiles are absent. The
+  secret must not appear in `index.html` or other payload files.
 - Installed app payload contains valid client config per the chosen approach.
 
 Clean-machine install:
@@ -342,8 +330,9 @@ Clean-machine install:
 - Run `setup.exe` from the Pages URL; prerequisites install (UAC/admin may be
   required); app launches, local migrations apply, default admin login works or
   is replaced.
-- If online sync is configured, sync works; if not, the app still starts and
-  sync fails cleanly/offline.
+- After a successful release, installed clients load `OnlineConnection` from
+  published `appsettings.json` and can sync. A local run without the injected
+  file still starts; sync fails cleanly when the string is empty.
 
 Update path:
 
@@ -369,8 +358,8 @@ Post-deploy:
 - Do not use GitHub Release asset URLs as `UpdateUrl`/`InstallUrl`.
 - Do not use `/p:Revision=...` or `IsRevisionIncremented` to invent a version
   in CI. Publish the committed `ApplicationRevision`.
-- Do not rewrite `appsettings.json` with production secrets or publish any
-  secret.
+- Do not commit a rewritten `appsettings.json` with `OnlineConnection` filled
+  in. Inject only on the runner. Do not echo the secret.
 - Do not change `InstallUrl`, `ProductName`, `PublisherName`, or product
   identity without planning a reinstall/migration for existing users.
 - Do not make the app self-contained, remove bootstrapper prerequisites, enable
