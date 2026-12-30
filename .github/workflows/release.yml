@@ -140,7 +140,7 @@ jobs:
           if ($text -notmatch '"OnlineConnection"\s*:\s*""') {
             throw "appsettings.json OnlineConnection is not an empty placeholder; refusing to inject."
           }
-          $jsonValue = [System.Text.Json.JsonSerializer]::Serialize($secret)
+          $jsonValue = ConvertTo-Json -InputObject $secret -Compress
           $updated = [regex]::Replace($text, '"OnlineConnection"\s*:\s*""', '"OnlineConnection": ' + $jsonValue, 1)
           if ($updated -eq $text) {
             throw "Failed to inject OnlineConnection into appsettings.json."
