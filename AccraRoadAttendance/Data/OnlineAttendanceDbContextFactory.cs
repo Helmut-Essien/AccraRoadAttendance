@@ -73,6 +73,9 @@ namespace AccraRoadAttendance.Data
                 configBuilder.AddJsonFile($"appsettings.{environmentName}.json", optional: true, reloadOnChange: true);
             }
 
+            // Local design-time commands can use the same user secret as the app.
+            configBuilder.AddUserSecrets<OnlineAttendanceDbContextFactory>(optional: true);
+
             var configuration = configBuilder.Build();
 
             // Use --connection override if provided (highest priority)

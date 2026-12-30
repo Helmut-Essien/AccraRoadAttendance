@@ -61,8 +61,14 @@ namespace AccraRoadAttendance
             {
                 config.SetBasePath(Directory.GetCurrentDirectory())
                 .AddJsonFile("appsettings.json"/*, optional: true*/)
-                .AddJsonFile($"appsettings.{context.HostingEnvironment.EnvironmentName}.json", optional: true)
-                .AddEnvironmentVariables();
+                .AddJsonFile($"appsettings.{context.HostingEnvironment.EnvironmentName}.json", optional: true);
+
+                if (context.HostingEnvironment.IsDevelopment())
+                {
+                    config.AddUserSecrets<App>(optional: true);
+                }
+
+                config.AddEnvironmentVariables();
             })
                 .ConfigureServices((context, services) =>
                 {

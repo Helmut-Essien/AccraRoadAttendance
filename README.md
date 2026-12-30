@@ -311,13 +311,14 @@ The seeded admin account is created only when no user with that email exists. Re
 
 ### Configuration Files and Precedence
 
-`App.xaml.cs` builds the host with this configuration order:
+`App.xaml.cs` builds the host with this configuration order (later sources override earlier ones):
 
 1. `appsettings.json`
 2. `appsettings.{Environment}.json` (optional)
-3. Environment variables
+3. User secrets (only when the environment is `Development`)
+4. Environment variables
 
-The Visual Studio launch profile sets `DOTNET_ENVIRONMENT=Development`, so `appsettings.Development.json` overrides the base file during local development. The project has a user-secrets ID in `AccraRoadAttendance.csproj`; prefer user secrets or environment variables for sensitive values.
+The Visual Studio launch profile sets `DOTNET_ENVIRONMENT=Development`, so `appsettings.Development.json` overrides the base file during local development, and user secrets override both JSON files. The project has a user-secrets ID in `AccraRoadAttendance.csproj`; prefer user secrets or environment variables for sensitive values. User secrets are not loaded when running without the Development environment (for example, launching the built `.exe` directly); use `ConnectionStrings__OnlineConnection` in that case. Local `dotnet ef` commands for `OnlineAttendanceDbContext` also read user secrets via `OnlineAttendanceDbContextFactory`.
 
 `appsettings.json`, `appsettings.Development.json`, and `Properties/launchSettings.json` are copied to the output directory but are marked `ExcludeFromClickOnce` in the project file.
 
