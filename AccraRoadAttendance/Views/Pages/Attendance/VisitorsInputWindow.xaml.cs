@@ -22,6 +22,32 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
             Loaded += (_, _) => VisitorsTextBox.Focus();
         }
 
+        /// <summary>
+        /// Shows a read-only review of the roll counts before saving. Every active member
+        /// defaults to Absent, so this is the main safety net against saving an incomplete roll.
+        /// </summary>
+        public void SetRollSummary(int presentCount, int absentCount, int excusedCount, int totalActive)
+        {
+            RollSummaryText.Text =
+                $"Roll: {totalActive} active member{(totalActive == 1 ? "" : "s")} — " +
+                $"{presentCount} Present, {absentCount} Absent, {excusedCount} Excused";
+            RollCountsText.Text = "Every active member is saved with the status shown above.";
+
+            if (presentCount == 0)
+            {
+                NoPresentWarningText.Text =
+                    $"No member is marked Present. The roll will be saved with 0 Present " +
+                    $"({absentCount} Absent, {excusedCount} Excused).";
+                NoPresentWarningBorder.Visibility = Visibility.Visible;
+                SaveButton.Content = "Save anyway";
+            }
+            else
+            {
+                NoPresentWarningBorder.Visibility = Visibility.Collapsed;
+                SaveButton.Content = "Save summary";
+            }
+        }
+
         public int Visitors
         {
             get => _visitors;
@@ -97,8 +123,8 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
                 this.OfferingAmount = ParseNonNegativeDecimal(OfferingTextBox.Text);
                 this.ServiceTheme = ThemeTextBox.Text;
 
+                // Setting DialogResult closes a dialog shown with ShowDialog.
                 DialogResult = true;
-                Close();
             }
             catch (Exception ex)
             {
@@ -131,7 +157,6 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
         private void CancelButton_Click(object sender, RoutedEventArgs e)
         {
             DialogResult = false;
-            Close();
         }
 
         private void Window_KeyDown(object sender, KeyEventArgs e)
@@ -139,7 +164,6 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
             if (e.Key == Key.Escape)
             {
                 DialogResult = false;
-                Close();
             }
         }
 

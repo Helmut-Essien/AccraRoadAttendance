@@ -33,6 +33,7 @@ namespace AccraRoadAttendance.Views
         private readonly CurrentUserService _currentUserService;
         private readonly IServiceProvider _serviceProvider;
         private readonly SyncService _syncService;
+        private bool _allowClose;
         public event PropertyChangedEventHandler? PropertyChanged;
         private readonly PaletteHelper _paletteHelper = new PaletteHelper();
 
@@ -74,7 +75,21 @@ namespace AccraRoadAttendance.Views
             DataContext = this;
             Loaded += OnLoaded;
             StateChanged += (_, _) => UpdateMaximizeIcon();
+            Closing += MainWindow_Closing;
             //_googleDriveService = googleDriveService;
+        }
+
+        private bool ConfirmLeaveCurrentPage()
+        {
+            return MainContent.Content is not INavigationGuard guard || guard.ConfirmLeave();
+        }
+
+        private void MainWindow_Closing(object? sender, CancelEventArgs e)
+        {
+            if (_allowClose)
+                return;
+            if (!ConfirmLeaveCurrentPage())
+                e.Cancel = true;
         }
 
         private void OnLoaded(object sender, RoutedEventArgs e)
@@ -167,6 +182,10 @@ namespace AccraRoadAttendance.Views
             if (MessageBox.Show("Sign out of this account?", "Logout", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
                 return;
 
+            if (!ConfirmLeaveCurrentPage())
+                return;
+
+            _allowClose = true;
             _currentUserService.Logout();
             var login = _serviceProvider.GetRequiredService<Login>();
             login.Show();
@@ -178,6 +197,10 @@ namespace AccraRoadAttendance.Views
             if (MessageBox.Show("Close Accra Road Attendance?", "Exit", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
                 return;
 
+            if (!ConfirmLeaveCurrentPage())
+                return;
+
+            _allowClose = true;
             Application.Current.Shutdown();
         }
 

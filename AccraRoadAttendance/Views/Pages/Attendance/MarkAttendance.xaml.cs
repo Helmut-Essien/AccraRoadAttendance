@@ -1,91 +1,128 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.ComponentModel;
+using System.Globalization;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
-using Microsoft.EntityFrameworkCore;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Threading;
 using AccraRoadAttendance.Data;
 using AccraRoadAttendance.Models;
-using AccraRoadAttendance.Views.Pages.Members;
-using System.ComponentModel;
+using AccraRoadAttendance.Services;
 using static AccraRoadAttendance.Models.Member;
-using System.ComponentModel.DataAnnotations;
-using System.Windows.Media;
-using System.Reflection.Metadata;
-using System.Windows.Threading;
 
 namespace AccraRoadAttendance.Views.Pages.Attendance
 {
-    public partial class MarkAttendance : UserControl, INotifyPropertyChanged
+    public sealed record ZoneFilterOption(string Value, string Display);
+
+    public partial class MarkAttendance : UserControl, INotifyPropertyChanged, INavigationGuard
     {
-        private readonly AttendanceDbContext _context;
+        private readonly AttendanceService _attendanceService;
         private List<Models.Attendance> attendanceRecords = [];
-        private List<Member> allMembers = [];
-        private List<Member> displayedMembers = [];
         private int pageSize = 7;
         private string _searchQuery = string.Empty;
+        private string _zoneFilter = "ALL";
         private bool _isLoadingAttendance;
         private bool _isPageLoaded;
         private bool _hasUnsavedChanges;
+        private bool _isSaving;
         private DateTime? _loadedDate;
         private ServiceType? _loadedServiceType;
         private int _savedVisitors;
         private int _savedChildren;
         private decimal _savedOffering;
 
-        public MarkAttendance(AttendanceDbContext context)
+        public MarkAttendance(AttendanceService attendanceService)
         {
             InitializeComponent();
-            _context = context;
+            _attendanceService = attendanceService;
             DataContext = this;
+
+            ServiceDatePicker.DisplayDateEnd = DateTime.Today;
+            _isLoadingAttendance = true;
             ServiceDatePicker.SelectedDate = DateTime.Today;
 
-            // Initialize OccupationType ComboBox
-            var ServiceTypeItems = Enum.GetValues(typeof(ServiceType))
+            // Initialize ServiceType ComboBox
+            var serviceTypeItems = Enum.GetValues(typeof(ServiceType))
                 .Cast<ServiceType>()
-                .Select(ot => new {
-                    Value = ot,
-                    DisplayName = GetEnumDisplayName(ot)
+                .Select(st => new
+                {
+                    Value = st,
+                    DisplayName = GetEnumDisplayName(st)
                 }).ToList();
 
-            ServiceTypeComboBox.ItemsSource = ServiceTypeItems;
+            ServiceTypeComboBox.ItemsSource = serviceTypeItems;
             ServiceTypeComboBox.DisplayMemberPath = "DisplayName";
             ServiceTypeComboBox.SelectedValuePath = "Value";
+
+            var zoneOptions = new List<ZoneFilterOption>
+            {
+                new("ALL", "All zones"),
+                new("NONE", "No zone")
+            };
+            zoneOptions.AddRange(Enum.GetValues(typeof(Zone))
+                .Cast<Zone>()
+                .Select(z => new ZoneFilterOption(z.ToString(), GetEnumDisplayName(z))));
+            ZoneFilterComboBox.ItemsSource = zoneOptions;
+            ZoneFilterComboBox.DisplayMemberPath = "Display";
+            ZoneFilterComboBox.SelectedValuePath = "Value";
+            ZoneFilterComboBox.SelectedValue = "ALL";
+            _isLoadingAttendance = false;
 
             // Subscribe to DataGrid events
             AttendanceDataGrid.Loaded += DataGrid_Loaded;
             AttendanceDataGrid.SizeChanged += DataGrid_SizeChanged;
 
-            // Subscribe to UserControl Loaded event
+            // Subscribe to UserControl events
             this.Loaded += MarkAttendance_Loaded;
-            //LoadMembers();
+            this.PreviewKeyDown += MarkAttendance_PreviewKeyDown;
+            UpdateActionAvailability();
         }
 
         private static string GetEnumDisplayName(Enum value)
         {
             var field = value.GetType().GetField(value.ToString());
             if (field is null) return value.ToString();
-            var attribute = Attribute.GetCustomAttribute(field, typeof(DisplayAttribute)) as DisplayAttribute;
+            var attribute = Attribute.GetCustomAttribute(field, typeof(System.ComponentModel.DataAnnotations.DisplayAttribute)) as System.ComponentModel.DataAnnotations.DisplayAttribute;
             return attribute?.Name ?? value.ToString();
         }
 
+        private static ServiceType? SuggestServiceType(DateTime date) => date.DayOfWeek switch
+        {
+            DayOfWeek.Sunday => ServiceType.SundayService,
+            DayOfWeek.Wednesday => ServiceType.WednesdayPrayer,
+            DayOfWeek.Thursday => ServiceType.ThursdayBibleStudy,
+            _ => null
+        };
+
+        private static bool ConfirmServiceTypeMatchesWeekday(DateTime date, ServiceType serviceType)
+        {
+            DayOfWeek? expected = serviceType switch
+            {
+                ServiceType.SundayService => DayOfWeek.Sunday,
+                ServiceType.WednesdayPrayer => DayOfWeek.Wednesday,
+                ServiceType.ThursdayBibleStudy => DayOfWeek.Thursday,
+                _ => null
+            };
+
+            if (expected == null || date.DayOfWeek == expected.Value)
+                return true;
+
+            var result = MessageBox.Show(
+                $"{date:dd MMM yyyy} is a {date.DayOfWeek}. Save anyway as {GetEnumDisplayName(serviceType)}?",
+                "Check service date",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question);
+            return result == MessageBoxResult.Yes;
+        }
 
         public event PropertyChangedEventHandler? PropertyChanged;
 
         protected virtual void OnPropertyChanged(string propertyName)
         {
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
-        }
-
-        private ServiceType? _serviceType;
-        public ServiceType? serviceType
-        {
-            get => _serviceType;
-            set
-            {
-                _serviceType = value;
-                OnPropertyChanged(nameof(serviceType));
-            }
         }
 
         private bool _isPaginationVisible;
@@ -98,7 +135,6 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
                 OnPropertyChanged(nameof(IsPaginationVisible));
             }
         }
-
 
         private List<int> _pageNumbers = [];
         public List<int> PageNumbers
@@ -149,8 +185,6 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
             return null;
         }
 
-       
-
         private void CalculatePageSize()
         {
             var scrollViewer = GetScrollViewer(AttendanceDataGrid);
@@ -181,29 +215,39 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
                 }
                 else
                 {
-                    pageSize = 1; // Reasonable default instead of 1
+                    pageSize = 1;
                 }
             }
             else
             {
-                pageSize = 1; // Default if ScrollViewer not found
+                pageSize = 1;
             }
         }
 
+        private List<Models.Attendance> VisibleRecords => attendanceRecords
+            .Where(r => MatchesZone(r.Member))
+            .Where(r => string.IsNullOrWhiteSpace(_searchQuery) || MemberMatchesSearch(r.Member, _searchQuery))
+            .ToList();
 
-        // Adjust CurrentPage to stay valid after pageSize changes
-        private List<Models.Attendance> VisibleRecords =>
-            string.IsNullOrWhiteSpace(_searchQuery)
-                ? attendanceRecords
-                : attendanceRecords.Where(r => MemberMatchesSearch(r.Member, _searchQuery)).ToList();
+        private bool MatchesZone(Member? member)
+        {
+            return _zoneFilter switch
+            {
+                "ALL" => true,
+                "NONE" => member?.zone == null,
+                _ => member?.zone != null && member.zone.Value.ToString() == _zoneFilter
+            };
+        }
 
         private static bool MemberMatchesSearch(Member member, string query)
         {
+            var zoneName = member.zone.HasValue ? member.zone.Value.GetDisplayName() : string.Empty;
             return (member.FirstName?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false) ||
                    (member.LastName?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false) ||
                    (member.OtherNames?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false) ||
                    (member.PhoneNumber?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false) ||
-                   (member.FullName?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false);
+                   (member.FullName?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                   zoneName.Contains(query, StringComparison.OrdinalIgnoreCase);
         }
 
         private void AdjustCurrentPage()
@@ -213,37 +257,41 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
             int totalPages = (int)Math.Ceiling((double)VisibleRecords.Count / pageSize);
             if (totalPages == 0)
             {
-                CurrentPage = 1; // No pages available
+                CurrentPage = 1;
             }
             else
             {
-                CurrentPage = Math.Max(1, Math.Min(CurrentPage, totalPages)); // Keep within bounds
+                CurrentPage = Math.Max(1, Math.Min(CurrentPage, totalPages));
             }
         }
 
         private void DataGrid_Loaded(object sender, RoutedEventArgs e)
         {
             CalculatePageSize();
-            if (allMembers != null)
-            {
-                AdjustCurrentPage();
-                RefreshDataGrid();
-                UpdatePagination();
-            }
+            AdjustCurrentPage();
+            RefreshDataGrid();
+            UpdatePagination();
         }
 
         private void DataGrid_SizeChanged(object sender, SizeChangedEventArgs e)
         {
             CalculatePageSize();
-            if (allMembers != null)
-            {
-                AdjustCurrentPage();
-                RefreshDataGrid();
-                UpdatePagination();
-            }
+            AdjustCurrentPage();
+            RefreshDataGrid();
+            UpdatePagination();
         }
+
         private async void MarkAttendance_Loaded(object sender, RoutedEventArgs e)
         {
+            if (ServiceTypeComboBox.SelectedValue == null &&
+                ServiceDatePicker.SelectedDate is DateTime selectedDate &&
+                SuggestServiceType(selectedDate) is ServiceType suggested)
+            {
+                _isLoadingAttendance = true;
+                ServiceTypeComboBox.SelectedValue = suggested;
+                _isLoadingAttendance = false;
+            }
+
             await LoadAttendanceAsync();
             _isPageLoaded = true;
             RefreshDataGrid();
@@ -251,13 +299,30 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
             // Schedule pagination calculation after UI rendering
             _ = Dispatcher.InvokeAsync(() =>
             {
-                CalculatePageSize();    // Calculate page size based on rendered dimensions
-                AdjustCurrentPage();    // Adjust the current page if necessary
-                RefreshDataGrid();      // Refresh the DataGrid with the correct page
-                UpdatePagination();     // Update pagination controls
+                CalculatePageSize();
+                AdjustCurrentPage();
+                RefreshDataGrid();
+                UpdatePagination();
             }, DispatcherPriority.Render);
+
+            UpdateActionAvailability();
         }
 
+        public bool ConfirmLeave()
+        {
+            if (_isSaving)
+                return false;
+
+            if (!_hasUnsavedChanges)
+                return true;
+
+            var result = MessageBox.Show(
+                "You have unsaved attendance changes. Leave without saving?",
+                "Unsaved changes",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question);
+            return result == MessageBoxResult.Yes;
+        }
 
         private void RefreshDataGrid()
         {
@@ -284,7 +349,6 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
 
                 if (totalPages > maxPagesToShow)
                 {
-                    // Logic to determine visible pages when there are many pages
                     if (CurrentPage <= maxPagesToShow / 2)
                     {
                         startPage = 1;
@@ -301,7 +365,6 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
                         endPage = CurrentPage + maxPagesToShow / 2 - 1;
                     }
 
-                    // Ensure endPage doesn't overlap with the last page button
                     if (endPage >= totalPages)
                     {
                         endPage = totalPages - 1;
@@ -309,26 +372,23 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
                 }
                 else
                 {
-                    // Show pages 1 to (totalPages - 1) to avoid duplication with the last page button
                     endPage = totalPages - 1;
                 }
 
                 List<int> pages = new List<int>();
 
-                // Add visible page numbers
                 for (int i = startPage; i <= endPage; i++)
                 {
                     pages.Add(i);
                 }
 
-                // Add ellipsis if there's a gap between the visible pages and the last page
                 if (endPage < totalPages - 1)
                 {
-                    pages.Add(-1); // -1 represents the ellipsis
+                    pages.Add(-1);
                 }
 
                 PageNumbers = pages;
-                LastPageNumber = totalPages; // Last page is handled by the dedicated button
+                LastPageNumber = totalPages;
             }
         }
 
@@ -357,7 +417,7 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
         {
             if (sender is Button btn && int.TryParse(btn.Content.ToString(), out int pageNumber))
             {
-                if (pageNumber != -1) // -1 represents the ellipsis, not clickable
+                if (pageNumber != -1)
                 {
                     CurrentPage = pageNumber;
                     RefreshDataGrid();
@@ -368,75 +428,90 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
 
         public void ReceiveParameter(object parameter)
         {
-            throw new NotImplementedException();
+            // Attendance page does not take navigation parameters.
         }
 
+        private void UpdateActionAvailability()
+        {
+            DateTime? selectedDate = ServiceDatePicker.SelectedDate?.Date;
+            ServiceType? selectedType = ServiceTypeComboBox.SelectedValue is ServiceType type ? type : null;
+            bool hasSelection = selectedType.HasValue && selectedDate.HasValue;
+            // A roll is only actionable once the loaded date/service actually matches the pickers.
+            // This prevents saving a stale roll under a different service after a failed or
+            // interrupted reload.
+            bool selectionIsLoaded = hasSelection && _loadedDate == selectedDate && _loadedServiceType == selectedType;
+            bool interactionEnabled = !_isLoadingAttendance && !_isSaving;
+            bool ready = hasSelection && selectionIsLoaded && interactionEnabled;
 
+            AttendanceDataGrid.IsEnabled = ready;
+            SaveAttendanceButton.IsEnabled = ready;
+            MarkAllPresentButton.IsEnabled = ready && attendanceRecords.Count > 0;
+            ResetAbsentButton.IsEnabled = ready && attendanceRecords.Count > 0;
 
+            ServiceTypeComboBox.IsEnabled = interactionEnabled;
+            ServiceDatePicker.IsEnabled = interactionEnabled;
+            ServiceThemeTextBox.IsEnabled = !_isSaving;
+            AttendanceSearchTextBox.IsEnabled = !_isSaving;
+            ZoneFilterComboBox.IsEnabled = !_isSaving;
+        }
 
-
-
-
-        
         private async Task LoadAttendanceAsync()
         {
+            _isLoadingAttendance = true;
+            UpdateActionAvailability();
             try
             {
-                _isLoadingAttendance = true;
-                allMembers = await _context.Members.ToListAsync();
                 var serviceDate = ServiceDatePicker.SelectedDate ?? DateTime.Today;
                 ServiceType? selectedType = ServiceTypeComboBox.SelectedValue is ServiceType type ? type : null;
 
-                Dictionary<string, Models.Attendance> existingByMember = [];
-                ChurchAttendanceSummary? summary = null;
-                if (selectedType.HasValue)
-                {
-                    var existingRecords = await _context.Attendances
-                        .AsNoTracking()
-                        .Where(a => a.ServiceDate.Date == serviceDate.Date && a.ServiceType == selectedType.Value)
-                        .ToListAsync();
-                    existingByMember = existingRecords
-                        .Where(a => a.MemberId != null)
-                        .GroupBy(a => a.MemberId!)
-                        .ToDictionary(g => g.Key, g => g.First());
-
-                    summary = await _context.ChurchAttendanceSummaries
-                        .AsNoTracking()
-                        .FirstOrDefaultAsync(s => s.SummaryDate.Date == serviceDate.Date && s.ServiceType == selectedType.Value);
-                }
-
-                attendanceRecords = allMembers.Where(m => m.IsActive).Select(m =>
-                {
-                    existingByMember.TryGetValue(m.Id, out var existing);
-                    return new Models.Attendance
-                    {
-                        MemberId = m.Id,
-                        Member = m,
-                        ServiceDate = serviceDate,
-                        ServiceType = selectedType ?? ServiceType.SundayService,
-                        Status = existing?.Status ?? AttendanceStatus.Absent,
-                        RecordedAt = existing?.RecordedAt ?? DateTime.UtcNow,
-                        Notes = existing?.Notes ?? string.Empty
-                    };
-                }).ToList();
-
-                ServiceThemeTextBox.Text = summary?.ServiceTheme ?? string.Empty;
-                _savedVisitors = summary?.Visitors ?? 0;
-                _savedChildren = summary?.Children ?? 0;
-                _savedOffering = summary?.OfferingAmount ?? 0;
-                _loadedDate = serviceDate;
+                var roll = await _attendanceService.LoadRollAsync(serviceDate, selectedType);
+                attendanceRecords = roll.Records;
+                _savedVisitors = roll.SavedVisitors;
+                _savedChildren = roll.SavedChildren;
+                _savedOffering = roll.SavedOffering;
+                ServiceThemeTextBox.Text = roll.SavedTheme;
+                _loadedDate = roll.ServiceDate;
                 _loadedServiceType = selectedType;
                 _hasUnsavedChanges = false;
                 CurrentPage = 1;
+                UpdateSaveStatusText(roll);
             }
             catch (Exception ex)
             {
+                // Never leave a previous service's roll active under the newly selected service.
+                attendanceRecords = [];
+                _savedVisitors = 0;
+                _savedChildren = 0;
+                _savedOffering = 0;
+                ServiceThemeTextBox.Text = string.Empty;
+                _loadedDate = null;
+                _loadedServiceType = null;
+                _hasUnsavedChanges = false;
+                CurrentPage = 1;
+                SaveStatusText.Text = "Not saved yet";
                 MessageBox.Show($"Error loading attendance: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
             }
             finally
             {
                 _isLoadingAttendance = false;
+                RefreshDataGrid();
+                UpdatePagination();
+                UpdateActionAvailability();
             }
+        }
+
+        private void UpdateSaveStatusText(AttendanceRoll roll)
+        {
+            if (roll.LastSavedUtc == null)
+            {
+                SaveStatusText.Text = "Not saved yet";
+                return;
+            }
+
+            var localTime = roll.LastSavedUtc.Value.ToLocalTime().ToString("dd MMM yyyy, HH:mm", CultureInfo.CurrentCulture);
+            SaveStatusText.Text = string.IsNullOrWhiteSpace(roll.LastModifiedByEmail)
+                ? $"Last saved {localTime}"
+                : $"Last saved {localTime} by {roll.LastModifiedByEmail}";
         }
 
         private async Task ReloadAttendanceIfNeededAsync()
@@ -465,6 +540,7 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
                     else
                         ServiceTypeComboBox.SelectedIndex = -1;
                     _isLoadingAttendance = false;
+                    UpdateActionAvailability();
                     return;
                 }
             }
@@ -480,10 +556,14 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
             int totalPresent = attendanceRecords.Count(r => r.Status == AttendanceStatus.Present);
             int totalMalePresent = attendanceRecords.Count(r => r.Status == AttendanceStatus.Present && r.Member.Sex == Member.Gender.Male);
             int totalFemalePresent = attendanceRecords.Count(r => r.Status == AttendanceStatus.Present && r.Member.Sex == Member.Gender.Female);
+            int totalAbsent = attendanceRecords.Count(r => r.Status == AttendanceStatus.Absent);
+            int totalExcused = attendanceRecords.Count(r => r.Status == AttendanceStatus.Excused);
 
             TotalPresentText.Text = totalPresent.ToString();
             TotalMalePresentText.Text = totalMalePresent.ToString();
             TotalFemalePresentText.Text = totalFemalePresent.ToString();
+            TotalAbsentText.Text = totalAbsent.ToString();
+            TotalExcusedText.Text = totalExcused.ToString();
             TotalVisitorsText.Text = _savedVisitors.ToString();
             TotalChildrenText.Text = _savedChildren.ToString();
         }
@@ -492,10 +572,13 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
         {
             if (ServiceTypeComboBox == null || ServiceDatePicker == null || AttendanceDataGrid == null || ServiceThemeTextBox == null)
                 return;
+            if (_isLoadingAttendance)
+                return;
 
-            bool isValid = ServiceTypeComboBox.SelectedItem != null && ServiceDatePicker.SelectedDate.HasValue;
-            AttendanceDataGrid.IsEnabled = isValid;
-            ServiceThemeTextBox.IsEnabled = true;
+            UpdateActionAvailability();
+            if (!_isPageLoaded)
+                return;
+
             await ReloadAttendanceIfNeededAsync();
         }
 
@@ -503,10 +586,38 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
         {
             if (ServiceTypeComboBox == null || ServiceDatePicker == null || AttendanceDataGrid == null)
                 return;
+            if (_isLoadingAttendance)
+                return;
 
-            bool isValid = ServiceTypeComboBox.SelectedItem != null && ServiceDatePicker.SelectedDate.HasValue;
-            AttendanceDataGrid.IsEnabled = isValid;
+            UpdateActionAvailability();
+            if (!_isPageLoaded)
+                return;
+
+            if (ServiceTypeComboBox.SelectedValue == null && ServiceDatePicker.SelectedDate is DateTime selectedDate)
+            {
+                var suggested = SuggestServiceType(selectedDate);
+                if (suggested.HasValue)
+                {
+                    _isLoadingAttendance = true;
+                    ServiceTypeComboBox.SelectedValue = suggested.Value;
+                    _isLoadingAttendance = false;
+                    UpdateActionAvailability();
+                }
+            }
+
             await ReloadAttendanceIfNeededAsync();
+        }
+
+        private void ZoneFilterComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (ZoneFilterComboBox == null || _isLoadingAttendance || !_isPageLoaded)
+                return;
+
+            _zoneFilter = ZoneFilterComboBox.SelectedValue as string ?? "ALL";
+            CurrentPage = 1;
+            AdjustCurrentPage();
+            RefreshDataGrid();
+            UpdatePagination();
         }
 
         private void AttendanceSearchTextBox_TextChanged(object sender, TextChangedEventArgs e)
@@ -526,7 +637,7 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
             _hasUnsavedChanges = true;
         }
 
-        private void ComboBox_PreviewMouseWheel(object sender, System.Windows.Input.MouseWheelEventArgs e)
+        private void ComboBox_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
         {
             // Prevent ComboBox from processing scroll events
             e.Handled = true;
@@ -534,7 +645,7 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
             // Forward the scroll event to the parent ScrollViewer
             if (sender is ComboBox comboBox && comboBox.Parent is UIElement parent)
             {
-                var scrollEvent = new System.Windows.Input.MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta)
+                var scrollEvent = new MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta)
                 {
                     RoutedEvent = UIElement.MouseWheelEvent,
                     Source = sender
@@ -548,6 +659,7 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
             _hasUnsavedChanges = true;
             UpdateTotals();
         }
+
         private void StatusComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             if (_isLoadingAttendance || e.RemovedItems.Count == 0)
@@ -560,281 +672,239 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
             }
         }
 
-        //private async void SaveAttendance_Click(object sender, RoutedEventArgs e)
-        //{
-        //    if (ServiceTypeComboBox.SelectedItem == null)
-        //    {
-        //        MessageBox.Show("Please select a service type.", "Validation Error", MessageBoxButton.OK, MessageBoxImage.Warning);
-        //        return;
-        //    }
+        private void MarkAllPresent_Click(object sender, RoutedEventArgs e) => ApplyBulkStatus(AttendanceStatus.Present);
 
-        //    if (!ServiceDatePicker.SelectedDate.HasValue)
-        //    {
-        //        MessageBox.Show("Please select a service date.", "Validation Error", MessageBoxButton.OK, MessageBoxImage.Warning);
-        //        return;
-        //    }
+        private void ResetAbsent_Click(object sender, RoutedEventArgs e) => ApplyBulkStatus(AttendanceStatus.Absent);
 
-        //    var visitorsWindow = new VisitorsInputWindow();
-        //    if (visitorsWindow.ShowDialog() == true)
-        //    {
-        //        try
-        //        {
-        //            var serviceDate = ServiceDatePicker.SelectedDate.Value;
-        //            var serviceType = (ServiceType)ServiceTypeComboBox.SelectedValue; ;
-        //            var serviceTheme = ServiceThemeTextBox.Text;
+        private void ApplyBulkStatus(AttendanceStatus status)
+        {
+            if (_isSaving || _isLoadingAttendance)
+                return;
 
-        //            using var transaction = await _context.Database.BeginTransactionAsync();
-        //            try
-        //            {
-        //                // Check for existing attendance records
-        //                var existingRecords = await _context.Attendances
-        //                    .Where(a => a.ServiceDate.Date == serviceDate.Date &&
-        //                                a.ServiceType == serviceType)
-        //                    .ToListAsync();
+            var targets = VisibleRecords;
+            if (targets.Count == 0)
+                return;
 
-        //                if (existingRecords.Any())
-        //                {
-        //                    var result = MessageBox.Show(
-        //                        "Attendance records already exist for this service. Do you want to update them?",
-        //                        "Attendance Exists",
-        //                        MessageBoxButton.YesNo,
-        //                        MessageBoxImage.Question);
+            bool filtered = !string.IsNullOrWhiteSpace(_searchQuery) || _zoneFilter != "ALL";
+            if (filtered)
+            {
+                var label = status == AttendanceStatus.Present ? "Present" : "Absent";
+                var result = MessageBox.Show(
+                    $"Set {targets.Count} filtered member(s) to {label}?",
+                    "Confirm bulk change",
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Question);
+                if (result != MessageBoxResult.Yes)
+                    return;
+            }
 
-        //                    if (result == MessageBoxResult.No)
-        //                        return;
+            bool changed = false;
+            foreach (var record in targets)
+            {
+                if (record.Status != status)
+                {
+                    record.Status = status;
+                    changed = true;
+                }
+            }
 
-        //                    _context.Attendances.RemoveRange(existingRecords);
-        //                }
+            if (!changed)
+                return;
 
-        //                // Check for existing ChurchAttendanceSummary
-        //                var existingSummary = await _context.ChurchAttendanceSummaries
-        //                .FirstOrDefaultAsync(s => s.SummaryDate.Date == serviceDate.Date &&
-        //                                      s.ServiceType == serviceType);
+            _hasUnsavedChanges = true;
+            AttendanceDataGrid.Items.Refresh();
+            UpdateTotals();
+        }
 
-        //                // Update attendance records
-        //                foreach (var record in attendanceRecords)
-        //                {
-        //                    record.ServiceDate = serviceDate;
-        //                    record.ServiceType = serviceType;
-        //                    record.RecordedAt = DateTime.UtcNow;
-        //                    _context.Attendances.Add(record);
-        //                }
+        private void MarkAttendance_PreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            if (_isSaving || _isLoadingAttendance)
+                return;
 
-        //                // Save ChurchAttendanceSummary
-        //                var allMembers = await _context.Members.ToListAsync(); // Fetch all members
-        //                if (existingSummary != null)
-        //                {
-        //                    // Update existing summary
-        //                    existingSummary.TotalPresent = attendanceRecords.Count(r => r.Status == AttendanceStatus.Present);
-        //                    existingSummary.TotalMalePresent = attendanceRecords.Count(r => r.Status == AttendanceStatus.Present && r.Member.Sex == Member.Gender.Male);
-        //                    existingSummary.TotalFemalePresent = attendanceRecords.Count(r => r.Status == AttendanceStatus.Present && r.Member.Sex == Member.Gender.Female);
-        //                    existingSummary.TotalMembers = allMembers.Count;
-        //                    existingSummary.Visitors = visitorsWindow.Visitors;
-        //                    existingSummary.Children = visitorsWindow.Children;
-        //                    existingSummary.OfferingAmount = visitorsWindow.OfferingAmount;
-        //                    existingSummary.ServiceTheme = serviceTheme;
-        //                    existingSummary.SummaryLastModified = DateTime.UtcNow; // Update timestamp if needed
-        //                }
-        //                else
-        //                {
-        //                    // Create new summary
-        //                    var summary = new ChurchAttendanceSummary
-        //                    {
-        //                        SummaryDate = serviceDate,
-        //                        ServiceType = serviceType,
-        //                        TotalPresent = attendanceRecords.Count(r => r.Status == AttendanceStatus.Present),
-        //                        TotalMalePresent = attendanceRecords.Count(r => r.Status == AttendanceStatus.Present && r.Member.Sex == Member.Gender.Male),
-        //                        TotalFemalePresent = attendanceRecords.Count(r => r.Status == AttendanceStatus.Present && r.Member.Sex == Member.Gender.Female),
-        //                        TotalMembers = allMembers.Count,
-        //                        Visitors = visitorsWindow.Visitors,
-        //                        Children = visitorsWindow.Children,
-        //                        OfferingAmount = visitorsWindow.OfferingAmount,
-        //                        ServiceTheme = serviceTheme
-        //                    };
-        //                    _context.ChurchAttendanceSummaries.Add(summary);
-        //                }
-        //                await _context.SaveChangesAsync();
-        //                await transaction.CommitAsync();
-        //                MessageBox.Show("Attendance saved successfully!", "Success", MessageBoxButton.OK);
-        //            }
-        //            catch (Exception ex)
-        //            {
-        //                await transaction.RollbackAsync();
-        //                MessageBox.Show($"An error occurred while saving attendance: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
-        //            }
-        //        }
-        //        catch (Exception ex)
-        //        {
-        //            MessageBox.Show($"An unexpected error occurred: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
-        //        }
-        //    }
-        //}
+            if (e.Key == Key.S && Keyboard.Modifiers == ModifierKeys.Control)
+            {
+                if (SaveAttendanceButton.IsEnabled)
+                {
+                    e.Handled = true;
+                    SaveAttendance_Click(SaveAttendanceButton, new RoutedEventArgs());
+                }
+                return;
+            }
 
+            if (Keyboard.Modifiers != ModifierKeys.None)
+                return;
+
+            var focused = Keyboard.FocusedElement;
+            if (focused is TextBox or ComboBox or ComboBoxItem)
+                return;
+
+            var selectedRecords = AttendanceDataGrid.SelectedItems
+                .OfType<Models.Attendance>()
+                .ToList();
+            if (selectedRecords.Count == 0)
+                return;
+
+            AttendanceStatus? newStatus = e.Key switch
+            {
+                Key.P => AttendanceStatus.Present,
+                Key.A => AttendanceStatus.Absent,
+                Key.E => AttendanceStatus.Excused,
+                _ => null
+            };
+
+            if (newStatus == null)
+                return;
+
+            e.Handled = true;
+            bool changed = false;
+            foreach (var record in selectedRecords)
+            {
+                if (record.Status == newStatus.Value)
+                    continue;
+                record.Status = newStatus.Value;
+                changed = true;
+            }
+
+            if (!changed)
+                return;
+
+            _hasUnsavedChanges = true;
+            AttendanceDataGrid.Items.Refresh();
+            UpdateTotals();
+        }
 
         private async void SaveAttendance_Click(object sender, RoutedEventArgs e)
         {
-            if (ServiceTypeComboBox.SelectedItem == null)
+            if (_isSaving || _isLoadingAttendance)
+                return;
+
+            if (ServiceTypeComboBox.SelectedValue is not ServiceType serviceType)
             {
                 MessageBox.Show("Please select a service type.", "Validation Error", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
 
-            if (!ServiceDatePicker.SelectedDate.HasValue)
+            if (ServiceDatePicker.SelectedDate is not DateTime selectedDate)
             {
                 MessageBox.Show("Please select a service date.", "Validation Error", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
 
-            var visitorsWindow = new VisitorsInputWindow
+            DateTime? selectedDateOnly = selectedDate.Date;
+            if (serviceType != _loadedServiceType || selectedDateOnly != _loadedDate)
             {
-                Owner = Window.GetWindow(this),
-                ServiceTheme = ServiceThemeTextBox.Text,
-                Visitors = _savedVisitors,
-                Children = _savedChildren,
-                OfferingAmount = _savedOffering
-            };
-            if (visitorsWindow.ShowDialog() == true)
+                MessageBox.Show("The attendance roll is still loading or could not be loaded for this selection. Please reselect the service date or type.", "Validation Error", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            var serviceDate = selectedDate.Date;
+            if (serviceDate > DateTime.Today)
             {
+                MessageBox.Show("Attendance cannot be saved for a future date.", "Validation Error", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            if (!ConfirmServiceTypeMatchesWeekday(serviceDate, serviceType))
+                return;
+
+            // Commit any in-progress cell edit so notes/status are included.
+            AttendanceDataGrid.CommitEdit(DataGridEditingUnit.Cell, true);
+            AttendanceDataGrid.CommitEdit(DataGridEditingUnit.Row, true);
+
+            var notesTooLong = attendanceRecords.FirstOrDefault(
+                r => (r.Notes?.Trim().Length ?? 0) > AttendanceService.MaxNotesLength);
+            if (notesTooLong != null)
+            {
+                MessageBox.Show(
+                    $"Notes for {notesTooLong.Member.FullName} cannot exceed {AttendanceService.MaxNotesLength} characters.",
+                    "Validation Error",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                return;
+            }
+
+            // Set the guard before the first await so rapid double-clicks / Ctrl+S cannot start
+            // a second dialog or save while this flow is checking the DB or showing the dialog.
+            _isSaving = true;
+            UpdateActionAvailability();
+            try
+            {
+                bool hasExistingRecords;
                 try
                 {
-                    var serviceDate = ServiceDatePicker.SelectedDate.Value;
-                    var serviceType = (ServiceType)ServiceTypeComboBox.SelectedValue;
-                    var serviceTheme = string.IsNullOrWhiteSpace(visitorsWindow.ServiceTheme)
-                        ? ServiceThemeTextBox.Text
-                        : visitorsWindow.ServiceTheme;
-
-                    using var transaction = await _context.Database.BeginTransactionAsync();
-                    try
-                    {
-                        // Check for existing attendance records
-                        var existingRecords = await _context.Attendances
-                            .Where(a => a.ServiceDate.Date == serviceDate.Date &&
-                                        a.ServiceType == serviceType)
-                            .ToListAsync();
-
-                        if (existingRecords.Any())
-                        {
-                            var result = MessageBox.Show(
-                                "Attendance records already exist for this service. Do you want to update them?",
-                                "Attendance Exists",
-                                MessageBoxButton.YesNo,
-                                MessageBoxImage.Question);
-
-                            if (result == MessageBoxResult.No)
-                                return;
-
-                            // Update existing records instead of removing them
-                            foreach (var record in attendanceRecords)
-                            {
-                                var existingRecord = existingRecords.FirstOrDefault(er => er.MemberId == record.MemberId);
-
-                                if (existingRecord != null)
-                                {
-                                    // Update existing record
-                                    existingRecord.Status = record.Status;
-                                    existingRecord.Notes = record.Notes;
-                                    existingRecord.RecordedAt = DateTime.UtcNow;
-                                    _context.Attendances.Update(existingRecord);
-                                }
-                                else
-                                {
-                                    // Add new record for members not in existing records
-                                    record.ServiceDate = serviceDate;
-                                    record.ServiceType = serviceType;
-                                    record.RecordedAt = DateTime.UtcNow;
-                                    _context.Attendances.Add(record);
-                                }
-                            }
-
-                            // Remove records for members that no longer exist or are inactive
-                            var currentMemberIds = attendanceRecords.Select(ar => ar.MemberId).ToList();
-                            var recordsToRemove = existingRecords
-                                .Where(er => !currentMemberIds.Contains(er.MemberId))
-                                .ToList();
-
-                            if (recordsToRemove.Any())
-                            {
-                                _context.Attendances.RemoveRange(recordsToRemove);
-                            }
-                        }
-                        else
-                        {
-                            // No existing records, add all new records
-                            foreach (var record in attendanceRecords)
-                            {
-                                record.ServiceDate = serviceDate;
-                                record.ServiceType = serviceType;
-                                record.RecordedAt = DateTime.UtcNow;
-                                _context.Attendances.Add(record);
-                            }
-                        }
-
-                        // Check for existing ChurchAttendanceSummary
-                        var existingSummary = await _context.ChurchAttendanceSummaries
-                            .FirstOrDefaultAsync(s => s.SummaryDate.Date == serviceDate.Date &&
-                                                  s.ServiceType == serviceType);
-
-                        // Calculate totals
-                        var allMembers = await _context.Members.ToListAsync();
-                        int totalPresent = attendanceRecords.Count(r => r.Status == AttendanceStatus.Present);
-                        int totalMalePresent = attendanceRecords.Count(r => r.Status == AttendanceStatus.Present && r.Member.Sex == Member.Gender.Male);
-                        int totalFemalePresent = attendanceRecords.Count(r => r.Status == AttendanceStatus.Present && r.Member.Sex == Member.Gender.Female);
-
-                        if (existingSummary != null)
-                        {
-                            // Update existing summary
-                            existingSummary.TotalPresent = totalPresent;
-                            existingSummary.TotalMalePresent = totalMalePresent;
-                            existingSummary.TotalFemalePresent = totalFemalePresent;
-                            existingSummary.TotalMembers = allMembers.Count;
-                            existingSummary.Visitors = visitorsWindow.Visitors;
-                            existingSummary.Children = visitorsWindow.Children;
-                            existingSummary.OfferingAmount = visitorsWindow.OfferingAmount;
-                            existingSummary.ServiceTheme = serviceTheme;
-                            existingSummary.SummaryLastModified = DateTime.UtcNow;
-
-                            _context.ChurchAttendanceSummaries.Update(existingSummary);
-                        }
-                        else
-                        {
-                            // Create new summary
-                            var summary = new ChurchAttendanceSummary
-                            {
-                                SummaryDate = serviceDate,
-                                ServiceType = serviceType,
-                                TotalPresent = totalPresent,
-                                TotalMalePresent = totalMalePresent,
-                                TotalFemalePresent = totalFemalePresent,
-                                TotalMembers = allMembers.Count,
-                                Visitors = visitorsWindow.Visitors,
-                                Children = visitorsWindow.Children,
-                                OfferingAmount = visitorsWindow.OfferingAmount,
-                                ServiceTheme = serviceTheme
-                            };
-                            _context.ChurchAttendanceSummaries.Add(summary);
-                        }
-
-                        await _context.SaveChangesAsync();
-                        await transaction.CommitAsync();
-
-                        _savedVisitors = visitorsWindow.Visitors;
-                        _savedChildren = visitorsWindow.Children;
-                        _savedOffering = visitorsWindow.OfferingAmount;
-                        ServiceThemeTextBox.Text = serviceTheme;
-                        _hasUnsavedChanges = false;
-                        UpdateTotals();
-                        MessageBox.Show("Attendance saved successfully!", "Success", MessageBoxButton.OK, MessageBoxImage.Information);
-                    }
-                    catch (Exception ex)
-                    {
-                        await transaction.RollbackAsync();
-                        MessageBox.Show($"An error occurred while saving attendance: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
-                    }
+                    hasExistingRecords = await _attendanceService.HasExistingRecordsAsync(serviceDate, serviceType);
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show($"An unexpected error occurred: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                    MessageBox.Show($"Could not check existing attendance: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                    return;
                 }
+
+                if (hasExistingRecords)
+                {
+                    var result = MessageBox.Show(
+                        "Attendance records already exist for this service. Do you want to update them?",
+                        "Attendance Exists",
+                        MessageBoxButton.YesNo,
+                        MessageBoxImage.Question);
+                    if (result != MessageBoxResult.Yes)
+                        return;
+                }
+
+                int presentCount = attendanceRecords.Count(r => r.Status == AttendanceStatus.Present);
+                int absentCount = attendanceRecords.Count(r => r.Status == AttendanceStatus.Absent);
+                int excusedCount = attendanceRecords.Count(r => r.Status == AttendanceStatus.Excused);
+
+                var visitorsWindow = new VisitorsInputWindow
+                {
+                    Owner = Window.GetWindow(this),
+                    ServiceTheme = ServiceThemeTextBox.Text,
+                    Visitors = _savedVisitors,
+                    Children = _savedChildren,
+                    OfferingAmount = _savedOffering
+                };
+                visitorsWindow.SetRollSummary(presentCount, absentCount, excusedCount, attendanceRecords.Count);
+
+                if (visitorsWindow.ShowDialog() != true)
+                    return;
+
+                // The dialog was prefilled from the theme text box, so its value is authoritative
+                // (including when the user clears the theme there).
+                var serviceTheme = visitorsWindow.ServiceTheme;
+
+                var request = new AttendanceSaveRequest
+                {
+                    ServiceDate = serviceDate,
+                    ServiceType = serviceType,
+                    Entries = attendanceRecords
+                        .Select(r => new AttendanceEntry(r.MemberId ?? string.Empty, r.Status, r.Notes))
+                        .ToList(),
+                    Visitors = visitorsWindow.Visitors,
+                    Children = visitorsWindow.Children,
+                    OfferingAmount = visitorsWindow.OfferingAmount,
+                    ServiceTheme = serviceTheme
+                };
+
+                try
+                {
+                    await _attendanceService.SaveAsync(request);
+                    MessageBox.Show("Attendance saved successfully!", "Success", MessageBoxButton.OK, MessageBoxImage.Information);
+
+                    // Reload the roll so the page shows the persisted state and audit caption.
+                    await LoadAttendanceAsync();
+                    AdjustCurrentPage();
+                    RefreshDataGrid();
+                    UpdatePagination();
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show($"An error occurred while saving attendance: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                }
+            }
+            finally
+            {
+                _isSaving = false;
+                UpdateActionAvailability();
             }
         }
     }

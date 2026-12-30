@@ -7,6 +7,7 @@ using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Globalization;
 using System.Linq;
 using System.Windows;
 using Member = AccraRoadAttendance.Models.Member;
@@ -21,6 +22,9 @@ namespace AccraRoadAttendance.Services
         private readonly INavigationService _navigationService;
         private readonly ILogger<SyncService> _logger;
         private DateTime _lastSyncTime;
+        private int _conflictCount;
+        private int _failedRowCount;
+        private readonly HashSet<string> _conflictKeys = new();
 
         public SyncService(AttendanceDbContext localContext, OnlineAttendanceDbContext onlineContext, /*GoogleDriveService googleDriveService,*/ ILogger<SyncService> logger, INavigationService navigationService)
         {
@@ -50,10 +54,19 @@ namespace AccraRoadAttendance.Services
                     progress?.Report("Starting synchronization...");
                     _logger.LogInformation("Starting synchronization");
 
+                    _conflictCount = 0;
+                    _failedRowCount = 0;
+                    _conflictKeys.Clear();
+
                     PushLocalChanges(progress);
                     PullOnlineChanges(progress);
 
-                    SaveLastSyncTime(DateTime.UtcNow);
+                    // Only advance the watermark when every row succeeded; otherwise a failed
+                    // pull would be permanently skipped on the next sync because its timestamp
+                    // is older than the new watermark. Local unsynced/failed rows remain eligible
+                    // for retry either way.
+                    if (_failedRowCount == 0)
+                        SaveLastSyncTime(DateTime.UtcNow);
                     //progress?.Report("Synchronization complete.");
                     _logger.LogInformation("SyncData completed successfully at {Now:u}", DateTime.UtcNow);
                     await Task.Delay(delayMs);
@@ -116,8 +129,31 @@ namespace AccraRoadAttendance.Services
             }
             if (syncSucceeded)
             {
-                progress?.Report("Synchronization complete.");
+                progress?.Report(BuildSyncSummaryMessage());
             }
+        }
+
+        private string BuildSyncSummaryMessage()
+        {
+            if (_conflictCount == 0 && _failedRowCount == 0)
+                return "Synchronization complete.";
+
+            var parts = new List<string>();
+            if (_failedRowCount > 0)
+                parts.Add($"{_failedRowCount} failed row(s)");
+            if (_conflictCount > 0)
+                parts.Add($"{_conflictCount} conflict(s) — local edits were kept");
+            return $"Synchronization complete with {string.Join(" and ", parts)}.";
+        }
+
+        private void LogConflict(string entity, string key)
+        {
+            // The same conflict can be seen once in push and again in pull; count it once.
+            if (!_conflictKeys.Add($"{entity}|{key}"))
+                return;
+
+            _conflictCount++;
+            _logger.LogWarning("Sync conflict on {Entity} {Key}: local unsynced edit and newer online row. Local row kept.", entity, key);
         }
 
 
@@ -278,12 +314,14 @@ namespace AccraRoadAttendance.Services
                 }
                 catch (Exception ex)
                 {
-                    _logger.LogInformation(ex, "Failed to sync member {MemberId}", member.Id);
+                    _failedRowCount++;
+                    _logger.LogWarning(ex, "Failed to sync member {MemberId}", member.Id);
                     continue;
                 }
             }
 
-            
+            _onlineContext.ChangeTracker.Clear();
+            _localContext.ChangeTracker.Clear();
             _logger.LogInformation("Local members pushed.");
         }
 
@@ -291,7 +329,6 @@ namespace AccraRoadAttendance.Services
         private void PushAttendances()
         {
             var localAttendances = _localContext.Attendances
-                //.Include(a => a.Member)
                 .Where(a => !a.AttendanceSyncStatus || a.AttendanceLastModified > _lastSyncTime)
                 .ToList();
 
@@ -301,91 +338,56 @@ namespace AccraRoadAttendance.Services
             {
                 try
                 {
-                    //var onlineAttendance = _onlineContext.Attendances
-                    //   .AsNoTracking()
-                    //   .SingleOrDefault(a => a.Id == attendance.Id);
+                    // Tracked query (single instance per row).
                     var onlineAttendance = _onlineContext.Attendances
-               .AsNoTracking()
-               .SingleOrDefault(a =>
-                   a.Id == attendance.Id ||
-                   (a.MemberId == attendance.MemberId &&
-                    a.ServiceDate == attendance.ServiceDate &&
-                    a.ServiceType == attendance.ServiceType));
+                        .SingleOrDefault(a =>
+                            a.Id == attendance.Id ||
+                            (a.MemberId == attendance.MemberId &&
+                             a.ServiceDate == attendance.ServiceDate &&
+                             a.ServiceType == attendance.ServiceType));
 
-                    if (onlineAttendance == null || onlineAttendance.AttendanceLastModified < attendance.AttendanceLastModified)
+                    if (onlineAttendance == null)
                     {
-                        var trackedInOnline = _onlineContext.ChangeTracker
-                        .Entries<Attendance>()
-                        .FirstOrDefault(e => e.Entity.Id == attendance.Id);
-                        if (trackedInOnline != null)
+                        _logger.LogInformation("Adding new attendance {AttendanceId} to online DB", attendance.Id);
+                        _onlineContext.Attendances.Add(CloneAttendance(attendance));
+                    }
+                    else if (onlineAttendance.AttendanceLastModified < attendance.AttendanceLastModified)
+                    {
+                        _logger.LogInformation("Updating existing online Attendance {AttendanceId}.", onlineAttendance.Id);
+                        var values = CloneAttendance(attendance);
+                        values.Id = onlineAttendance.Id;
+                        _onlineContext.Entry(onlineAttendance).CurrentValues.SetValues(values);
+                    }
+                    else
+                    {
+                        if (!attendance.AttendanceSyncStatus)
                         {
-                            trackedInOnline.State = EntityState.Detached;
-                        }
-
-                        if (onlineAttendance == null)
-                        {
-                            _logger.LogInformation("Adding new attendance {AttendanceId} to online DB", attendance.Id);
-                            //var newAttendance = new Attendance
-                            //{
-                            //    MemberId = attendance.MemberId,
-                            //    Member = attendance.Member,
-                            //    ServiceDate = attendance.ServiceDate,
-                            //    ServiceType = attendance.ServiceType,
-                            //    Status = attendance.Status,
-                            //    Notes = attendance.Notes,
-                            //    RecordedAt = attendance.RecordedAt,
-                            //    AttendanceLastModified = attendance.AttendanceLastModified,
-                            //    AttendanceSyncStatus = attendance.AttendanceSyncStatus
-                            //    // Add other properties as needed
-                            //};
-                            //_onlineContext.Attendances.Add(newAttendance);
-                            // Detach or mark the Member as Unchanged
-                            _onlineContext.Entry(attendance.Member).State = EntityState.Unchanged;
-                            _onlineContext.Attendances.Add(attendance);
-                        }
-                        else if (onlineAttendance.AttendanceLastModified < attendance.AttendanceLastModified)
-                        {//else
-
-                            //_logger.LogInformation("Updating existing online Attendance {AttendanceId}.", attendance.Id);
-                            //_onlineContext.Entry(onlineAttendance).CurrentValues.SetValues(new
-                            //{
-                            //    attendance.AttendanceLastModified,
-                            //    attendance.AttendanceSyncStatus,
-                            //    attendance.MemberId,
-                            //    attendance.Notes,
-                            //    attendance.RecordedAt,
-                            //    attendance.ServiceDate,
-                            //    attendance.ServiceType,
-                            //    attendance.Status
-                            //});
-                            //_onlineContext.Attendances.Update(attendance);
-                            //_onlineContext.Entry(attendance).State = EntityState.Modified;
-                            _logger.LogInformation("Updating existing online Attendance {AttendanceId}.", onlineAttendance.Id);
-                            // Attach the onlineAttendance and update its values
-                            _onlineContext.Attendances.Attach(attendance);
-                            _onlineContext.Entry(onlineAttendance).CurrentValues.SetValues(attendance);
-                            _onlineContext.Entry(onlineAttendance).State = EntityState.Modified;
+                            LogConflict("Attendance", $"{attendance.MemberId}|{attendance.ServiceDate:yyyy-MM-dd}|{attendance.ServiceType}");
                         }
                         else
                         {
                             _logger.LogInformation("Skipping attendance {AttendanceId} (no newer changes).", attendance.Id);
-                            continue;
                         }
 
-                        _onlineContext.SaveChanges();
-                        _logger.LogInformation("Attendance {AttendanceId} successfully pushed online.", attendance.Id);
-                        attendance.AttendanceSyncStatus = true;
-                        _localContext.SaveChanges();
+                        _onlineContext.ChangeTracker.Clear();
+                        continue;
                     }
+
+                    _onlineContext.SaveChanges();
+                    _onlineContext.ChangeTracker.Clear();
+
+                    attendance.AttendanceSyncStatus = true;
+                    _localContext.SaveChanges();
+                    _logger.LogInformation("Attendance {AttendanceId} successfully pushed online.", attendance.Id);
                 }
                 catch (Exception ex)
                 {
-                    Console.WriteLine($"Failed to sync attendance {attendance.Id}: {ex.Message}");
+                    _failedRowCount++;
+                    _logger.LogWarning(ex, "Failed to sync attendance {AttendanceId}", attendance.Id);
+                    _onlineContext.ChangeTracker.Clear();
                     continue;
                 }
             }
-            
-            //MessageBox.Show("Local Attendances Pushed", "Syncing", MessageBoxButton.OK, MessageBoxImage.Information);
         }
 
         private void PushSummaries()
@@ -394,59 +396,56 @@ namespace AccraRoadAttendance.Services
                 .Where(s => !s.SummarySyncStatus || s.SummaryLastModified > _lastSyncTime)
                 .ToList();
 
+            _logger.LogInformation("Pushing {Count} local Summaries (since {LastSyncTime:u})", localSummaries.Count, _lastSyncTime);
+
             foreach (var summary in localSummaries)
             {
                 try
                 {
-                    //var onlineSummary = _onlineContext.ChurchAttendanceSummaries
-                    //    .Find(summary.SummaryDate, summary.ServiceType);
                     var onlineSummary = _onlineContext.ChurchAttendanceSummaries
-                        .AsNoTracking()
                         .SingleOrDefault(s =>
                             s.SummaryDate == summary.SummaryDate &&
                             s.ServiceType == summary.ServiceType);
-                    if (onlineSummary == null || onlineSummary.SummaryLastModified < summary.SummaryLastModified)
-                    {
-                        var trackedInOnline = _onlineContext.ChangeTracker
-                       .Entries<ChurchAttendanceSummary>()
-                       .FirstOrDefault(e =>
-                           e.Entity.SummaryDate == summary.SummaryDate &&
-                           e.Entity.ServiceType == summary.ServiceType);
-                        if (trackedInOnline != null)
-                        {
-                            trackedInOnline.State = EntityState.Detached;
-                        }
 
-                        if (onlineSummary == null)
-                        {
-                            _logger.LogInformation(
-                           "Adding new Summary {Date}-{Type} to online DB.",
-                           summary.SummaryDate, summary.ServiceType);
-                            _onlineContext.ChurchAttendanceSummaries.Add(summary);
-                        }
-                        else
-                        {
-                            _logger.LogInformation(
+                    if (onlineSummary == null)
+                    {
+                        _logger.LogInformation(
+                            "Adding new Summary {Date}-{Type} to online DB.",
+                            summary.SummaryDate, summary.ServiceType);
+                        _onlineContext.ChurchAttendanceSummaries.Add(CloneSummary(summary));
+                    }
+                    else if (onlineSummary.SummaryLastModified < summary.SummaryLastModified)
+                    {
+                        _logger.LogInformation(
                             "Updating existing online Summary {Date}-{Type}.",
                             summary.SummaryDate, summary.ServiceType);
-                            //_onlineContext.Entry(onlineSummary).CurrentValues.SetValues(summary);
-                            _onlineContext.ChurchAttendanceSummaries.Update(summary);
-                            _onlineContext.Entry(summary).State = EntityState.Modified;
+                        _onlineContext.Entry(onlineSummary).CurrentValues.SetValues(CloneSummary(summary));
+                    }
+                    else
+                    {
+                        if (!summary.SummarySyncStatus)
+                        {
+                            LogConflict("Summary", $"{summary.SummaryDate:yyyy-MM-dd}|{summary.ServiceType}");
                         }
 
-                        _onlineContext.SaveChanges();
-                        summary.SummarySyncStatus = true;
-                        _localContext.SaveChanges();
+                        _onlineContext.ChangeTracker.Clear();
+                        continue;
                     }
+
+                    _onlineContext.SaveChanges();
+                    _onlineContext.ChangeTracker.Clear();
+
+                    summary.SummarySyncStatus = true;
+                    _localContext.SaveChanges();
                 }
                 catch (Exception ex)
                 {
-                    _logger.LogInformation($"Failed to sync summary {summary.SummaryDate}-{summary.ServiceType}: {ex.Message}");
+                    _failedRowCount++;
+                    _logger.LogWarning(ex, "Failed to sync summary {Date}-{Type}", summary.SummaryDate, summary.ServiceType);
+                    _onlineContext.ChangeTracker.Clear();
                     continue;
                 }
             }
-            
-            //MessageBox.Show("Local Summaries Pushed", "Syncing", MessageBoxButton.OK, MessageBoxImage.Information);
         }
 
         //Pulling Online Changes
@@ -543,18 +542,18 @@ namespace AccraRoadAttendance.Services
                 }
                 catch (Exception ex)
                 {
-                    _logger.LogInformation($"Failed to pull member {onlineMember.Id}: {ex.Message}");
+                    _failedRowCount++;
+                    _logger.LogWarning(ex, "Failed to pull member {MemberId}", onlineMember.Id);
                     continue;
                 }
             }
+
+            _localContext.ChangeTracker.Clear();
             //MessageBox.Show("Online Members Pulled", "Syncing", MessageBoxButton.OK, MessageBoxImage.Information);
         }
 
         private void PullAttendances()
         {
-            //var onlineAttendances = _onlineContext.Attendances
-            //    .Where(a => a.AttendanceLastModified > _lastSyncTime)
-            //    .ToList();
             var onlineAttendances = _onlineContext.Attendances
                 .Where(a => a.AttendanceLastModified > _lastSyncTime)
                 .AsNoTracking()
@@ -564,50 +563,68 @@ namespace AccraRoadAttendance.Services
             {
                 try
                 {
-                    //var localAttendance = _localContext.Attendances.Find(onlineAttendance.Id);
                     var localAttendance = _localContext.Attendances
                         .AsNoTracking()
-                        .SingleOrDefault(a => a.Id == onlineAttendance.Id);
+                        .SingleOrDefault(a =>
+                            a.Id == onlineAttendance.Id ||
+                            (a.MemberId == onlineAttendance.MemberId &&
+                             a.ServiceDate == onlineAttendance.ServiceDate &&
+                             a.ServiceType == onlineAttendance.ServiceType));
 
-                    if (localAttendance == null || localAttendance.AttendanceLastModified < onlineAttendance.AttendanceLastModified)
+                    if (localAttendance == null)
                     {
-                        var trackedInLocal = _localContext.ChangeTracker
-                       .Entries<Attendance>()
-                       .FirstOrDefault(e => e.Entity.Id == onlineAttendance.Id);
-                        if (trackedInLocal != null)
-                        {
-                            trackedInLocal.State = EntityState.Detached;
-                        }
-
-                        if (localAttendance == null)
-                        {
-                            _localContext.Attendances.Add(onlineAttendance);
-                        }
-                        else
-                        {
-                            //_localContext.Entry(localAttendance).CurrentValues.SetValues(onlineAttendance);
-                            _logger.LogInformation("Updating existing local Attendance {AttendanceId}.", onlineAttendance.Id);
-                            _localContext.Attendances.Attach(onlineAttendance);
-                            _localContext.Entry(onlineAttendance).State = EntityState.Modified;
-                        }
-
+                        // The row already exists online, so it is synced by definition.
+                        onlineAttendance.AttendanceSyncStatus = true;
+                        _localContext.Attendances.Add(onlineAttendance);
                         _localContext.SaveChanges();
+                        _localContext.ChangeTracker.Clear();
+                        continue;
                     }
+
+                    if (localAttendance.AttendanceLastModified >= onlineAttendance.AttendanceLastModified)
+                        continue;
+
+                    if (!localAttendance.AttendanceSyncStatus)
+                    {
+                        // Local edit was never pushed. Keep it and surface the conflict instead of overwriting it.
+                        LogConflict("Attendance", $"{onlineAttendance.MemberId}|{onlineAttendance.ServiceDate:yyyy-MM-dd}|{onlineAttendance.ServiceType}");
+                        continue;
+                    }
+
+                    _logger.LogInformation("Updating existing local Attendance {AttendanceId}.", onlineAttendance.Id);
+                    var trackedLocal = _localContext.Attendances.FirstOrDefault(a => a.Id == localAttendance.Id);
+                    var values = CloneAttendance(onlineAttendance);
+                    // The row comes from the online DB, so mark it synced locally. Without this,
+                    // SQL Server datetime rounding makes the online timestamp look newer and the
+                    // next sync would push/conflict on an already-synced row forever.
+                    values.AttendanceSyncStatus = true;
+                    if (trackedLocal == null)
+                    {
+                        values.Id = onlineAttendance.Id;
+                        _localContext.Attendances.Attach(values);
+                        _localContext.Entry(values).State = EntityState.Modified;
+                    }
+                    else
+                    {
+                        values.Id = trackedLocal.Id;
+                        _localContext.Entry(trackedLocal).CurrentValues.SetValues(values);
+                    }
+
+                    _localContext.SaveChanges();
+                    _localContext.ChangeTracker.Clear();
                 }
                 catch (Exception ex)
                 {
-                    _logger.LogInformation($"Failed to pull attendance {onlineAttendance.Id}: {ex.Message}");
+                    _failedRowCount++;
+                    _logger.LogWarning(ex, "Failed to pull attendance {AttendanceId}", onlineAttendance.Id);
+                    _localContext.ChangeTracker.Clear();
                     continue;
                 }
             }
-            //MessageBox.Show("Online Attendances Pulled", "Syncing", MessageBoxButton.OK, MessageBoxImage.Information);
         }
 
         private void PullSummaries()
         {
-            //var onlineSummaries = _onlineContext.ChurchAttendanceSummaries
-            //    .Where(s => s.SummaryLastModified > _lastSyncTime)
-            //    .ToList();
             var onlineSummaries = _onlineContext.ChurchAttendanceSummaries
                 .Where(s => s.SummaryLastModified > _lastSyncTime)
                 .AsNoTracking()
@@ -617,82 +634,109 @@ namespace AccraRoadAttendance.Services
             {
                 try
                 {
-                    //var localSummary = _localContext.ChurchAttendanceSummaries
-                    //    .Find(onlineSummary.SummaryDate, onlineSummary.ServiceType);
                     var localSummary = _localContext.ChurchAttendanceSummaries
                         .AsNoTracking()
                         .SingleOrDefault(s =>
                             s.SummaryDate == onlineSummary.SummaryDate &&
                             s.ServiceType == onlineSummary.ServiceType);
 
-                    if (localSummary == null || localSummary.SummaryLastModified < onlineSummary.SummaryLastModified)
+                    if (localSummary == null)
                     {
-                        var trackedInLocal = _localContext.ChangeTracker
-                       .Entries<ChurchAttendanceSummary>()
-                       .FirstOrDefault(e =>
-                           e.Entity.SummaryDate == onlineSummary.SummaryDate &&
-                           e.Entity.ServiceType == onlineSummary.ServiceType);
-                        if (trackedInLocal != null)
-                        {
-                            trackedInLocal.State = EntityState.Detached;
-                        }
-
-                        if (localSummary == null)
-                        {
-                            _localContext.ChurchAttendanceSummaries.Add(onlineSummary);
-                        }
-                        else
-                        {
-                            //_localContext.Entry(localSummary).CurrentValues.SetValues(onlineSummary);
-                            _localContext.ChurchAttendanceSummaries.Attach(onlineSummary);
-                            _localContext.Entry(onlineSummary).State = EntityState.Modified;
-                        }
-
+                        // The row already exists online, so it is synced by definition.
+                        onlineSummary.SummarySyncStatus = true;
+                        _localContext.ChurchAttendanceSummaries.Add(onlineSummary);
                         _localContext.SaveChanges();
+                        _localContext.ChangeTracker.Clear();
+                        continue;
                     }
+
+                    if (localSummary.SummaryLastModified >= onlineSummary.SummaryLastModified)
+                        continue;
+
+                    if (!localSummary.SummarySyncStatus)
+                    {
+                        LogConflict("Summary", $"{onlineSummary.SummaryDate:yyyy-MM-dd}|{onlineSummary.ServiceType}");
+                        continue;
+                    }
+
+                    var trackedLocalSummary = _localContext.ChurchAttendanceSummaries.FirstOrDefault(s =>
+                        s.SummaryDate == onlineSummary.SummaryDate &&
+                        s.ServiceType == onlineSummary.ServiceType);
+                    var summaryValues = CloneSummary(onlineSummary);
+                    summaryValues.SummarySyncStatus = true;
+                    if (trackedLocalSummary == null)
+                    {
+                        _localContext.ChurchAttendanceSummaries.Attach(summaryValues);
+                        _localContext.Entry(summaryValues).State = EntityState.Modified;
+                    }
+                    else
+                    {
+                        _localContext.Entry(trackedLocalSummary).CurrentValues.SetValues(summaryValues);
+                    }
+
+                    _localContext.SaveChanges();
+                    _localContext.ChangeTracker.Clear();
                 }
                 catch (Exception ex)
                 {
-                    _logger.LogInformation($"Failed to pull summary {onlineSummary.SummaryDate}-{onlineSummary.ServiceType}: {ex.Message}");
+                    _failedRowCount++;
+                    _logger.LogWarning(ex, "Failed to pull summary {Date}-{Type}", onlineSummary.SummaryDate, onlineSummary.ServiceType);
+                    _localContext.ChangeTracker.Clear();
                     continue;
                 }
             }
-            //MessageBox.Show("Online Summaries Pulled", "Syncing", MessageBoxButton.OK, MessageBoxImage.Information);
         }
+
+        private static Attendance CloneAttendance(Attendance source) => new()
+        {
+            Id = source.Id,
+            MemberId = source.MemberId,
+            Member = null!,
+            ServiceDate = source.ServiceDate,
+            ServiceType = source.ServiceType,
+            RecordedAt = source.RecordedAt,
+            Status = source.Status,
+            Notes = source.Notes,
+            AttendanceLastModified = source.AttendanceLastModified,
+            AttendanceSyncStatus = source.AttendanceSyncStatus,
+            RecordedByUserId = source.RecordedByUserId,
+            LastModifiedByUserId = source.LastModifiedByUserId
+        };
+
+        private static ChurchAttendanceSummary CloneSummary(ChurchAttendanceSummary source) => new()
+        {
+            SummaryDate = source.SummaryDate,
+            ServiceType = source.ServiceType,
+            TotalPresent = source.TotalPresent,
+            TotalMalePresent = source.TotalMalePresent,
+            TotalFemalePresent = source.TotalFemalePresent,
+            TotalMembers = source.TotalMembers,
+            Visitors = source.Visitors,
+            Children = source.Children,
+            OfferingAmount = source.OfferingAmount,
+            ServiceTheme = source.ServiceTheme,
+            SummaryLastModified = source.SummaryLastModified,
+            SummarySyncStatus = source.SummarySyncStatus,
+            RecordedByUserId = source.RecordedByUserId,
+            LastModifiedByUserId = source.LastModifiedByUserId
+        };
 
         // Helper Methods
         private DateTime LoadLastSyncTime()
         {
-            // Load the last sync time from the local context
-            //MessageBox.Show("Loading Last Sync Time", "Syncing", MessageBoxButton.OK, MessageBoxImage.Information);
-            var syncMetadata = _localContext.SyncMetadata.FirstOrDefault(sm => sm.Key == "LastSyncTime");
-            //if (syncMetadata != null && DateTime.TryParse(syncMetadata.Value, out DateTime lastSyncTime))
-            //{
-            //    return lastSyncTime;
+            // All LastModified/SyncMetadata timestamps are stored in UTC ("o" round-trip format).
+            var syncMetadata = _localContext.SyncMetadata.AsNoTracking().FirstOrDefault(sm => sm.Key == "LastSyncTime");
+            if (syncMetadata != null &&
+                DateTime.TryParse(syncMetadata.Value, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out DateTime lastSyncTime))
+            {
+                return lastSyncTime.Kind switch
+                {
+                    DateTimeKind.Utc => lastSyncTime,
+                    DateTimeKind.Local => lastSyncTime.ToUniversalTime(),
+                    _ => DateTime.SpecifyKind(lastSyncTime, DateTimeKind.Utc)
+                };
+            }
 
-            //}
-            //return new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc);
-            if (syncMetadata != null)
-            {
-                // Debug: Show raw SyncMetadata value
-                //MessageBox.Show($"SyncMetadata Value: {syncMetadata.Value}", "Debug");
-                if (DateTime.TryParse(syncMetadata.Value, out DateTime lastSyncTime))
-                {
-                    // Debug: Show parsed lastSyncTime
-                    //MessageBox.Show($"Parsed lastSyncTime: {lastSyncTime}", "Debug");
-                    return lastSyncTime;
-                }
-                else
-                {
-                    // Debug: Indicate parsing failure
-                    //MessageBox.Show("Failed to parse SyncMetadata Value", "Debug");
-                }
-            }
-            else
-            {
-                // Debug: Indicate no metadata found
-                //MessageBox.Show("No SyncMetadata found for LastSyncTime", "Debug");
-            }
             return new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc);
         }
 

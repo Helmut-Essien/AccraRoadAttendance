@@ -290,3 +290,59 @@ Out of scope:
 ### Residual notes
 
 Status: COMPLETE WITH NOTES. Build PASS. Lint/test/perf N/A per repo. P1 closed. First production tag must be `v1.0.55` or higher. Set Pages source to GitHub Actions before that release. Rotate the previously published database password.
+
+## Iteration 4 - working-tree slice on RuntimeUpgrade (attendance improvement plan)
+
+Snapshot before review: 22 modified, 10 untracked (`.config/`, `ATTENDANCE_IMPROVEMENT_PLAN.md`, `AccraRoadAttendance.Tests/`, both `AddAttendanceAuditFields` migrations + designers, `AbsenteeReportCalculator.cs`, `AttendanceService.cs`, `INavigationGuard.cs`). Branch `RuntimeUpgrade`. Commit authorized by the prompt.
+
+### Pass ledger
+
+| Pass | Done | Inspected | Key result |
+| --- | --- | --- | --- |
+| 1 Bugs | done | `AttendanceService`, `MarkAttendance` (xaml/cs), `VisitorsInputWindow` (xaml/cs), `SyncService`, `ReportsPage`/`ReportGenerator`, `Members`, both DbContexts + migrations, tests | 5 functional defects found and fixed (see Findings) |
+| 2 Edges | done | load-failure path, duplicate/missing roll entries, notes/theme limits, NaN/Infinity report threshold, partial sync failure watermark, DI scopes, unique index | all closed; regression test added for missing active members |
+| 3 Security | done | audit columns/`CurrentUserService`, EF usage, migrations, strings in dialogs/reports | no auth or injection regressions in slice; `CurrentUserService` singleton only resolves scoped `UserManager` inside a `CreateScope()` |
+| 4 Senior | done | transaction/audit semantics, UTC timestamps, idempotent upsert, navigation guard, DI lifetimes, migration parity | no P0/P1; `SaveChangesAsync` is one transaction per roll; both contexts have matching audit columns/migrations |
+| 5 UI | done | dialog defaults/focus/validation, warning wording, MaxLength, stale report grid, dialog close behavior | warning wording and redundant `Close()` after `DialogResult` fixed; theme/notes limits enforced before dialogs close |
+
+### Findings
+
+Fixed:
+
+- **P1 - `MarkAttendance.xaml.cs` `SaveAttendance_Click`** - `_isSaving` was set only after the `await HasExistingRecordsAsync(...)` and the visitors dialog, so a rapid second click / Ctrl+S could open a second dialog or concurrent save. Guard is now set before the first await and reset in `finally`.
+- **P1 - `MarkAttendance.xaml.cs` `LoadAttendanceAsync`** - a failed reload left the previous service's `attendanceRecords` and `_loadedDate` in place while the pickers showed the new date/type, and `SaveAttendanceButton` stayed enabled, allowing the old roll to be saved under the new service. Load now clears records/totals/theme/loaded markers on failure, and `UpdateActionAvailability` requires the loaded date+service to match the current pickers.
+- **P1 - `SyncService.cs`** - `SaveLastSyncTime(DateTime.UtcNow)` ran even when push/pull had failed rows, so an old remote row that failed to pull would be permanently skipped by the next sync watermark. Watermark now advances only when `_failedRowCount == 0`; failed local rows are still retried via their sync-status flag.
+- **P1 - `AttendanceService.cs` `SaveAsync`** - active members missing from the submitted entries (e.g. added while the roll page was open) were omitted entirely, producing incomplete rolls. They are now inserted as `Absent` in the same transaction and counted in totals.
+- **P2 - `ReportsPage.xaml.cs`** - changing report type/parameters left the previous report's `ItemsSource` in the grid, so Print/Export could run a different report over stale rows; grid is cleared on report-type change. Non-finite thresholds (`NaN`/`Infinity`) passed `double.TryParse` and range checks, now rejected with `double.IsFinite`.
+- **P2 - `VisitorsInputWindow.xaml.cs` / `.xaml`** - zero-present warning claimed all members would be saved Absent even when some were Excused; now reports Absent/Excused counts. Redundant `Close()` after `DialogResult = ...` removed from Save/Cancel/Escape handlers (setting `DialogResult` closes a dialog; a second `Close()` could throw inside the save handler's `catch` and show a spurious validation error). Theme text boxes in `MarkAttendance` and `VisitorsInputWindow` now `MaxLength=500` matching `AttendanceService.MaxThemeLength`.
+- **Test - `AttendanceServiceTests`** - added `Save_InsertsAbsentRowsForActiveMembersMissingFromEntries` covering the missing-member fix and audit fields/summary totals (12 -> 13 tests).
+
+Dismissed:
+
+- `CurrentUserService` is a singleton depending on root `IServiceProvider`; it creates its own scope for `UserManager<User>` per login, so no captive scoped service. Read-only claim caches lock correctly.
+- Duplicate `Attendance` rows cannot violate `AbsenteeReportCalculator` counts: `(MemberId, ServiceDate, ServiceType)` has a unique index in `AttendanceDbContext` and `OnlineAttendanceDbContext`, and the calculator reads persisted rows.
+- Both `AddAttendanceAuditFields` migrations and model snapshots match their DbContexts (Online vs AttendanceDb namespaces); no drift found.
+- `Members` deactivation reload captures the member name before/independently of rebinding the list; no null-reference path found.
+- `ReportGenerator` accepts dynamic rows for existing report types; the changed report code only supplies the already-expected shapes.
+
+Open:
+
+- None blocking. P3: no automated UI/WPF tests; UI flows verified by inspection and unit tests only (SQLite in-memory, no LocalDB/SQL Server runtime test).
+
+### Gates
+
+| Gate | Result | Evidence |
+| --- | --- | --- |
+| Build | PASS | `dotnet build AccraRoadAttendance.sln -c Release --nologo`: 0 warnings, 0 errors |
+| Lint | N/A | no `.editorconfig`, ruleset, analyzers, or lint script in repo |
+| Test | PASS | `dotnet test AccraRoadAttendance.Tests\AccraRoadAttendance.Tests.csproj -c Release --no-build --nologo`: 13 passed, 0 failed, 0 skipped |
+| Perf | C | no hot-path change beyond existing per-roll LINQ/dictionary loops; no benchmark harness in repo |
+
+### Teardown
+
+- No `.cursor/ralph/` directory. No temp `.orig`/`.tmp`/`.bak` files outside `bin`/`obj`.
+- No stash/reset.
+
+### Residual notes
+
+Status: COMPLETE. Phases 0-4 of the attendance improvement plan implemented; Phase 5 deferred per plan. Default remains Absent. Migrations generated but not applied to local/online databases; migrate the online database before shipping new clients. UI was not launched interactively (no WPF runtime harness).

@@ -382,32 +382,79 @@ namespace AccraRoadAttendance.Views.Pages.Members
         private async void DeleteMember_Click(object sender, RoutedEventArgs e)
         {
             var member = (sender as Button)?.CommandParameter as Member;
-            if (member != null)
-            {
-                if (MessageBox.Show($"Delete Member: {member.FirstName} {member.LastName}?", "Confirm", MessageBoxButton.YesNo) == MessageBoxResult.Yes)
-                {
-                    try
-                    {
-                        //_context.Members.Remove(member);
-                        //await _context.SaveChangesAsync();
-                        //allMembers.Remove(member);
-                        //LoadMembers(); // Reload instead of just removing from list to ensure data consistency
-                        _context.Members.Remove(member);
-                        await _context.SaveChangesAsync();
-                        await LoadMembersAsync();
-                        AdjustCurrentPage();
-                        RefreshDataGrid();
-                        UpdatePagination();
-                    }
-                    catch (Exception ex)
-                    {
-                        MessageBox.Show($"An error occurred while deleting the member: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
-                    }
-                }
-            }
-            else
+            if (member == null)
             {
                 MessageBox.Show("No member selected for deletion.", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                return;
+            }
+
+            bool hasAttendance;
+            try
+            {
+                hasAttendance = await _context.Attendances.AnyAsync(a => a.MemberId == member.Id);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"Could not check the member's attendance history: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                return;
+            }
+
+            if (hasAttendance)
+            {
+                // Hard delete would cascade and erase attendance history. Offer deactivation instead.
+                var deactivate = MessageBox.Show(
+                    $"{member.FullName} has attendance history and cannot be deleted without losing it.\n\n" +
+                    "Deactivate this member instead? Their attendance history will be preserved.",
+                    "Member has attendance history",
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Question);
+                if (deactivate != MessageBoxResult.Yes)
+                    return;
+
+                var previousActive = member.IsActive;
+                var previousModified = member.LastModified;
+                var previousSync = member.SyncStatus;
+                try
+                {
+                    member.IsActive = false;
+                    member.LastModified = DateTime.UtcNow;
+                    member.SyncStatus = false;
+                    await _context.SaveChangesAsync();
+                    await LoadMembersAsync();
+                    AdjustCurrentPage();
+                    RefreshDataGrid();
+                    UpdatePagination();
+                    MessageBox.Show(
+                        $"{member.FullName} was deactivated. Attendance history is preserved.",
+                        "Member deactivated",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Information);
+                }
+                catch (Exception ex)
+                {
+                    member.IsActive = previousActive;
+                    member.LastModified = previousModified;
+                    member.SyncStatus = previousSync;
+                    MessageBox.Show($"Could not deactivate the member: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                }
+                return;
+            }
+
+            if (MessageBox.Show($"Delete Member: {member.FirstName} {member.LastName}?", "Confirm", MessageBoxButton.YesNo) == MessageBoxResult.Yes)
+            {
+                try
+                {
+                    _context.Members.Remove(member);
+                    await _context.SaveChangesAsync();
+                    await LoadMembersAsync();
+                    AdjustCurrentPage();
+                    RefreshDataGrid();
+                    UpdatePagination();
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show($"An error occurred while deleting the member: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                }
             }
         }
 

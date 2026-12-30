@@ -105,7 +105,10 @@ namespace AccraRoadAttendance
                     // Add role management services
                     services.AddScoped<RoleManager<IdentityRole>>();
                     services.AddScoped<UserManager<User>>();
-                    services.AddScoped<CurrentUserService>();
+                    // Singleton so the signed-in user is the same instance across
+                    // window scopes and per-navigation page scopes.
+                    services.AddSingleton<CurrentUserService>();
+                    services.AddScoped<AttendanceService>();
                     //services.AddScoped<GoogleDriveService>();
                     //services.AddSingleton<GoogleDriveService>(serviceProvider =>
                     //{

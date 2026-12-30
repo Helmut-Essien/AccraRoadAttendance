@@ -33,6 +33,9 @@ namespace AccraRoadAttendance.Services
         public void NavigateTo<T>() where T : UserControl
         {
             EnsureFrame();
+            if (_mainContent!.Content is INavigationGuard guard && !guard.ConfirmLeave())
+                return;
+
             DisposeCurrentScope();
 
             _currentScope = _scopeFactory.CreateScope();
@@ -43,6 +46,9 @@ namespace AccraRoadAttendance.Services
         public void NavigateTo<T>(object parameter) where T : UserControl
         {
             EnsureFrame();
+            if (_mainContent!.Content is INavigationGuard guard && !guard.ConfirmLeave())
+                return;
+
             DisposeCurrentScope();
 
             _currentScope = _scopeFactory.CreateScope();

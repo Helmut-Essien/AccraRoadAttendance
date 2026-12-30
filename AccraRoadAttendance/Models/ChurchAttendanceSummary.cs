@@ -32,5 +32,11 @@ namespace AccraRoadAttendance.Models
         public DateTime SummaryLastModified { get; set; } = DateTime.UtcNow;
 
         public bool SummarySyncStatus { get; set; } = false;
+
+        [MaxLength(450)]
+        public string? RecordedByUserId { get; set; }
+
+        [MaxLength(450)]
+        public string? LastModifiedByUserId { get; set; }
     }
 }

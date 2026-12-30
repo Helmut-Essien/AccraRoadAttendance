@@ -95,6 +95,12 @@ namespace AccraRoadAttendance.Data
 
                 entity.Property(a => a.Status)
                       .HasConversion<string>();
+
+                entity.Property(a => a.RecordedByUserId)
+                      .HasMaxLength(450);
+
+                entity.Property(a => a.LastModifiedByUserId)
+                      .HasMaxLength(450);
             });
 
             // Configure ChurchAttendanceSummary entity
@@ -110,6 +116,12 @@ namespace AccraRoadAttendance.Data
 
                 entity.HasIndex(c => c.ServiceType)
                     .HasDatabaseName("IX_Summary_ServiceType");
+
+                entity.Property(c => c.RecordedByUserId)
+                    .HasMaxLength(450);
+
+                entity.Property(c => c.LastModifiedByUserId)
+                    .HasMaxLength(450);
 
                 //entity.Property(m => m.LastModified)
                 //     .HasColumnType("datetime")

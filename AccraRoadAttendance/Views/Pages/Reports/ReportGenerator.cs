@@ -501,12 +501,13 @@ namespace AccraRoadAttendance.Views.Pages.Reports
             var table = _section.AddTable();
             //table.Borders.Width = 0.5;
             table.AddColumn("2cm").Format.Alignment = ParagraphAlignment.Left; // Summary Date
-            table.AddColumn("5.3cm").Format.Alignment = ParagraphAlignment.Center; // Service Type
-            table.AddColumn("2cm").Format.Alignment = ParagraphAlignment.Center; // Males
-            table.AddColumn("2cm").Format.Alignment = ParagraphAlignment.Center; // Females
-            table.AddColumn("2cm").Format.Alignment = ParagraphAlignment.Center; // Children
-            table.AddColumn("2cm").Format.Alignment = ParagraphAlignment.Center; // Visitors
-            table.AddColumn("2cm").Format.Alignment = ParagraphAlignment.Center; // Total
+            table.AddColumn("3.6cm").Format.Alignment = ParagraphAlignment.Center; // Service Type
+            table.AddColumn("1.6cm").Format.Alignment = ParagraphAlignment.Center; // Males
+            table.AddColumn("1.8cm").Format.Alignment = ParagraphAlignment.Center; // Females
+            table.AddColumn("2.2cm").Format.Alignment = ParagraphAlignment.Center; // Members Present
+            table.AddColumn("1.8cm").Format.Alignment = ParagraphAlignment.Center; // Children
+            table.AddColumn("1.8cm").Format.Alignment = ParagraphAlignment.Center; // Visitors
+            table.AddColumn("2.6cm").Format.Alignment = ParagraphAlignment.Center; // Total Attendance
 
             var headerRow = table.AddRow();
             headerRow.HeadingFormat = true;
@@ -521,25 +522,27 @@ namespace AccraRoadAttendance.Views.Pages.Reports
             headerRow.Cells[1].AddParagraph("Service");
             headerRow.Cells[2].AddParagraph("Males");
             headerRow.Cells[3].AddParagraph("Females");
-            headerRow.Cells[4].AddParagraph("Children");
-            headerRow.Cells[5].AddParagraph("Visitors");
-            headerRow.Cells[6].AddParagraph("Total");
+            headerRow.Cells[4].AddParagraph("Members Present");
+            headerRow.Cells[5].AddParagraph("Children");
+            headerRow.Cells[6].AddParagraph("Visitors");
+            headerRow.Cells[7].AddParagraph("Total Attendance");
 
             foreach (var record in (IEnumerable<dynamic>)data)
             {
                 var row = table.AddRow();
                 row.VerticalAlignment = MigraDoc.DocumentObjectModel.Tables.VerticalAlignment.Center;
                 row.Format.Font.Name = "Courier New";
-                row.Format.Font.Size = 10;
+                row.Format.Font.Size = 9;
                 row.Height = "0.6cm";
 
                 row.Cells[0].AddParagraph(record.SummaryDate.ToShortDateString());
                 row.Cells[1].AddParagraph(record.ServiceType.ToString());
                 row.Cells[2].AddParagraph(record.MalePresent.ToString());
                 row.Cells[3].AddParagraph(record.FemalePresent.ToString());
-                row.Cells[4].AddParagraph(record.Children.ToString());
-                row.Cells[5].AddParagraph(record.Visitors.ToString());
-                row.Cells[6].AddParagraph(record.TotalPresent.ToString());
+                row.Cells[4].AddParagraph(record.MembersPresent.ToString());
+                row.Cells[5].AddParagraph(record.Children.ToString());
+                row.Cells[6].AddParagraph(record.Visitors.ToString());
+                row.Cells[7].AddParagraph(record.TotalAttendance.ToString());
             }
         }
 
@@ -619,20 +622,29 @@ namespace AccraRoadAttendance.Views.Pages.Reports
         {
             var table = _section.AddTable();
             table.Borders.Width = 0.5;
-            table.AddColumn("8cm"); // Full Name
-            table.AddColumn("6cm"); // Attendance %
+            table.AddColumn("5.5cm"); // Full Name
+            table.AddColumn("2cm"); // Present
+            table.AddColumn("2cm"); // Excused
+            table.AddColumn("3cm"); // Eligible Services
+            table.AddColumn("3cm"); // Attendance %
 
             var headerRow = table.AddRow();
             headerRow.HeadingFormat = true;
             headerRow.Format.Font.Bold = true;
             headerRow.Cells[0].AddParagraph("Full Name");
-            headerRow.Cells[1].AddParagraph("Attendance %");
+            headerRow.Cells[1].AddParagraph("Present");
+            headerRow.Cells[2].AddParagraph("Excused");
+            headerRow.Cells[3].AddParagraph("Eligible Services");
+            headerRow.Cells[4].AddParagraph("Attendance %");
 
             foreach (var record in (IEnumerable<dynamic>)data)
             {
                 var row = table.AddRow();
                 row.Cells[0].AddParagraph(record.FullName.ToString());
-                row.Cells[1].AddParagraph($"{record.AttendancePercentage:F2}%");
+                row.Cells[1].AddParagraph(record.Present.ToString());
+                row.Cells[2].AddParagraph(record.Excused.ToString());
+                row.Cells[3].AddParagraph(record.EligibleServices.ToString());
+                row.Cells[4].AddParagraph($"{record.AttendancePercentage:F1}%");
             }
         }
 

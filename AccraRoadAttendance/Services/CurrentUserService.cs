@@ -91,6 +91,11 @@ namespace AccraRoadAttendance.Services
             return CurrentPrincipal?.FindFirst(ClaimTypes.NameIdentifier)?.Value;
         }
 
+        public string? GetUserNameOrEmail()
+        {
+            return GetUserEmail() ?? CurrentPrincipal?.FindFirst(ClaimTypes.Name)?.Value;
+        }
+
         public string? GetUserEmail()
         {
             return CurrentPrincipal?.FindFirst(ClaimTypes.Email)?.Value;

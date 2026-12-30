@@ -17,7 +17,7 @@ namespace AccraRoadAttendance.Migrations.AttendanceDb
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "9.0.1")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -35,6 +35,10 @@ namespace AccraRoadAttendance.Migrations.AttendanceDb
                     b.Property<bool>("AttendanceSyncStatus")
                         .HasColumnType("bit");
 
+                    b.Property<string>("LastModifiedByUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
                     b.Property<string>("MemberId")
                         .HasColumnType("nvarchar(450)")
                         .HasColumnName("MemberId");
@@ -45,6 +49,10 @@ namespace AccraRoadAttendance.Migrations.AttendanceDb
 
                     b.Property<DateTime>("RecordedAt")
                         .HasColumnType("datetime2");
+
+                    b.Property<string>("RecordedByUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
 
                     b.Property<DateTime>("ServiceDate")
                         .HasColumnType("date");
@@ -84,8 +92,16 @@ namespace AccraRoadAttendance.Migrations.AttendanceDb
                     b.Property<int>("Children")
                         .HasColumnType("int");
 
+                    b.Property<string>("LastModifiedByUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
                     b.Property<decimal>("OfferingAmount")
                         .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("RecordedByUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
 
                     b.Property<string>("ServiceTheme")
                         .HasMaxLength(500)

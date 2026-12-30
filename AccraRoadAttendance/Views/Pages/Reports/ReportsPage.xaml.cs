@@ -7,6 +7,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using AccraRoadAttendance.Data;
 using AccraRoadAttendance.Models;
+using AccraRoadAttendance.Services;
 using MaterialDesignThemes.Wpf;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Win32;
@@ -31,6 +32,12 @@ namespace AccraRoadAttendance.Views.Pages.Reports
         {
             if (ReportTypeComboBox.SelectedItem == null) return;
 
+            // The grid data belongs to the previously selected report type/parameters;
+            // clear it so Print/Export cannot run a different report over stale rows.
+            if (ReportDataGrid != null)
+                ReportDataGrid.ItemsSource = null;
+            _selectedMemberForReport = null;
+
             var selectedReport = (ReportTypeComboBox.SelectedItem as ComboBoxItem)?.Content.ToString();
             ParametersPanel.Children.Clear();
 
@@ -41,6 +48,7 @@ namespace AccraRoadAttendance.Views.Pages.Reports
             };
 
             // Define columns (you can adjust widths as needed)
+            parametersGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             parametersGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             parametersGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             parametersGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -240,11 +248,36 @@ namespace AccraRoadAttendance.Views.Pages.Reports
                     parametersGrid.Children.Add(startStack3);
 
                     // Column 2: End date
-                    var endStack3 = new StackPanel();
+                    var endStack3 = new StackPanel { Margin = new Thickness(0, 0, 50, 0) };
                     endStack3.Children.Add(endDateLabel);
                     endStack3.Children.Add(_endDatePicker);
                     Grid.SetColumn(endStack3, 2);
                     parametersGrid.Children.Add(endStack3);
+
+                    // Column 3: Optional service type filter
+                    var absenteeServiceTypeStack = new StackPanel();
+                    var absenteeServiceTypeLabel = new TextBlock
+                    {
+                        Text = "Service Type:",
+                        Margin = new Thickness(0, 0, 0, 4),
+                        FontSize = 14,
+                        FontWeight = FontWeights.Medium
+                    };
+                    var absenteeServiceTypeComboBox = new ComboBox
+                    {
+                        Name = "AbsenteeServiceTypeComboBox",
+                        Width = 200,
+                        Style = (Style)Application.Current.FindResource("MaterialDesignOutlinedComboBox"),
+                        DisplayMemberPath = "DisplayName",
+                        SelectedValuePath = "Value",
+                        ItemsSource = BuildServiceTypeFilterOptions(),
+                        SelectedIndex = 0
+                    };
+                    HintAssist.SetHint(absenteeServiceTypeComboBox, "Service type");
+                    absenteeServiceTypeStack.Children.Add(absenteeServiceTypeLabel);
+                    absenteeServiceTypeStack.Children.Add(absenteeServiceTypeComboBox);
+                    Grid.SetColumn(absenteeServiceTypeStack, 3);
+                    parametersGrid.Children.Add(absenteeServiceTypeStack);
                     break;
             }
 
@@ -333,6 +366,11 @@ namespace AccraRoadAttendance.Views.Pages.Reports
 
             var startDate = _startDatePicker.SelectedDate.Value;
             var endDate = _endDatePicker.SelectedDate.Value;
+            if (endDate.Date < startDate.Date)
+            {
+                MessageBox.Show("End date cannot be earlier than start date.", "Error", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
 
             var selectedReport = (ReportTypeComboBox.SelectedItem as ComboBoxItem)?.Content.ToString();
             if (string.IsNullOrEmpty(selectedReport))
@@ -383,8 +421,38 @@ namespace AccraRoadAttendance.Views.Pages.Reports
                         break;
 
                     case "Church Attendance Summary":
-                        var summaries = _context.ChurchAttendanceSummaries
+                        var summaryRows = _context.ChurchAttendanceSummaries
+                            .AsNoTracking()
                             .Where(s => s.SummaryDate >= startDate && s.SummaryDate <= endDate)
+                            .OrderBy(s => s.SummaryDate)
+                            .Select(s => new
+                            {
+                                s.SummaryDate,
+                                s.ServiceType,
+                                s.TotalPresent,
+                                s.TotalMalePresent,
+                                s.TotalFemalePresent,
+                                s.Visitors,
+                                s.Children,
+                                s.OfferingAmount,
+                                s.RecordedByUserId,
+                                s.LastModifiedByUserId
+                            })
+                            .ToList();
+
+                        var auditUserIds = summaryRows
+                            .SelectMany(s => new[] { s.RecordedByUserId, s.LastModifiedByUserId })
+                            .Where(id => !string.IsNullOrWhiteSpace(id))
+                            .Select(id => id!)
+                            .Distinct()
+                            .ToList();
+                        var auditEmails = _context.Users
+                            .AsNoTracking()
+                            .Where(u => auditUserIds.Contains(u.Id))
+                            .Select(u => new { u.Id, u.Email })
+                            .ToDictionary(u => u.Id, u => u.Email ?? string.Empty);
+
+                        var summaries = summaryRows
                             .Select(s => new
                             {
                                 s.SummaryDate,
@@ -394,9 +462,10 @@ namespace AccraRoadAttendance.Views.Pages.Reports
                                 s.TotalFemalePresent,
                                 s.Visitors,
                                 s.Children,
-                                s.OfferingAmount
+                                s.OfferingAmount,
+                                RecordedByEmail = ResolveAuditEmail(auditEmails, s.RecordedByUserId),
+                                LastModifiedByEmail = ResolveAuditEmail(auditEmails, s.LastModifiedByUserId)
                             })
-                            .OrderBy(s => s.SummaryDate)
                             .ToList();
                         ReportDataGrid.ItemsSource = summaries;
                         break;
@@ -426,9 +495,10 @@ namespace AccraRoadAttendance.Views.Pages.Reports
                                 ServiceType = s.ServiceType.GetDisplayName(), // Convert to display name
                                 MalePresent = s.TotalMalePresent,
                                 FemalePresent = s.TotalFemalePresent,
+                                MembersPresent = s.TotalMalePresent + s.TotalFemalePresent,
                                 s.Children,
                                 s.Visitors,
-                                TotalPresent = s.TotalMalePresent + s.TotalFemalePresent + s.Children
+                                TotalAttendance = s.TotalMalePresent + s.TotalFemalePresent + s.Children + s.Visitors
                             })
                             .OrderBy(s => s.SummaryDate)
                             .ToList();
@@ -467,12 +537,15 @@ namespace AccraRoadAttendance.Views.Pages.Reports
                                 OfferingAmount = s.OfferingAmount
                             })
                             .ToList();
-                        offeringRecords.Add(new
+                        if (offeringRecords.Count > 0)
                         {
-                            Date = string.Empty,
-                            Service = "Period total",
-                            OfferingAmount = offeringRecords.Sum(r => r.OfferingAmount)
-                        });
+                            offeringRecords.Add(new
+                            {
+                                Date = string.Empty,
+                                Service = "Period total",
+                                OfferingAmount = offeringRecords.Sum(r => r.OfferingAmount)
+                            });
+                        }
                         ReportDataGrid.ItemsSource = offeringRecords;
                         break;
 
@@ -509,31 +582,75 @@ namespace AccraRoadAttendance.Views.Pages.Reports
                             .SelectMany(g => g.Children.OfType<StackPanel>())
                             .SelectMany(sp => sp.Children.OfType<TextBox>())
                             .FirstOrDefault(t => t.Name == "ThresholdTextBox");
-                        if (!double.TryParse(thresholdTextBox?.Text, out double threshold) || threshold < 0 || threshold > 100)
+                        if (!double.TryParse(thresholdTextBox?.Text, out double threshold) || !double.IsFinite(threshold) || threshold < 0 || threshold > 100)
                         {
                             MessageBox.Show("Please enter a valid threshold percentage (0-100).", "Error", MessageBoxButton.OK, MessageBoxImage.Warning);
                             return;
                         }
-                        var totalServices = _context.ChurchAttendanceSummaries
-                            .Count(s => s.SummaryDate >= startDate && s.SummaryDate <= endDate);
-                        var absenteeRecords = _context.Members
-                            .Select(m => new
-                            {
-                                m.FullName,
-                                AttendedCount = _context.Attendances.Count(a =>
-                                    a.MemberId == m.Id &&
-                                    a.ServiceDate >= startDate &&
-                                    a.ServiceDate <= endDate &&
-                                    a.Status == AttendanceStatus.Present),
-                                TotalServices = totalServices
-                            })
-                            .Where(x => totalServices > 0 && ((double)x.AttendedCount / totalServices) * 100 < threshold)
-                            .Select(x => new
-                            {
-                                x.FullName,
-                                AttendancePercentage = totalServices > 0 ? ((double)x.AttendedCount / totalServices) * 100 : 0
-                            })
+
+                        var absenteeServiceTypeCombo = ParametersPanel.Children
+                            .OfType<Grid>()
+                            .SelectMany(g => g.Children.OfType<StackPanel>())
+                            .SelectMany(sp => sp.Children.OfType<ComboBox>())
+                            .FirstOrDefault(c => c.Name == "AbsenteeServiceTypeComboBox");
+                        ServiceType? absenteeServiceTypeFilter =
+                            (absenteeServiceTypeCombo?.SelectedItem as ServiceTypeFilterOption)?.Value;
+
+                        var rangeStart = startDate.Date;
+                        var rangeEnd = endDate.Date;
+
+                        var servicesQuery = _context.ChurchAttendanceSummaries
+                            .AsNoTracking()
+                            .Where(s => s.SummaryDate >= rangeStart && s.SummaryDate <= rangeEnd);
+                        if (absenteeServiceTypeFilter.HasValue)
+                            servicesQuery = servicesQuery.Where(s => s.ServiceType == absenteeServiceTypeFilter.Value);
+
+                        var servicesInScope = servicesQuery
+                            .Select(s => new { s.SummaryDate, s.ServiceType })
+                            .ToList()
+                            .Select(s => new AbsenteeServiceInstance(s.SummaryDate, s.ServiceType))
                             .ToList();
+
+                        if (servicesInScope.Count == 0)
+                        {
+                            ReportDataGrid.ItemsSource = new List<AbsenteeReportRow>();
+                            MessageBox.Show(
+                                "No services found in the selected date range" +
+                                (absenteeServiceTypeFilter.HasValue ? " for the selected service type." : "."),
+                                "Info", MessageBoxButton.OK, MessageBoxImage.Information);
+                            break;
+                        }
+
+                        var memberInfos = _context.Members
+                            .AsNoTracking()
+                            .Where(m => m.IsActive)
+                            .Select(m => new { m.Id, m.FirstName, m.OtherNames, m.LastName, m.MembershipStartDate, m.IsActive })
+                            .ToList()
+                            .Select(m => new AbsenteeMemberInfo(
+                                m.Id,
+                                $"{m.FirstName} {m.OtherNames} {m.LastName}".Trim(),
+                                m.MembershipStartDate,
+                                m.IsActive))
+                            .ToList();
+
+                        var attendanceQuery = _context.Attendances
+                            .AsNoTracking()
+                            .Where(a => a.ServiceDate >= rangeStart && a.ServiceDate <= rangeEnd && a.MemberId != null);
+                        if (absenteeServiceTypeFilter.HasValue)
+                            attendanceQuery = attendanceQuery.Where(a => a.ServiceType == absenteeServiceTypeFilter.Value);
+
+                        var attendanceFacts = attendanceQuery
+                            .Select(a => new { a.MemberId, a.ServiceDate, a.ServiceType, a.Status })
+                            .ToList()
+                            .Select(a => new AbsenteeAttendanceFact(a.MemberId!, a.ServiceDate, a.ServiceType, a.Status))
+                            .ToList();
+
+                        var absenteeRecords = AbsenteeReportCalculator.Calculate(
+                            servicesInScope,
+                            memberInfos,
+                            attendanceFacts,
+                            threshold);
+
                         ReportDataGrid.ItemsSource = absenteeRecords;
                         break;
                 }
@@ -648,6 +765,29 @@ namespace AccraRoadAttendance.Views.Pages.Reports
                 return "'" + text;
             return text;
         }
+
+        private static string? ResolveAuditEmail(Dictionary<string, string> emailsById, string? userId)
+        {
+            if (string.IsNullOrWhiteSpace(userId))
+                return null;
+            return emailsById.TryGetValue(userId, out var email) && !string.IsNullOrWhiteSpace(email)
+                ? email
+                : userId;
+        }
+
+        private static List<ServiceTypeFilterOption> BuildServiceTypeFilterOptions()
+        {
+            var options = new List<ServiceTypeFilterOption>
+            {
+                new(null, "All services")
+            };
+            options.AddRange(Enum.GetValues(typeof(ServiceType))
+                .Cast<ServiceType>()
+                .Select(st => new ServiceTypeFilterOption(st, st.GetDisplayName())));
+            return options;
+        }
+
+        private sealed record ServiceTypeFilterOption(ServiceType? Value, string DisplayName);
 
         private void PrintLetterhead_Click(object sender, RoutedEventArgs e)
         {
