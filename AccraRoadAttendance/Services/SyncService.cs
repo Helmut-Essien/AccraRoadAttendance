@@ -316,6 +316,7 @@ namespace AccraRoadAttendance.Services
                 {
                     _failedRowCount++;
                     _logger.LogWarning(ex, "Failed to sync member {MemberId}", member.Id);
+                    _onlineContext.ChangeTracker.Clear();
                     continue;
                 }
             }
@@ -604,15 +605,16 @@ namespace AccraRoadAttendance.Services
                     // SQL Server datetime rounding makes the online timestamp look newer and the
                     // next sync would push/conflict on an already-synced row forever.
                     values.AttendanceSyncStatus = true;
+                    // Matched rows can have different local/online Ids (matched by member+date+type).
+                    // Keep the existing local primary key so the update targets the local row.
+                    values.Id = localAttendance.Id;
                     if (trackedLocal == null)
                     {
-                        values.Id = onlineAttendance.Id;
                         _localContext.Attendances.Attach(values);
                         _localContext.Entry(values).State = EntityState.Modified;
                     }
                     else
                     {
-                        values.Id = trackedLocal.Id;
                         _localContext.Entry(trackedLocal).CurrentValues.SetValues(values);
                     }
 

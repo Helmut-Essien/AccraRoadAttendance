@@ -572,7 +572,7 @@ dotnet run --project AccraRoadAttendance/AccraRoadAttendance.csproj
 
 In Visual Studio, open `AccraRoadAttendance.sln`, select the `AccraRoadAttendance` startup profile, and press **F5**.
 
-There is no test project, lint script, or benchmark harness in the repository. A successful build is not a substitute for manually exercising the affected screens on Windows.
+There is no lint script or benchmark harness in the repository. Automated xUnit tests live in `AccraRoadAttendance.Tests` (`dotnet test AccraRoadAttendance.Tests/AccraRoadAttendance.Tests.csproj -c Release`). A successful build is not a substitute for manually exercising the affected screens on Windows.
 
 ### Architecture Notes
 
@@ -620,7 +620,7 @@ The project includes ClickOnce publish profiles under `AccraRoadAttendance/Prope
 - `ClickOnceProfile.pubxml` is framework-dependent (`SelfContained=False`, `PublishSingleFile=False`), publishes to `Installer/`, and uses `https://helmut-essien.github.io/AccraRoadAttendance/` as its install/publish URL.
 - `ClickOnceWeb/index.html` is the GitHub Pages landing page. After publish, copy it into `Installer/index.html` so the site root offers `setup.exe` and the ClickOnce launch link.
 - Its bootstrapper includes .NET Desktop Runtime 10.0 (x64) and SQL Server 2019 Express LocalDB.
-- Compile-only CI is `.github/workflows/ci.yml` on pull requests and pushes to `master`.
+- CI is `.github/workflows/ci.yml` on pull requests and pushes to `master`: Release compile on Ubuntu plus xUnit tests on Windows.
 - Production deploy is `.github/workflows/release.yml` on push to `master` and on **workflow_dispatch**. Bump `ApplicationRevision` in `ClickOnceProfile.pubxml` (for example `54` → `55` → ClickOnce `1.0.0.55`) before merging. The job builds with .NET 10, migrates the online database, publishes ClickOnce, and deploys GitHub Pages. Set **Settings -> Pages -> Source** to **GitHub Actions**.
 - `appsettings.json` in git has LocalDB and an empty `OnlineConnection`. The release workflow injects `PRODUCTION_CONNECTION_STRING` into `OnlineConnection` on the runner before ClickOnce publish so church PCs can sync. That value is on the public Pages site. `appsettings.Development.json` and `launchSettings.json` set `CopyToPublishDirectory=Never`.
 
@@ -686,7 +686,7 @@ Use Visual Studio's **Publish** experience for a local folder publish. Productio
 6. Exercise the changed screens manually on Windows, including validation, empty states, and related screens that read the same data.
 7. Update this README when behavior, configuration, or schema changes.
 
-There is no automated test suite, so describe the manual verification you performed in your pull request.
+Run the automated tests for service/calculator changes and describe the manual verification you performed in your pull request.
 
 ## License
 

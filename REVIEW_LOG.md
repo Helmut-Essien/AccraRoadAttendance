@@ -447,3 +447,55 @@ Additional verification: `dotnet ef migrations has-pending-model-changes --conte
 ### Residual notes
 
 Status: COMPLETE. Build and test gates PASS; no open P0/P1. Default for active members remains Absent. Phases 0-4 remain implemented; Phase 5 stays deferred per plan. Migrations are generated (model drift clean) but not applied to local/online databases; migrate the online database before shipping new clients.
+## Iteration 7 - RALPH review of unpushed commits 7af6428, c22d803 and fda4638 on RuntimeUpgrade
+
+Snapshot before review: clean working tree at `fda4638`; unpushed range `origin/RuntimeUpgrade..HEAD` = `7af6428` + `c22d803` + `fda4638` (36 files, +4602/-733 before this iteration's fixes). Branch `RuntimeUpgrade`. Commit authorized by the prompt.
+
+### Pass ledger
+
+| Pass | Done | Inspected | Key result |
+| --- | --- | --- | --- |
+| 1 Bugs | done | Full unpushed diff: `SyncService`, `AttendanceService`, `MarkAttendance`.xaml/.cs, `VisitorsInputWindow`, `AbsenteeReportCalculator`, `ReportsPage`/`ReportGenerator`, `Members`, `MainWindow`/navigation guard, both DbContexts + migrations/designers/snapshots, tests, docs | 2 sync edge-case defects fixed (local PK on natural-key pull; member-push tracker cleanup); no P0/P1 |
+| 2 Edges | done | natural-key matched rows with different local/online Ids, failed member push followed by later rows, theme typing/save, failed report generation, missing active members, partial sync failure watermark, migration drift | `dotnet ef migrations has-pending-model-changes` clean for both contexts against the Release assembly; edge paths closed |
+| 3 Security | done | audit columns/`CurrentUserService`, EF queries/change tracking, migrations, report/Excel export escaping, dialog strings | no auth or injection regressions; no new data exposure |
+| 4 Senior | done | transaction/audit semantics, UTC timestamps, idempotent upsert, conflict rule scope, retry/watermark behaviour, DI lifetimes, migration parity | no P0/P1; both contexts/migrations in parity; conflict handling matches plan E2 scope |
+| 5 UI | done | dialog defaults/focus/validation/warnings/MaxLength, grid/pagination/totals, loading/saving control states, report grid lifecycle, README/CI/verify docs | previous fixes confirmed; stale "no test project"/"compile-only CI" documentation corrected |
+
+### Findings
+
+Fixed:
+
+- **P2 - `SyncService.cs` `PullAttendances`** - an online row matched to a local row by natural key `(MemberId, ServiceDate, ServiceType)` can have a different `Id` than the local row. When the synced local row was older and the tracked lookup missed, the update branch set `values.Id = onlineAttendance.Id`, attached, and marked it Modified, so the UPDATE targeted a primary key that does not exist locally (concurrency exception every sync, blocking the watermark from advancing). The update now always keeps `localAttendance.Id`, preserving the existing local primary key while applying the online values.
+- **P2 - `SyncService.cs` `PushMembers`** - the per-member catch did not clear the online change tracker, unlike attendance/summary push/pull paths. A failed added or attached member stayed tracked and was retried on every later member's `SaveChanges()`, cascading failures across the rest of the member push. The catch now calls `_onlineContext.ChangeTracker.Clear()`.
+- **P3 - `README.md` / `.grok/skills/accraroad-verify/SKILL.md`** - removed remaining stale claims that the repo has no test project / no automated test suite / compile-only CI, and pointed the verification guide at the `AccraRoadAttendance.Tests` xUnit command.
+
+Dismissed:
+
+- Member-pull conflict handling (local unsynced member overwritten by newer online member) remains out of scope per plan E2 ("member sync can follow later"); attendance/summary conflict rule is intact.
+- PDF Church Attendance Summary omits audit columns by design per plan B1 (audit emails are in grid and Excel export only).
+- `SyncService.SyncDataAsync` redundant pre-existing `Task.Delay` calls are unchanged; latency only.
+- WPF UI, SQL Server/LocalDB, and two-database sync runtime flows are not exercised by the SQLite in-memory unit tests; fixed sync paths verified by inspection and Release build.
+
+Open:
+
+- None blocking. P3: no automated WPF UI or sync integration tests.
+
+### Gates
+
+| Gate | Result | Evidence |
+| --- | --- | --- |
+| Build | PASS | `dotnet build AccraRoadAttendance.sln -c Release --nologo`: 0 warnings, 0 errors |
+| Lint | N/A | no `.editorconfig`, ruleset, analyzers, or lint script in repo |
+| Test | PASS | `dotnet test AccraRoadAttendance.Tests\AccraRoadAttendance.Tests.csproj -c Release --no-build --nologo`: 13 passed, 0 failed, 0 skipped |
+| Perf | C | no hot-path regression; local tracked lookup and per-row tracker clear unchanged in cost; no benchmark harness in repo |
+
+Additional verification: `dotnet ef migrations has-pending-model-changes --configuration Release --no-build` for both `AttendanceDbContext` and `OnlineAttendanceDbContext` reported "No changes have been made to the model since the last migration."
+
+### Teardown
+
+- No `.cursor/ralph/` directory. No temp `.orig`/`.tmp`/`.bak` files outside `bin`/`obj`.
+- No stash/reset.
+
+### Residual notes
+
+Status: COMPLETE. Build and test gates PASS; no open P0/P1. Default for active members remains Absent. Phases 0-4 remain implemented; Phase 5 stays deferred per plan. Migrations are generated (model drift clean) but not applied to local/online databases; migrate the online database before shipping new clients.
