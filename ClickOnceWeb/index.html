@@ -58,9 +58,19 @@
       padding: 14px 18px;
       font-weight: 600;
     }
+    a.button:focus {
+      outline: none;
+    }
+    a.button:focus-visible {
+      outline: 3px solid var(--sidebar-dark);
+      outline-offset: 3px;
+    }
     a.primary {
       background: var(--accent);
       color: #fff;
+    }
+    a.primary:focus-visible {
+      outline-color: #fff;
     }
     a.secondary {
       background: #fff;

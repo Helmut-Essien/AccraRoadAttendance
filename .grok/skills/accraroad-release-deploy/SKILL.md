@@ -2,7 +2,7 @@
 name: accraroad-release-deploy
 description: >
   Release and ClickOnce deployment rules for AccraRoadAttendance. Use when
-  changing GitHub Actions workflows, publishing a GitHub Release, deploying the
+  changing GitHub Actions workflows, deploying from master, deploying the
   ClickOnce site to GitHub Pages, managing ClickOnce versions and updates,
   prerequisites, or deployed configuration and secrets.
 ---
@@ -11,36 +11,41 @@ description: >
 
 ## Outcome
 
-A published, non-prerelease GitHub Release is the only production deploy trigger.
+A push to `master` (or a manual `workflow_dispatch`) is the production deploy
+trigger. ClickOnce version comes from the committed publish profile.
 
 - GitHub Pages hosts the ClickOnce site at the stable URL
   `https://helmut-essien.github.io/AccraRoadAttendance/`.
 - Installed clients keep updating from that same URL through ClickOnce; the app
   has no custom updater code.
 - New users install through `setup.exe`, which installs missing prerequisites.
-- The workflow migrates the online database, builds and validates the app, then
-  deploys the site.
+- The workflow reads the profile version, migrates the online database, builds
+  and validates the app, then deploys the site.
 - No production database credential is written into the published ClickOnce
   payload.
 
-GitHub Releases are the trigger, not the ClickOnce host. ClickOnce needs a
+GitHub Pages is the ClickOnce host, not GitHub Releases. ClickOnce needs a
 directory tree (`<name>.application` plus `Application Files/...`); GitHub
 Release assets are flat files with tag-specific URLs and redirects, so they
 cannot serve as `UpdateUrl`/`InstallUrl`.
 
 ## Current pipeline
 
-- Production deploy is `.github/workflows/release.yml` only. Triggers:
-  `release: types: [published]` and `workflow_dispatch` with a required `tag`
-  input. Prereleases are skipped. There is no deploy on `master`, pull
-  requests, or feature branches.
+- Production deploy is `.github/workflows/release.yml` only. Triggers: push to
+  `master` and `workflow_dispatch`. There is no deploy on pull requests or
+  feature branches. GitHub Release tags do not choose the ClickOnce version.
+- Compile-only CI is `.github/workflows/ci.yml` on `pull_request` and push to
+  `master`. It restores and Release-builds with .NET `10.0.x` on
+  `ubuntu-latest`. It does not migrate, publish, or deploy.
 - Runner is `windows-latest` with .NET SDK `10.0.x`, `dotnet-ef` `10.0.16`,
   and `microsoft/setup-msbuild@v2`. Pages deploy uses
   `actions/configure-pages@v5`, `actions/upload-pages-artifact@v3`, and
   `actions/deploy-pages@v4`.
-- Tag `vMAJOR.MINOR.PATCH` maps to ClickOnce `MAJOR.MINOR.PATCH.0`. MSBuild
-  gets `/p:ApplicationVersion=... /p:ApplicationRevision=0`. The job fails if
-  that version is less than or equal to the live manifest.
+- ClickOnce version is `ApplicationVersion` plus `ApplicationRevision` in
+  `ClickOnceProfile.pubxml` (`1.0.0.*` and revision `55` → `1.0.0.55`). Bump
+  `ApplicationRevision` in git before each deploy. `IsRevisionIncremented` is
+  `False`; CI does not increment. The job fails if that version is less than or
+  equal to the live manifest.
 - `PRODUCTION_CONNECTION_STRING` is used only by `dotnet ef database update
   --context OnlineAttendanceDbContext` via an environment variable. The
   workflow does not rewrite `appsettings.json`.
@@ -60,7 +65,7 @@ cannot serve as `UpdateUrl`/`InstallUrl`.
   before the first `release.yml` deploy. The next ClickOnce version must be
   greater than `1.0.0.54`.
 - `ClickOnceProfile.pubxml`: `ApplicationVersion=1.0.0.*`,
-  `ApplicationRevision=54`, `IsRevisionIncremented=True`, framework-dependent
+  `ApplicationRevision=55`, `IsRevisionIncremented=False`, framework-dependent
   (`SelfContained=False`), `InstallUrl`/`PublishUrl` set to the Pages URL,
   no `UpdateUrl` (falls back to `InstallUrl`), `UpdateEnabled=True`,
   `UpdateMode=Foreground`, `UpdateRequired=False`, unsigned manifests
@@ -76,38 +81,31 @@ cannot serve as `UpdateUrl`/`InstallUrl`.
 ### One pipeline, one trigger
 
 - Keep a single production workflow: `.github/workflows/release.yml`.
-- Triggers: `release: types: [published]` and `workflow_dispatch` with a
-  required release-tag input. Do not deploy on pushes to `master` or feature
-  branches, and do not deploy pull requests.
-- Skip/fail prereleases so the production channel only receives final releases.
+- Triggers: push to `master` and `workflow_dispatch`. Do not deploy pull
+  requests or feature branches.
 - Keep the concurrency group `github-pages` with `cancel-in-progress: false`.
-- Do not add another workflow that deploys GitHub Pages.
+- Keep `.github/workflows/ci.yml` as compile-only on pull requests and `master`.
+  Do not add another workflow that deploys GitHub Pages.
 
 ### Versioning
 
-- Use release tags in one strict format, for example `vMAJOR.MINOR.PATCH`
-  (`v1.0.55`).
-- Map tag `vMAJOR.MINOR.PATCH` to the four-part ClickOnce version
-  `MAJOR.MINOR.PATCH.0`, for example `v1.0.55` -> `1.0.55.0`.
-- Override the profile at build time:
-  `/p:ApplicationVersion=1.0.55.0 /p:ApplicationRevision=0`.
-  Do not use `/p:Revision=...`; do not rely on `IsRevisionIncremented` (that
-  updates the profile in Visual Studio, not in CI).
-- Before deploying, read the live deployment manifest
+- Version source is `ClickOnceProfile.pubxml`. Keep `ApplicationVersion` as
+  `1.0.0.*` and bump `ApplicationRevision` in git before each deploy (live
+  clients are `1.0.0.54`; next is `55` → ClickOnce `1.0.0.55`).
+- Keep `IsRevisionIncremented` `False`. Visual Studio and CI both publish the
+  committed revision. Do not use `/p:Revision=...` or override
+  `ApplicationVersion` / `ApplicationRevision` in the workflow.
+- Before migrating, read the live deployment manifest
   `AccraRoadAttendance.application` from the Pages URL and compare versions.
-  Fail the workflow if the target version is less than or equal to the live
-  version. A 404 uses floor `1.0.0.54` (last known published version) so
-  existing clients cannot be downgraded while Pages is empty. A 200 body that
-  is not a ClickOnce manifest fails the job.
+  Fail the workflow if the profile version is less than or equal to the live
+  version. A 404 uses floor `1.0.0.54` so existing clients cannot be
+  downgraded while Pages is empty. A 200 body that is not a ClickOnce manifest
+  fails the job.
 - Validate after publish that the generated root `.application` has exactly the
-  expected version. If MSBuild formats the version differently, fix the
-  property combination and keep the assertion; never deploy an unexpected
-  version.
-- Existing installs already carry `1.0.0.54` (from the profile revision).
-  The first release through the new scheme must compare higher than whatever is
-  actually live; do not reuse a version that was ever deployed.
-- Version is decided before the release is created. Never move or reuse a tag
-  that already deployed. If a build fails, create the next higher version.
+  version resolved from the profile. If MSBuild formats it differently, fix
+  the profile; never deploy an unexpected version.
+- Do not reuse a revision that was already deployed. If a build fails after
+  migration, bump `ApplicationRevision` again and merge.
 
 ### Pages hosting
 
@@ -127,7 +125,7 @@ permissions:
   then `actions/deploy-pages@v4` with `id: deployment`.
 - Repository setting: **Settings -> Pages -> Build and deployment -> Source =
   GitHub Actions**. Confirm the optional `github-pages` environment exists and
-  is allowed to deploy from the release tag.
+  is allowed to deploy from `master`.
 - The site URL must stay `https://helmut-essien.github.io/AccraRoadAttendance/`
   to match `InstallUrl`/`PublishUrl`.
 - Do not also run a branch-pusher deploy. If `peaceiris/actions-gh-pages` must
@@ -149,6 +147,8 @@ project so it is not compiled or included in the ClickOnce payload).
   (lowercase). GitHub Pages serves `/` from that name. `windows-latest` is
   case-insensitive, so a second `Index.html` is the same file; do not require
   both.
+- Download links use `a.button:focus-visible` (3px outline, offset 3px;
+  white on the primary button, `--sidebar-dark` on the secondary).
 - Replace `{{CLICKONCE_VERSION}}` with the `assemblyIdentity` version from the
   root `*.application` manifest.
 - Primary download is `setup.exe` (prerequisites plus first install). Secondary
@@ -166,9 +166,11 @@ project so it is not compiled or included in the ClickOnce payload).
 ### Deployed configuration and secrets
 
 Required secret: `PRODUCTION_CONNECTION_STRING`, used only by the online EF
-migration step. Pass it through an environment variable in the workflow step
-and via `--connection "$env:PRODUCTION_CONNECTION_STRING"`; never echo it,
-never interpolate it into scripts or logs, and fail early if it is empty.
+migration step. Pass it through an environment variable in the workflow step.
+Call `dotnet ef` with a PowerShell argument array so `--connection` is one
+argv element (quotes and spaces in the secret stay inside that argument).
+Never echo it, never interpolate it into a double-quoted command line, and
+fail early if it is empty.
 
 Do not rewrite `appsettings.json` in CI and do not ship a production connection
 string in the ClickOnce payload. The site is public; any file published there
@@ -248,19 +250,19 @@ Sequencing and safety rules:
   signing is introduced.
 - `ClickOnceProfile2.pubxml` is not used by the release workflow. Do not use it
   or commit the temporary `.pfx` it references.
-- Do not change the profile's revision logic to "make CI work"; the release
-  workflow overrides `ApplicationVersion`/`ApplicationRevision`.
+- Keep `IsRevisionIncremented` `False`. Bump `ApplicationRevision` in git
+  before each `master` deploy. The workflow publishes that committed number.
 
 ## Release procedure
 
 1. Run the verification checklist locally on Windows.
-2. Choose a version higher than the live ClickOnce version (for example
-   `v1.0.55`).
-3. Tag the tested commit and publish a **non-prerelease** GitHub Release. Draft
-   releases do not trigger deployment.
-4. Watch the `Release ClickOnce` workflow: build -> version guard -> online
-   migration -> ClickOnce publish -> output validation -> Pages deploy -> live
-   manifest check.
+2. Set `ApplicationRevision` in `ClickOnceProfile.pubxml` higher than the live
+   ClickOnce version (first time: `55` for `1.0.0.55`).
+3. Merge that commit to `master`, or run **Release ClickOnce** with
+   `workflow_dispatch` on `master`.
+4. Watch the `Release ClickOnce` workflow: version guard (from profile) ->
+   build -> online migration -> ClickOnce publish -> output validation -> Pages
+   deploy -> live manifest check.
 5. Existing users launch the app; ClickOnce checks the deployment manifest at
    the stable Pages URL, prompts, downloads changed files, installs side by side
    in the ClickOnce cache, starts the new version, and the app applies local
@@ -288,16 +290,16 @@ pass.
      `ConnectionStrings__OnlineConnection`.
    - Verify no dev config, PFX, or secret enters `AccraRoadAttendance/Installer`.
 3. **Versioning**
-   - Adopt the `vMAJOR.MINOR.PATCH` release-tag convention.
-   - First release through `release.yml` must be greater than live `1.0.0.54`.
+   - First `master` deploy must have `ApplicationRevision` greater than live
+     `1.0.0.54` (profile is currently `55`).
 4. **Workflow**
-   - Keep `.github/workflows/release.yml` as the only Pages deploy. Do not
-     restore push-to-`master` deploys or `peaceiris/actions-gh-pages` alongside
+   - Keep `.github/workflows/release.yml` as the only Pages deploy (`master`
+     and `workflow_dispatch`). Do not add `peaceiris/actions-gh-pages` alongside
      `deploy-pages`.
 5. **GitHub repository settings**
    - Set Pages source to GitHub Actions.
    - Confirm `PRODUCTION_CONNECTION_STRING` secret exists and is current.
-   - Confirm environment protection/permissions allow the release job.
+   - Confirm environment protection/permissions allow the `master` deploy.
 6. **Test on Windows**
    - Run the local publish commands with the target version and inspect the
      manifests.
@@ -323,7 +325,7 @@ Build/static:
 - After deploy, `https://helmut-essien.github.io/AccraRoadAttendance/` serves
   the landing page, and `/setup.exe` and `/AccraRoadAttendance.application`
   are reachable.
-- Root deployment manifest version equals the tag-derived version and its
+- Root deployment manifest version equals the profile-derived version and its
   `deploymentProvider`/codebase points to the stable Pages URL.
 - A same-or-lower target version fails before migration/deploy.
 - Secret scan of `AccraRoadAttendance/Installer` finds no production connection
@@ -359,10 +361,11 @@ Post-deploy:
 
 ## Do not
 
-- Do not deploy directly from push to `master`, pull requests, or feature
-  branches.
+- Do not deploy pull requests or feature branches. Production deploys from
+  `master` and `workflow_dispatch` only.
 - Do not use GitHub Release asset URLs as `UpdateUrl`/`InstallUrl`.
-- Do not use `/p:Revision=...` or trust `IsRevisionIncremented` in CI.
+- Do not use `/p:Revision=...` or `IsRevisionIncremented` to invent a version
+  in CI. Publish the committed `ApplicationRevision`.
 - Do not rewrite `appsettings.json` with production secrets or publish any
   secret.
 - Do not change `InstallUrl`, `ProductName`, `PublisherName`, or product

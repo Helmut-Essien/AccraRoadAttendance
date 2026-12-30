@@ -146,6 +146,7 @@ AccraRoadAttendance/
 |-- REVIEW_LOG.md
 |-- ClickOnceWeb/index.html                 # GitHub Pages install landing page
 |-- Installer/                              # ClickOnce publish output folder
+|-- .github/workflows/ci.yml                # Release compile on pull requests and master
 |-- .github/workflows/release.yml           # .NET 10 ClickOnce release to GitHub Pages
 `-- AccraRoadAttendance/
     |-- AccraRoadAttendance.csproj
@@ -566,10 +567,11 @@ The project includes ClickOnce publish profiles under `AccraRoadAttendance/Prope
 - `ClickOnceProfile.pubxml` is framework-dependent (`SelfContained=False`, `PublishSingleFile=False`), publishes to `Installer/`, and uses `https://helmut-essien.github.io/AccraRoadAttendance/` as its install/publish URL.
 - `ClickOnceWeb/index.html` is the GitHub Pages landing page. After publish, copy it into `Installer/index.html` so the site root offers `setup.exe` and the ClickOnce launch link.
 - Its bootstrapper includes .NET Desktop Runtime 10.0 (x64) and SQL Server 2019 Express LocalDB.
-- Production deploy is `.github/workflows/release.yml`: a published GitHub Release tag `vMAJOR.MINOR.PATCH` (for example `v1.0.55`) builds with .NET 10, migrates the online database, publishes ClickOnce, and deploys GitHub Pages. Set **Settings -> Pages -> Source** to **GitHub Actions**.
+- Compile-only CI is `.github/workflows/ci.yml` on pull requests and pushes to `master`.
+- Production deploy is `.github/workflows/release.yml` on push to `master` and on **workflow_dispatch**. Bump `ApplicationRevision` in `ClickOnceProfile.pubxml` (for example `54` → `55` → ClickOnce `1.0.0.55`) before merging. The job builds with .NET 10, migrates the online database, publishes ClickOnce, and deploys GitHub Pages. Set **Settings -> Pages -> Source** to **GitHub Actions**.
 - `appsettings.json` ships in ClickOnce with LocalDB and an empty `OnlineConnection`. `appsettings.Development.json` and `launchSettings.json` are excluded. Church PCs that sync set `ConnectionStrings__OnlineConnection`.
 
-Use Visual Studio's **Publish** experience for a local folder publish. Use a GitHub Release for production.
+Use Visual Studio's **Publish** experience for a local folder publish. Production is a merge to `master` after bumping `ApplicationRevision`, or **Actions → Release ClickOnce → Run workflow**.
 
 ## Troubleshooting
 

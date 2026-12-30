@@ -1,14 +1,9 @@
 name: Release ClickOnce
 
 on:
-  release:
-    types: [published]
+  push:
+    branches: [master]
   workflow_dispatch:
-    inputs:
-      tag:
-        description: "Release tag to deploy (for example v1.0.55)"
-        required: true
-        type: string
 
 permissions:
   contents: read
@@ -21,7 +16,7 @@ concurrency:
 
 jobs:
   release:
-    if: ${{ github.event_name == 'workflow_dispatch' || !github.event.release.prerelease }}
+    if: github.ref == 'refs/heads/master'
     runs-on: windows-latest
     environment:
       name: github-pages
@@ -29,7 +24,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.tag }}
           fetch-depth: 1
 
       - uses: actions/setup-dotnet@v4
@@ -41,15 +35,30 @@ jobs:
       - name: Resolve and guard version
         id: version
         shell: pwsh
-        env:
-          RELEASE_TAG: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.tag }}
         run: |
           $ErrorActionPreference = "Stop"
-          $tag = $env:RELEASE_TAG
-          if ($tag -notmatch '^v(\d+)\.(\d+)\.(\d+)$') {
-            throw "Tag '$tag' must match vMAJOR.MINOR.PATCH (for example v1.0.55)."
+          $profilePath = "AccraRoadAttendance\Properties\PublishProfiles\ClickOnceProfile.pubxml"
+          if (-not (Test-Path $profilePath)) { throw "Missing $profilePath" }
+
+          $xml = [xml](Get-Content $profilePath -Raw)
+          $groups = @($xml.Project.PropertyGroup)
+          $revNode = $groups | Where-Object { $_.ApplicationRevision } | Select-Object -First 1
+          $verNode = $groups | Where-Object { $_.ApplicationVersion } | Select-Object -First 1
+          if (-not $revNode -or -not $verNode) {
+            throw "ClickOnceProfile.pubxml must set ApplicationVersion and ApplicationRevision."
           }
-          $version = "$($Matches[1]).$($Matches[2]).$($Matches[3]).0"
+          $rev = [string]$revNode.ApplicationRevision
+          $verPattern = ([string]$verNode.ApplicationVersion).Trim()
+          if ($verPattern -match '^(\d+)\.(\d+)\.(\d+)\.\*$') {
+            $version = "$($Matches[1]).$($Matches[2]).$($Matches[3]).$($rev.Trim())"
+          } elseif ($verPattern -match '^\d+\.\d+\.\d+\.\d+$') {
+            $version = $verPattern
+          } else {
+            throw "Unsupported ApplicationVersion '$verPattern'. Use 1.0.0.* with ApplicationRevision, or a four-part version."
+          }
+          if ($version -notmatch '^\d+\.\d+\.\d+\.\d+$') {
+            throw "Resolved ClickOnce version '$version' is not four-part."
+          }
           $folder = "AccraRoadAttendance_$($version.Replace('.', '_'))"
           $liveUrl = "https://helmut-essien.github.io/AccraRoadAttendance/AccraRoadAttendance.application"
           $floor = [version]"1.0.0.54"
@@ -77,9 +86,9 @@ jobs:
             }
           }
           if ([version]$version -le $live) {
-            throw "Target ClickOnce version $version must be greater than live version $live."
+            throw "Profile ClickOnce version $version must be greater than live version $live. Bump ApplicationRevision in ClickOnceProfile.pubxml."
           }
-          Write-Host "Deploying $tag as ClickOnce $version (live is $live)"
+          Write-Host "Deploying profile version $version (live is $live)"
           "version=$version" | Add-Content $env:GITHUB_OUTPUT
           "folder=$folder" | Add-Content $env:GITHUB_OUTPUT
 
@@ -105,16 +114,18 @@ jobs:
           if ([string]::IsNullOrWhiteSpace($env:PRODUCTION_CONNECTION_STRING)) {
             throw "Missing PRODUCTION_CONNECTION_STRING secret."
           }
-          dotnet ef database update --context OnlineAttendanceDbContext `
-            --connection "$env:PRODUCTION_CONNECTION_STRING" `
-            --project AccraRoadAttendance/AccraRoadAttendance.csproj `
-            --startup-project AccraRoadAttendance/AccraRoadAttendance.csproj `
-            -- --environment Production
+          $efArgs = @(
+            "ef", "database", "update",
+            "--context", "OnlineAttendanceDbContext",
+            "--connection", $env:PRODUCTION_CONNECTION_STRING,
+            "--project", "AccraRoadAttendance/AccraRoadAttendance.csproj",
+            "--startup-project", "AccraRoadAttendance/AccraRoadAttendance.csproj",
+            "--", "--environment", "Production"
+          )
+          & dotnet @efArgs
 
       - name: Publish ClickOnce
         shell: pwsh
-        env:
-          EXPECTED_VERSION: ${{ steps.version.outputs.version }}
         run: |
           $ErrorActionPreference = "Stop"
           Remove-Item -Recurse -Force "AccraRoadAttendance\Installer" -ErrorAction SilentlyContinue
@@ -122,8 +133,6 @@ jobs:
             /t:Publish `
             /p:Configuration=Release `
             /p:PublishProfile=ClickOnceProfile `
-            /p:ApplicationVersion=$env:EXPECTED_VERSION `
-            /p:ApplicationRevision=0 `
             /p:IsRevisionIncremented=False
 
       - name: Add install page and Pages metadata
