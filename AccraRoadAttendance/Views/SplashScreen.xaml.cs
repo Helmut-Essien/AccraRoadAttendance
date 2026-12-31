@@ -65,12 +65,7 @@ namespace AccraRoadAttendance.Views
                 }
                 catch (Exception)
                 {
-                    StatusText.Text = "Sync failed. Continuing with local data.";
-                    MessageBox.Show(
-                        "Could not synchronize with the cloud. You can keep working with local data and try Sync later.",
-                        "Sync unavailable",
-                        MessageBoxButton.OK,
-                        MessageBoxImage.Warning);
+                    StatusText.Text = "Sync failed. Continuing with local data. You can try Sync later.";
                 }
             }
             else

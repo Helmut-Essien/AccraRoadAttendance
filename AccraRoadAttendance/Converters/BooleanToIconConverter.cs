@@ -13,7 +13,7 @@ namespace AccraRoadAttendance.Converters
     {
         public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
         {
-            return (bool)value ? PackIconKind.EyeOff : PackIconKind.Eye;
+            return (bool)value ? PackIconKind.Eye : PackIconKind.EyeOff;
         }
 
         public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)

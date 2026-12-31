@@ -1,26 +1,17 @@
-﻿using AccraRoadAttendance.Data;
-using AccraRoadAttendance.Models;
-using AccraRoadAttendance.Services;
+﻿using AccraRoadAttendance.Services;
 using AccraRoadAttendance.Views.Pages.Attendance;
 using AccraRoadAttendance.Views.Pages.Dashboard;
 using AccraRoadAttendance.Views.Pages.Members;
 using AccraRoadAttendance.Views.Pages.Reports;
 using AccraRoadAttendance.Views.Pages.Users;
-using DocumentFormat.OpenXml.Bibliography;
-using DocumentFormat.OpenXml.Drawing;
 using MaterialDesignThemes.Wpf;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-
-using Microsoft.Win32;
-using System;
 using System.ComponentModel;
-using System.IO;
 using System.Runtime.CompilerServices;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
-using System.Windows.Media.Imaging;
 
 namespace AccraRoadAttendance.Views
 {
@@ -33,9 +24,11 @@ namespace AccraRoadAttendance.Views
         private readonly CurrentUserService _currentUserService;
         private readonly IServiceProvider _serviceProvider;
         private readonly SyncService _syncService;
+        private readonly ThemeService _themeService;
+        private readonly IDialogService _dialogService;
         private bool _allowClose;
+
         public event PropertyChangedEventHandler? PropertyChanged;
-        private readonly PaletteHelper _paletteHelper = new PaletteHelper();
 
         private string _syncStatusMessage = "Initializing...";
         public string SyncStatusMessage
@@ -48,35 +41,34 @@ namespace AccraRoadAttendance.Views
             }
         }
 
-        private bool _isDarkTheme;
-        public bool IsDarkTheme
-        {
-            get => _isDarkTheme;
-            set
-            {
-                _isDarkTheme = value;
-                OnPropertyChanged();
-            }
-        }
-
         protected virtual void OnPropertyChanged([CallerMemberName] string? propertyName = null)
         {
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
         }
 
-        public MainWindow(INavigationService navigationService, CurrentUserService currentUserService, IServiceProvider serviceProvider, SyncService syncService)
+        public MainWindow(
+            INavigationService navigationService,
+            CurrentUserService currentUserService,
+            IServiceProvider serviceProvider,
+            SyncService syncService,
+            ThemeService themeService,
+            IDialogService dialogService)
         {
             InitializeComponent();
             _navigationService = navigationService;
             _currentUserService = currentUserService;
             _serviceProvider = serviceProvider;
             _syncService = syncService;
+            _themeService = themeService;
+            _dialogService = dialogService;
+
             ((NavigationService)_navigationService).SetContentFrame(MainContent);
             DataContext = this;
             Loaded += OnLoaded;
             StateChanged += (_, _) => UpdateMaximizeIcon();
             Closing += MainWindow_Closing;
-            //_googleDriveService = googleDriveService;
+            _themeService.ThemeChanged += OnThemeChanged;
+            Closed += (_, _) => _themeService.ThemeChanged -= OnThemeChanged;
         }
 
         private bool ConfirmLeaveCurrentPage()
@@ -88,7 +80,22 @@ namespace AccraRoadAttendance.Views
         {
             if (_allowClose)
                 return;
+
             if (!ConfirmLeaveCurrentPage())
+            {
+                e.Cancel = true;
+                return;
+            }
+
+            // The title-bar Exit button confirms before Shutdown sets _allowClose.
+            // Alt+F4 and the taskbar close reach this handler directly.
+            var confirmed = _dialogService.ConfirmAsync(
+                this,
+                "Exit Accra Road Attendance",
+                "Close the application?",
+                "Exit",
+                "Cancel").GetAwaiter().GetResult();
+            if (!confirmed)
                 e.Cancel = true;
         }
 
@@ -99,29 +106,33 @@ namespace AccraRoadAttendance.Views
                 var login = _serviceProvider.GetRequiredService<Login>();
                 login.Show();
                 Close();
+                return;
             }
-            else
-            {
-                _navigationService.NavigateTo<Dashboard>();
-                SetActiveNav("Dashboard");
-            }
+
+            SidebarUserName.Text = _currentUserService.GetUserNameOrEmail() ?? "Signed in";
+            SidebarUserRole.Text = _currentUserService.IsInRole("Admin") ? "Administrator" : "User";
+            SidebarUserName.ToolTip = _currentUserService.GetUserEmail();
 
             NavUsers.Visibility = _currentUserService.IsInRole("Admin")
                 ? Visibility.Visible
                 : Visibility.Collapsed;
 
-            MaterialDesignThemes.Wpf.Theme theme = _paletteHelper.GetTheme();
-            IsDarkTheme = theme.GetBaseTheme() == BaseTheme.Dark;
-            UpdateLogoImage();
+            UpdateThemeButton();
             UpdateMaximizeIcon();
+
+            _navigationService.NavigateTo<Dashboard>();
+            SetActiveNav("Dashboard");
         }
 
-        private void UpdateLogoImage()
+        private void OnThemeChanged(object? sender, EventArgs e) => UpdateThemeButton();
+
+        private void UpdateThemeButton()
         {
-            logoImage.Source = new BitmapImage(new Uri(
-                IsDarkTheme
-                    ? "pack://application:,,,/AccraRoadAttendance;component/AppImages/CLogocw.png"
-                    : "pack://application:,,,/AccraRoadAttendance;component/AppImages/CLogoc.png"));
+            var isDark = _themeService.IsDarkTheme;
+            ThemeIcon.Kind = isDark ? PackIconKind.WhiteBalanceSunny : PackIconKind.WeatherNight;
+            var label = isDark ? "Switch to light theme" : "Switch to dark theme";
+            ThemeButton.ToolTip = label;
+            AutomationProperties.SetName(ThemeButton, label);
         }
 
         private async void Navigate(object sender, RoutedEventArgs e)
@@ -154,7 +165,9 @@ namespace AccraRoadAttendance.Views
                             SetActiveNav(viewName);
                     }
                     else
-                        MessageBox.Show("You do not have permission to manage users.", "Access denied", MessageBoxButton.OK, MessageBoxImage.Information);
+                    {
+                        await _dialogService.ShowMessageAsync(this, "Access denied", "You do not have permission to manage user accounts.");
+                    }
                     break;
             }
         }
@@ -175,11 +188,27 @@ namespace AccraRoadAttendance.Views
             };
             if (active != null)
                 active.Tag = "Active";
+
+            PageTitleText.Text = viewName switch
+            {
+                "Dashboard" => "Dashboard",
+                "MarkAttendance" => "Attendance",
+                "Reports" => "Reports",
+                "Members" => "Members",
+                "Users" => "Users",
+                _ => "Accra Road Attendance"
+            };
         }
 
-        private void Logout(object sender, RoutedEventArgs e)
+        private async void Logout(object sender, RoutedEventArgs e)
         {
-            if (MessageBox.Show("Sign out of this account?", "Logout", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+            var confirmed = await _dialogService.ConfirmAsync(
+                this,
+                "Sign out",
+                "Sign out of this account?",
+                "Sign out",
+                "Cancel");
+            if (!confirmed)
                 return;
 
             if (!ConfirmLeaveCurrentPage())
@@ -192,9 +221,15 @@ namespace AccraRoadAttendance.Views
             Close();
         }
 
-        private void ExitApp(object sender, RoutedEventArgs e)
+        private async void ExitApp(object sender, RoutedEventArgs e)
         {
-            if (MessageBox.Show("Close Accra Road Attendance?", "Exit", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+            var confirmed = await _dialogService.ConfirmAsync(
+                this,
+                "Exit Accra Road Attendance",
+                "Close the application?",
+                "Exit",
+                "Cancel");
+            if (!confirmed)
                 return;
 
             if (!ConfirmLeaveCurrentPage())
@@ -216,96 +251,30 @@ namespace AccraRoadAttendance.Views
 
         private void UpdateMaximizeIcon()
         {
-            MaximizeIcon.Kind = WindowState == WindowState.Maximized
-                ? PackIconKind.WindowRestore
-                : PackIconKind.WindowMaximize;
-            MaximizeButton.ToolTip = WindowState == WindowState.Maximized ? "Restore" : "Maximize";
+            var maximized = WindowState == WindowState.Maximized;
+            MaximizeIcon.Kind = maximized ? PackIconKind.WindowRestore : PackIconKind.WindowMaximize;
+            var label = maximized ? "Restore window" : "Maximize window";
+            MaximizeButton.ToolTip = maximized ? "Restore" : "Maximize";
+            AutomationProperties.SetName(MaximizeButton, label);
+            // Keep the custom chrome off the screen edge when the window is maximized.
+            ShellRoot.Margin = maximized ? new Thickness(6) : new Thickness(0);
         }
 
         private void ToggleTheme(object sender, RoutedEventArgs e)
         {
-            MaterialDesignThemes.Wpf.Theme theme = _paletteHelper.GetTheme();
-
-            if (IsDarkTheme = theme.GetBaseTheme() == BaseTheme.Dark)
-            {
-                IsDarkTheme = false;
-                theme.SetBaseTheme(BaseTheme.Light);
-            }
-            else
-            {
-                IsDarkTheme = true;
-                theme.SetBaseTheme(BaseTheme.Dark);
-            }
-
-            _paletteHelper.SetTheme(theme);
-            UpdateLogoImage();
-            // Logic to toggle light/dark theme
+            _themeService.Toggle();
         }
 
         private async void TestGoogleDrive(object sender, RoutedEventArgs e)
         {
-
-
-            //var dialogHost = this.FindName("SyncDialogHost") as DialogHost;
-            //if (dialogHost == null) return;
-
-            //// Store the dialog content separately
-            //var dialogContent = (FrameworkElement)dialogHost.DialogContent;
-
-            ////IProgress<string> progress = new Progress<string>(msg =>
-            ////{
-            ////    //var dialogContent = dialogHost.DialogContent as FrameworkElement;
-            ////    var txt = dialogContent?.FindName("SyncStatusText") as TextBlock;
-            ////    txt?.Dispatcher.Invoke(() => txt.Text = msg);
-            ////});
-            //IProgress<string> progress = new Progress<string>(msg =>
-            //{
-            //    var txt = dialogContent.FindName("SyncStatusText") as TextBlock;
-            //    if (txt != null) txt.Text = msg; // No Dispatcher.Invoke needed
-            //});
-
-            //// Explicitly specify the DialogOpenedEventHandler type
-            //await DialogHost.Show(
-            //    dialogContent,
-            //    dialogHost.Identifier,
-            //    new DialogOpenedEventHandler(async (sender, args) =>
-            //    {
-            //        try
-            //        {
-            //            progress.Report("Starting synchronization…");
-            //            await Task.Delay(1000);
-            //            await Task.Run(() => _syncService.SyncData(progress));
-            //            progress.Report("Synchronization complete.");
-            //            await Task.Delay(500);
-            //        }
-            //        catch (Exception ex)
-            //        {
-            //            MessageBox.Show($"Sync failed: {ex.Message}", "Sync Error",
-            //                            MessageBoxButton.OK, MessageBoxImage.Error);
-            //        }
-            //        finally
-            //        {
-            //            args.Session.Close();  // Close the dialog
-            //        }
-            //    })
-            //);
             var dialogHost = this.FindName("SyncDialogHost") as DialogHost;
-            if (dialogHost == null) return;
+            if (dialogHost == null)
+                return;
 
-            //var dialogContent = (FrameworkElement)dialogHost.DialogContent;
-            // Set DataContext for binding (if not already set)
             if (SyncDialogHost.DialogContent is FrameworkElement dialogContent)
-            {
                 dialogContent.DataContext = this;
-            }
 
-            IProgress<string> progress = new Progress<string>(msg =>
-            {
-                //var txt = dialogContent?.FindName("SyncStatusText") as TextBlock;
-                //txt?.Dispatcher.Invoke(() => txt.Text = msg);
-                // Update the bound property
-                SyncStatusMessage = msg;
-            });
+            IProgress<string> progress = new Progress<string>(msg => SyncStatusMessage = msg);
 
             if (dialogHost.DialogContent is null || dialogHost.Identifier is null)
                 return;
@@ -321,7 +290,6 @@ namespace AccraRoadAttendance.Views
                         await Task.Delay(1000);
                         await Task.Run(() => _syncService.SyncDataAsync(progress));
                         await Task.Delay(1000);
-                        
                     }
                     catch (Exception)
                     {
@@ -334,10 +302,8 @@ namespace AccraRoadAttendance.Views
                     }
                 })
             );
-
         }
 
-        //}
         private void TitleBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
             if (e.ClickCount == 2)
@@ -350,7 +316,5 @@ namespace AccraRoadAttendance.Views
                 DragMove();
             }
         }
-
-
     }
 }

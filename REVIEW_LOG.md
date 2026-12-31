@@ -732,3 +732,129 @@ Open (same items as iterations 8 and 9, still unresolved — stop further loops 
 ### Residual notes
 
 Status: COMPLETE WITH NOTES. Loop stopped on the repeated P3s (seen in iterations 8, 9, and 10). Build and test PASS. No open P0/P1. WPF screens were not clicked through. Migrations are generated but not applied to local/online databases.
+
+## Iteration 11 - RALPH balanced review of the UI working tree on RuntimeUpgrade
+
+Snapshot before review (`git status --porcelain` and `git diff --stat`):
+
+```
+ M AccraRoadAttendance/App.xaml
+ M AccraRoadAttendance/App.xaml.cs
+ M AccraRoadAttendance/Converters/BooleanToIconConverter.cs
+ M AccraRoadAttendance/Models/Member.cs
+ M AccraRoadAttendance/Services/SyncService.cs
+ M AccraRoadAttendance/Views/Login.xaml
+ M AccraRoadAttendance/Views/Login.xaml.cs
+ M AccraRoadAttendance/Views/LogoSplashWindow.xaml
+ M AccraRoadAttendance/Views/MainWindow.xaml
+ M AccraRoadAttendance/Views/MainWindow.xaml.cs
+ M AccraRoadAttendance/Views/Pages/Attendance/MarkAttendance.xaml
+ M AccraRoadAttendance/Views/Pages/Attendance/MarkAttendance.xaml.cs
+ M AccraRoadAttendance/Views/Pages/Attendance/VisitorsInputWindow.xaml
+ M AccraRoadAttendance/Views/Pages/Attendance/VisitorsInputWindow.xaml.cs
+ M AccraRoadAttendance/Views/Pages/Dashboard/Dashboard.xaml
+ M AccraRoadAttendance/Views/Pages/Dashboard/Dashboard.xaml.cs
+ M AccraRoadAttendance/Views/Pages/Members/AddMembers.xaml
+ M AccraRoadAttendance/Views/Pages/Members/AddMembers.xaml.cs
+ M AccraRoadAttendance/Views/Pages/Members/EditMembers.xaml
+ M AccraRoadAttendance/Views/Pages/Members/EditMembers.xaml.cs
+ M AccraRoadAttendance/Views/Pages/Members/ImportMembersWindow.xaml
+ M AccraRoadAttendance/Views/Pages/Members/ImportMembersWindow.xaml.cs
+ M AccraRoadAttendance/Views/Pages/Members/MemberDetails.xaml
+ M AccraRoadAttendance/Views/Pages/Members/MemberDetails.xaml.cs
+ M AccraRoadAttendance/Views/Pages/Members/Members.xaml
+ M AccraRoadAttendance/Views/Pages/Members/Members.xaml.cs
+ M AccraRoadAttendance/Views/Pages/Reports/ReportsPage.xaml
+ M AccraRoadAttendance/Views/Pages/Reports/ReportsPage.xaml.cs
+ M AccraRoadAttendance/Views/Pages/Users/UsersManagement.xaml
+ M AccraRoadAttendance/Views/Pages/Users/UsersManagement.xaml.cs
+ M AccraRoadAttendance/Views/SplashScreen.xaml
+ M AccraRoadAttendance/Views/SplashScreen.xaml.cs
+?? AccraRoadAttendance/Controls/
+?? AccraRoadAttendance/Converters/AvatarColorIndexToBrushConverter.cs
+?? AccraRoadAttendance/Converters/StringToVisibilityConverter.cs
+?? AccraRoadAttendance/Services/AppSettingsStore.cs
+?? AccraRoadAttendance/Services/DialogService.cs
+?? AccraRoadAttendance/Services/ThemeService.cs
+?? AccraRoadAttendance/Themes/
+?? AccraRoadAttendance/Views/Dev/
+?? AccraRoadAttendance/Views/Dialogs/
+?? UI_UX_IMPLEMENTATION_PLAN.md
+```
+
+```
+32 files changed, 5755 insertions(+), 5772 deletions(-)
+```
+
+Branch `RuntimeUpgrade`, up to date with `origin/RuntimeUpgrade`, HEAD `dfcb055`.
+
+### Discovery
+
+- Repo root: `C:\Users\helmu\Documents\My projects\AccraRoadAttendance`
+- Slice: uncommitted UI theme and screen restyle, plus sync content-match and member avatar fields
+- Build: `dotnet build AccraRoadAttendance.sln -c Release --nologo`
+- Test: `dotnet test AccraRoadAttendance.Tests/AccraRoadAttendance.Tests.csproj -c Release --nologo`
+- Lint and benchmark: none (`accraroad-verify`)
+- Runtime: Windows. LocalDB was not required for the gallery smoke check. No browser (WPF).
+- Commit authorization: granted by this prompt
+
+### Pass ledger
+
+| Pass | State | Tools | Findings | Dismissals |
+| --- | --- | --- | --- | --- |
+| 1 Bugs | done | Read new services, git diff App/Sync/Member, Read MarkAttendance, ThemeGallery.xaml | gallery preview ctor loaded a roll with null services | sync content-match fields cover Attendance and ChurchAttendanceSummary; ChangeTracker.Clear in that branch does not drop a pending online save |
+| 2 Edges | done | Read VisitorsInputWindow save/Escape, WPF Window.DialogResult and Button.OnClick source | Escape could set DialogResult after the cancel button already closed the dialog | blank visitors/children parse as 0; negative values fail IDataErrorInfo |
+| 3 Security | done | Read security skill, grep ex.Message and IsInRole | attendance dialogs and the empty state showed ex.Message; user mutations had no handler role check | resource scan found no missing app keys; duplicate-phone sync no longer puts the phone in a MessageBox |
+| 4 Senior | done | Read performance skill, build, test | classification B for dashboard/sync reads; no harness, so perf gate N/A | Excel export still prefixes formula-like cells (`ReportsPage.xaml.cs` ToExcelText) |
+| 5 UI | done | StaticResource key cross-check (144 defined, unresolved names are MaterialDesign only), gallery process smoke | Alt+F4 skipped the exit confirmation the close button already shows | icon-only password and theme buttons set AutomationProperties.Name in the code-behind |
+
+### Findings
+
+Fixed:
+
+- **P1** MarkAttendance gallery constructor (`MarkAttendance.xaml.cs:84-95`). `ThemeGallery.xaml` constructs `<pages:MarkAttendance />`, which uses the parameterless constructor. Setting `SelectedValue` raised `SelectionChanged` and called `LoadRollAsync` on a null `AttendanceService`. Selection is now applied while `_isLoadingAttendance` is true, and load/save/leave return when services are null (`:477`, `:698`, `:794`, `:1061`). Evidence: `--ui-gallery` stayed alive 6 seconds and `%LocalAppData%\AccraRoadAttendance\crash.log` length stayed 19804.
+- **P2** Raw exception text on attendance (`MarkAttendance.xaml.cs:745`, `:1130`, `:1201`). The new empty state assigned `_loadError = ex.Message`, and the save dialogs showed `ex.Message`. Staff now get a short message. `Debug.WriteLine` keeps the detail off screen.
+- **P2** Escape on the save dialog (`VisitorsInputWindow.xaml.cs:260-269`). The cancel button is `IsCancel="True"` (`VisitorsInputWindow.xaml` around the save footer) and `Window_KeyDown` also set `DialogResult`. WPF `Window.DialogResult` throws `InvalidOperationException` when set after `_showingAsDialog` is false (dotnet/wpf Window.cs setter). The handler now marks Escape handled and sets `DialogResult` only while it is still null.
+- **P2** User administration handlers (`UsersManagement.xaml.cs:61-75`, called at `:199`, `:310`, `:404`, and load at `:75`). `MainWindow` hid the nav button, and the security skill requires `IsInRole("Admin")` in the handler. Create, role change, delete, and load now check the session.
+- **P2** Exit confirmation (`MainWindow.xaml.cs:79-99`). The Exit button already confirms. Alt+F4 only checked unsaved attendance. Closing now asks the same question unless Exit or Sign out already set `_allowClose`.
+
+Dismissed:
+
+- `BooleanToIconConverter` now returns Eye for true (`BooleanToIconConverter.cs`). Nothing references it; password icons are set in `Login.xaml.cs` and `UsersManagement.xaml.cs`.
+- App StaticResource names resolve. A scan of `*.xaml` found 144 `x:Key` values. The only unresolved `{StaticResource}` names are MaterialDesign theme keys supplied by `BundledTheme`.
+- Sync "already matches" (`SyncService.cs` `AttendanceContentMatches` / `SummaryContentMatches`) compares the data fields on `Attendance` and `ChurchAttendanceSummary`. Timestamps and sync flags stay with the caller. Previous loop iterations already `SaveChanges` before the next row, so `ChangeTracker.Clear` does not drop an unsaved online insert.
+- Report Excel uses the generated snapshot when it is set, and `ClearGeneratedReport` clears the grid and the snapshot together (`ReportsPage.xaml.cs`). `ToExcelText` still prefixes `=`, `+`, `-`, `@`, tab, and CR.
+- `DialogService.ConfirmAsync` calls `ShowDialog` before returning a completed task, so `GetResult` on the UI thread does not wait on a posted continuation.
+
+Open:
+
+- **P3** No automated WPF or two-database sync tests. Repeated from iterations 8-10.
+- **P3** `PullMembers` still loads every online member (`SyncService.cs:510-512`). Repeated.
+- **P3** `Member.FullName` is `$"{FirstName} {OtherNames} {LastName}".Trim()` (`Member.cs`). An empty OtherNames leaves a double space. The slice did not change that expression. Repeated.
+- **P3** `SaveRole_Click` removes every role, then adds the new one (`UsersManagement.xaml.cs:352`). If the add fails, the account can be left with no role. Present on HEAD before this slice (`git show HEAD` had the same `RemoveFromRolesAsync` then `AddToRoleAsync`). Not introduced here.
+- **P3** `MarkAttendance` preview constructor still writes `att-layout.txt` when `ATT_DEBUG_LAYOUT=1` (`MarkAttendance.xaml.cs:80`). Env-gated diagnostic.
+- **P3** Several new date strings use `d MMM yyyy` rather than `dd/MM/yyyy` (dashboard and attendance captions). Offering on the attendance page is still a `₵` prefix with invariant `N2`; the dashboard uses `en-GH`.
+
+Out of scope:
+
+- `EditMembers.xaml.cs` `LogInformation` calls pass the picture path or member id as the message template. The diff only reindented the existing calls.
+- `UI_UX_IMPLEMENTATION_PLAN.md` still says "Proposed (not started)". Left untracked so the commit does not record that status.
+
+### Gates
+
+| Gate | State | Evidence |
+| --- | --- | --- |
+| Build | PASS | `dotnet build AccraRoadAttendance.sln -c Release --nologo` → 0 Warning(s), 0 Error(s), after the fixes |
+| Lint | N/A | repo defines no lint script |
+| Test | PASS | `dotnet test AccraRoadAttendance.Tests/AccraRoadAttendance.Tests.csproj -c Release --nologo --no-build` → Passed 13, Failed 0 |
+| Performance | N/A | Classification B (dashboard absentee query and full member pull). No benchmark harness |
+
+### Teardown
+
+- No `.cursor/ralph/` directory was created. No sentinel files.
+- Scratch commit message, if written under Temp, is removed after the commit.
+- `UI_UX_IMPLEMENTATION_PLAN.md` remains untracked on purpose. No stash or reset.
+
+### Residual notes
+
+Status: COMPLETE WITH NOTES. Mandatory gates PASS. No open P0 or P1. The gallery process started and did not append to `crash.log`. Individual screens were not clicked through, and LocalDB was not exercised in this iteration.

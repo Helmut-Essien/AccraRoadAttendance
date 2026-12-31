@@ -1,21 +1,13 @@
 ﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
-using System.Windows.Data;
-using System.Windows.Documents;
 using System.Windows.Input;
-using System.Windows.Media;
-using System.Windows.Media.Imaging;
-using System.Windows.Shapes;
-using MaterialDesignThemes.Wpf;
-using MaterialDesignColors;
 using AccraRoadAttendance.Models;
-using Microsoft.AspNetCore.Identity;
 using AccraRoadAttendance.Services;
+using MaterialDesignThemes.Wpf;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace AccraRoadAttendance.Views
@@ -25,36 +17,49 @@ namespace AccraRoadAttendance.Views
     /// </summary>
     public partial class Login : Window
     {
-        public bool IsDarkTheme { get; set; }
-        private readonly PaletteHelper paletteHelper = new PaletteHelper();
         private readonly UserManager<User> _userManager;
         private readonly CurrentUserService _currentUserService;
         private readonly IServiceProvider _serviceProvider;
-        public Login(UserManager<User> userManager, CurrentUserService currentUserService, IServiceProvider serviceProvider)
+        private readonly ThemeService _themeService;
+        private readonly IDialogService _dialogService;
+
+        public Login(
+            UserManager<User> userManager,
+            CurrentUserService currentUserService,
+            IServiceProvider serviceProvider,
+            ThemeService themeService,
+            IDialogService dialogService)
         {
             InitializeComponent();
             _userManager = userManager;
             _currentUserService = currentUserService;
             _serviceProvider = serviceProvider;
-            DataContext = this;
+            _themeService = themeService;
+            _dialogService = dialogService;
 
             Loaded += Login_Loaded;
+            _themeService.ThemeChanged += OnThemeChanged;
+            Closed += (_, _) => _themeService.ThemeChanged -= OnThemeChanged;
         }
 
         private void Login_Loaded(object sender, RoutedEventArgs e)
         {
-            // Get the current theme
-            Theme theme = paletteHelper.GetTheme();
-            IsDarkTheme = theme.GetBaseTheme() == BaseTheme.Dark;
-
-            // Set the initial image source based on the theme
-            logoImage.Source = new BitmapImage(new Uri(
-                IsDarkTheme
-                    ? "pack://application:,,,/AccraRoadAttendance;component/AppImages/CLogocw.png"
-                    : "pack://application:,,,/AccraRoadAttendance;component/AppImages/CLogoc.png"));
-
+            UpdateThemeButton();
             txtUsername.Focus();
         }
+
+        private void OnThemeChanged(object? sender, EventArgs e) => UpdateThemeButton();
+
+        private void UpdateThemeButton()
+        {
+            var isDark = _themeService.IsDarkTheme;
+            ThemeIcon.Kind = isDark ? PackIconKind.WhiteBalanceSunny : PackIconKind.WeatherNight;
+            var label = isDark ? "Switch to light theme" : "Switch to dark theme";
+            ThemeButton.ToolTip = label;
+            AutomationProperties.SetName(ThemeButton, label);
+        }
+
+        private void ToggleTheme_Click(object sender, RoutedEventArgs e) => _themeService.Toggle();
 
         private void TogglePasswordVisibility_Checked(object sender, RoutedEventArgs e)
         {
@@ -63,9 +68,10 @@ namespace AccraRoadAttendance.Views
             // Hide PasswordBox, show TextBox
             txtPassword.Visibility = Visibility.Collapsed;
             txtPasswordVisible.Visibility = Visibility.Visible;
-            // Change icon to "EyeOff"
-            if (togglePasswordVisibility.Content is PackIcon hideIcon)
-                hideIcon.Kind = PackIconKind.EyeOff;
+            if (togglePasswordVisibility.Content is PackIcon openIcon)
+                openIcon.Kind = PackIconKind.Eye;
+            AutomationProperties.SetName(togglePasswordVisibility, "Hide password");
+            togglePasswordVisibility.ToolTip = "Hide password";
             // Set focus to TextBox
             txtPasswordVisible.Focus();
         }
@@ -77,23 +83,44 @@ namespace AccraRoadAttendance.Views
             // Hide TextBox, show PasswordBox
             txtPasswordVisible.Visibility = Visibility.Collapsed;
             txtPassword.Visibility = Visibility.Visible;
-            // Change icon to "Eye"
-            if (togglePasswordVisibility.Content is PackIcon showIcon)
-                showIcon.Kind = PackIconKind.Eye;
+            if (togglePasswordVisibility.Content is PackIcon closedIcon)
+                closedIcon.Kind = PackIconKind.EyeOff;
+            AutomationProperties.SetName(togglePasswordVisibility, "Show password");
+            togglePasswordVisibility.ToolTip = "Show password";
             // Set focus to PasswordBox
             txtPassword.Focus();
         }
 
+        private void ShowError(string message)
+        {
+            LoginErrorText.Text = message;
+            LoginErrorBanner.Visibility = Visibility.Visible;
+        }
+
+        private void ClearError()
+        {
+            if (LoginErrorBanner.Visibility != Visibility.Visible)
+                return;
+            LoginErrorBanner.Visibility = Visibility.Collapsed;
+            LoginErrorText.Text = string.Empty;
+        }
+
+        private void Credential_TextChanged(object sender, TextChangedEventArgs e) => ClearError();
+
+        private void Credential_PasswordChanged(object sender, RoutedEventArgs e) => ClearError();
+
         private async void LoginBtn_Click(object sender, RoutedEventArgs e)
         {
             string email = txtUsername.Text;
-            //string password = txtPassword.Password;
             // Use the password from the visible control
             string password = txtPassword.Visibility == Visibility.Visible ? txtPassword.Password : txtPasswordVisible.Text;
 
+            ClearError();
+
             if (string.IsNullOrWhiteSpace(email) || string.IsNullOrEmpty(password))
             {
-                MessageBox.Show("Please enter both email and password.", "Sign in", MessageBoxButton.OK, MessageBoxImage.Information);
+                ShowError("Enter both your email and password.");
+                (string.IsNullOrWhiteSpace(email) ? txtUsername : (txtPassword.Visibility == Visibility.Visible ? (Control)txtPassword : txtPasswordVisible)).Focus();
                 return;
             }
 
@@ -110,9 +137,13 @@ namespace AccraRoadAttendance.Views
                 }
                 else
                 {
-                    MessageBox.Show("Invalid email or password.", "Sign in failed", MessageBoxButton.OK, MessageBoxImage.Warning);
-                    txtPassword.Focus();
+                    ShowError("Invalid email or password. Check your details and try again.");
+                    (txtPassword.Visibility == Visibility.Visible ? (Control)txtPassword : txtPasswordVisible).Focus();
                 }
+            }
+            catch (Exception)
+            {
+                ShowError("Sign-in failed. Check your connection and try again.");
             }
             finally
             {
@@ -121,42 +152,17 @@ namespace AccraRoadAttendance.Views
             }
         }
 
-
-        private void toggleTheme(object sender, RoutedEventArgs e)
-        {
-            Theme theme = paletteHelper.GetTheme();
-
-            if (IsDarkTheme = theme.GetBaseTheme() == BaseTheme.Dark)
-            {
-                IsDarkTheme = false;
-                theme.SetBaseTheme(BaseTheme.Light);
-                // Change image for light theme
-                logoImage.Source = new BitmapImage(new Uri("pack://application:,,,/AccraRoadAttendance;component/AppImages/CLogoc.png"));
-            }
-            else
-            {
-                IsDarkTheme = true;
-                theme.SetBaseTheme(BaseTheme.Dark);
-                // Change image for light theme
-                logoImage.Source = new BitmapImage(new Uri("pack://application:,,,/AccraRoadAttendance;component/AppImages/CLogocw.png"));
-            }
-            paletteHelper.SetTheme(theme);
-        }
-
-        private void exitApp(object sender, RoutedEventArgs e)
+        private void CloseLogin(object sender, RoutedEventArgs e)
         {
             Application.Current.Shutdown();
         }
 
-        private void CloseLogin(object sender, RoutedEventArgs e) => exitApp(sender, e);
-
-        private void HelpMe_Click(object sender, RoutedEventArgs e)
+        private async void SignInHelp_Click(object sender, RoutedEventArgs e)
         {
-            MessageBox.Show(
-                "Sign in with the email and password for your church account.\n\nIf you cannot sign in, ask an administrator to reset your password.",
+            await _dialogService.ShowMessageAsync(
+                this,
                 "Sign-in help",
-                MessageBoxButton.OK,
-                MessageBoxImage.Information);
+                "Sign in with the email and password for your church account.\n\nIf you cannot sign in, ask an administrator to reset your password.");
         }
 
         private void TxtUsername_KeyDown(object sender, KeyEventArgs e)
@@ -174,7 +180,8 @@ namespace AccraRoadAttendance.Views
         protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
         {
             base.OnMouseLeftButtonDown(e);
-            DragMove();
+            if (e.ButtonState == MouseButtonState.Pressed)
+                DragMove();
         }
 
         private void TxtPassword_KeyDown(object sender, KeyEventArgs e)
@@ -183,8 +190,6 @@ namespace AccraRoadAttendance.Views
             {
                 // Prevent the "ding" sound
                 e.Handled = true;
-
-                // Reuse your existing LoginBtn_Click logic
                 LoginBtn_Click(this, new RoutedEventArgs());
             }
         }
@@ -195,11 +200,8 @@ namespace AccraRoadAttendance.Views
             {
                 // Prevent the "ding" sound
                 e.Handled = true;
-
-                // Trigger the login process
                 LoginBtn_Click(this, new RoutedEventArgs());
             }
         }
-
     }
 }

@@ -8,11 +8,13 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using static AccraRoadAttendance.Models.Member;
 using static System.Runtime.InteropServices.JavaScript.JSType;
@@ -27,12 +29,14 @@ namespace AccraRoadAttendance.Views.Pages.Members
         private readonly Dictionary<string, List<string>> _errors = new();
         private bool _pictureChanged = false;
         private readonly ILogger<EditMembers> _logger;
+        private readonly IDialogService _dialogService;
 
-        public EditMembers(AttendanceDbContext context, INavigationService navigationService, ILogger<EditMembers> logger)
+        public EditMembers(AttendanceDbContext context, INavigationService navigationService, ILogger<EditMembers> logger, IDialogService dialogService)
         {
             InitializeComponent();
             _context = context;
             _navigationService = navigationService;
+            _dialogService = dialogService;
             DataContext = this;
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
             InitializeComboBoxes();
@@ -641,6 +645,7 @@ namespace AccraRoadAttendance.Views.Pages.Members
                 _selectedPicturePath = value;
                 //ValidateProfilePicture();
                 OnPropertyChanged(nameof(SelectedPicturePath));
+                UpdatePhotoChrome();
             }
         }
 
@@ -907,8 +912,14 @@ namespace AccraRoadAttendance.Views.Pages.Members
                 SelectedPicturePath = openFileDialog.FileName;
                 ImagePreview.Source = new BitmapImage(new Uri(SelectedPicturePath));
                 _pictureChanged = true;
-                //ValidateProfilePicture();
             }
+        }
+
+        private void RemovePicture_Click(object sender, RoutedEventArgs e)
+        {
+            _pictureChanged = true;
+            SelectedPicturePath = string.Empty;
+            ImagePreview.Source = null;
         }
 
         private async void UpdateMember_Click(object sender, RoutedEventArgs e)
@@ -918,14 +929,14 @@ namespace AccraRoadAttendance.Views.Pages.Members
                 ValidateAll();
                 if (HasErrors)
                 {
-                    MessageBox.Show("Please correct all validation errors.", "Validation Failed", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    ShowValidationBanner();
                     return;
                 }
 
                 var memberToUpdate = await _context.Members.FindAsync(_currentMember.Id);
                 if (memberToUpdate == null)
                 {
-                    MessageBox.Show("The member could not be found in the database.", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                    await _dialogService.ShowErrorAsync(Window.GetWindow(this), "Could not save", "The member could not be found.");
                     return;
                 }
 
@@ -934,8 +945,7 @@ namespace AccraRoadAttendance.Views.Pages.Members
                     bool emailExists = await _context.Members.AnyAsync(m => m.Email == Email && m.Id != memberToUpdate.Id);
                     if (emailExists)
                     {
-                        MessageBox.Show("A member with this email already exists.",
-                            "Duplicate Email", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        ShowValidationBanner("A member with this email already exists.");
                         return;
                     }
                 }
@@ -986,45 +996,58 @@ namespace AccraRoadAttendance.Views.Pages.Members
                 }
                     
 
-                // Handle picture update
-                if (_pictureChanged && !string.IsNullOrEmpty(SelectedPicturePath))
+                if (_pictureChanged)
                 {
-                    string fileName = SanitizeFilename($"{FirstName} {LastName}") + Path.GetExtension(SelectedPicturePath);
-                    //string folderPath = Path.Combine(AppContext.BaseDirectory, "ProfilePictures");
-                    string appDataPath = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-                    string folderPath = Path.Combine(appDataPath, "AccraRoadAttendance", "ProfilePictures");
-                    Directory.CreateDirectory(folderPath);
-                    string newFilePath = Path.Combine(folderPath, fileName);
-                    File.Copy(SelectedPicturePath, newFilePath, true);
-                    memberToUpdate.PicturePath = newFilePath;
-                    _logger.LogInformation(memberToUpdate.PicturePath, "Editing {PicturePath} as new path for {Id}", memberToUpdate.Id);
+                    if (!string.IsNullOrEmpty(SelectedPicturePath))
+                    {
+                        string fileName = SanitizeFilename($"{FirstName} {LastName}") + Path.GetExtension(SelectedPicturePath);
+                        string appDataPath = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+                        string folderPath = Path.Combine(appDataPath, "AccraRoadAttendance", "ProfilePictures");
+                        Directory.CreateDirectory(folderPath);
+                        string newFilePath = Path.Combine(folderPath, fileName);
+                        File.Copy(SelectedPicturePath, newFilePath, true);
+                        memberToUpdate.PicturePath = newFilePath;
+                        _logger.LogInformation(memberToUpdate.PicturePath, "Editing {PicturePath} as new path for {Id}", memberToUpdate.Id);
+                    }
+                    else
+                    {
+                        memberToUpdate.PicturePath = null;
+                    }
+
                     memberToUpdate.SyncStatus = false;
                     memberToUpdate.LastModified = DateTime.UtcNow;
                 }
 
                 await _context.SaveChangesAsync();
-                MessageBox.Show("Member updated successfully!", "Success", MessageBoxButton.OK, MessageBoxImage.Information);
+                ShowSuccessBanner("Changes saved.");
                 _logger.LogInformation(memberToUpdate.Id, "Successfully updated");
                 _logger.LogInformation( memberToUpdate.PicturePath, "is the saved image path for", memberToUpdate.Id);
                 _navigationService.NavigateTo<Members>();
             }
             catch (DbUpdateException dbEx)
             {
-                var innerException = dbEx.InnerException;
-                while (innerException != null)
-                {
-                    System.Diagnostics.Debug.WriteLine($"Inner Exception: {innerException.Message}");
-                    innerException = innerException.InnerException;
-                }
-                MessageBox.Show($"An error occurred while updating the member: {dbEx.Message}. Check the debug output for more details.", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                Debug.WriteLine(dbEx);
                 _logger.LogInformation("An error occurred while updating the member: {Message}", dbEx.Message);
+                var sqlEx = dbEx.InnerException as Microsoft.Data.SqlClient.SqlException;
+                if (sqlEx != null && sqlEx.Number == 2601 && sqlEx.Message.Contains("IX_Members_PhoneNumber"))
+                {
+                    ShowValidationBanner("A member with this phone number already exists.");
+                    return;
+                }
+
+                if (sqlEx != null && sqlEx.Number == 2601 && sqlEx.Message.Contains("IX_Members_Email"))
+                {
+                    ShowValidationBanner("A member with this email already exists.");
+                    return;
+                }
+
+                await _dialogService.ShowErrorAsync(Window.GetWindow(this), "Could not save", "The changes could not be saved.");
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"[{DateTime.Now}] Error: {ex.Message}");
-                System.Diagnostics.Debug.WriteLine(ex.StackTrace);
-                MessageBox.Show($"An error occurred while updating the member: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                Debug.WriteLine(ex);
                 _logger.LogInformation("An error occurred while updating the member: {Message}", ex.Message);
+                await _dialogService.ShowErrorAsync(Window.GetWindow(this), "Could not save", "The changes could not be saved.");
             }
         }
 
@@ -1045,6 +1068,63 @@ namespace AccraRoadAttendance.Views.Pages.Members
             if (field is null) return value.ToString();
             var attribute = Attribute.GetCustomAttribute(field, typeof(DisplayAttribute)) as DisplayAttribute;
             return attribute?.Name ?? value.ToString();
+        }
+
+        private void ShowValidationBanner(string? extraMessage = null)
+        {
+            SuccessBanner.Visibility = Visibility.Collapsed;
+            var lines = new List<string>();
+            if (!string.IsNullOrWhiteSpace(extraMessage))
+                lines.Add(extraMessage);
+            foreach (var pair in _errors)
+                lines.AddRange(pair.Value.Where(message => !string.IsNullOrWhiteSpace(message)));
+
+            ValidationSummaryText.Text = string.Join(Environment.NewLine, lines);
+            ValidationSummary.Visibility = lines.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+            FormScroll.UpdateLayout();
+
+            var firstInvalid = FindFirstInvalid(FormScroll);
+            if (firstInvalid != null)
+                firstInvalid.BringIntoView();
+            else
+                FormScroll.ScrollToVerticalOffset(0);
+        }
+
+        private void ShowSuccessBanner(string message)
+        {
+            ValidationSummary.Visibility = Visibility.Collapsed;
+            SuccessBannerText.Text = message;
+            SuccessBanner.Visibility = Visibility.Visible;
+            FormScroll.ScrollToVerticalOffset(0);
+        }
+
+        private void UpdatePhotoChrome()
+        {
+            if (ChoosePhotoButton == null)
+                return;
+
+            var hasPhoto = !string.IsNullOrWhiteSpace(SelectedPicturePath);
+            ChoosePhotoButton.Visibility = hasPhoto ? Visibility.Collapsed : Visibility.Visible;
+            ChangePhotoButton.Visibility = hasPhoto ? Visibility.Visible : Visibility.Collapsed;
+            RemovePhotoButton.Visibility = hasPhoto ? Visibility.Visible : Visibility.Collapsed;
+            PhotoFileNameText.Text = hasPhoto ? Path.GetFileName(SelectedPicturePath) : string.Empty;
+            PhotoFileNameText.Visibility = hasPhoto ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private static FrameworkElement? FindFirstInvalid(DependencyObject parent)
+        {
+            if (parent is FrameworkElement element && element.IsVisible && Validation.GetHasError(element))
+                return element;
+
+            var count = VisualTreeHelper.GetChildrenCount(parent);
+            for (var i = 0; i < count; i++)
+            {
+                var found = FindFirstInvalid(VisualTreeHelper.GetChild(parent, i));
+                if (found != null)
+                    return found;
+            }
+
+            return null;
         }
 
         private string SanitizeFilename(string input)

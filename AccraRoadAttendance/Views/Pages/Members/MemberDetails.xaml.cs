@@ -3,19 +3,11 @@ using AccraRoadAttendance.Services;
 using AccraRoadAttendance.Views.Pages.Reports;
 using Microsoft.Win32;
 using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
+using System.Diagnostics;
+using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
-using System.Windows.Documents;
-using System.Windows.Input;
-using System.Windows.Media;
-using System.Windows.Media.Imaging;
-using System.Windows.Navigation;
-using System.Windows.Shapes;
 
 namespace AccraRoadAttendance.Views.Pages.Members
 {
@@ -46,11 +38,13 @@ namespace AccraRoadAttendance.Views.Pages.Members
         }
 
         private readonly INavigationService _navigationService;
+        private readonly IDialogService _dialogService;
 
-        public MemberDetails(INavigationService navigationService)
+        public MemberDetails(INavigationService navigationService, IDialogService dialogService)
         {
             InitializeComponent();
             _navigationService = navigationService;
+            _dialogService = dialogService;
             DataContext = this; // Bind to the UserControl itself
         }
 
@@ -59,11 +53,11 @@ namespace AccraRoadAttendance.Views.Pages.Members
             _navigationService.NavigateTo<Members>();
         }
 
-        private void PrintToPdf_Click(object sender, RoutedEventArgs e)
+        private async void PrintToPdf_Click(object sender, RoutedEventArgs e)
         {
             if (Member == null)
             {
-                MessageBox.Show("No member data to print.");
+                await _dialogService.ShowErrorAsync(Window.GetWindow(this), "Print profile", "There is no member to print.");
                 return;
             }
 
@@ -79,13 +73,26 @@ namespace AccraRoadAttendance.Views.Pages.Members
                 {
                     var generator = new ReportGenerator();
                     generator.GenerateMemberDetailsReport(Member, saveFileDialog.FileName);
-                    MessageBox.Show($"PDF saved to {saveFileDialog.FileName}");
+                    await _dialogService.ShowSuccessAsync(Window.GetWindow(this), "Profile saved.", saveFileDialog.FileName);
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show($"Error generating PDF: {ex.Message}");
+                    Debug.WriteLine(ex);
+                    await _dialogService.ShowErrorAsync(Window.GetWindow(this), "Print profile", "The profile could not be saved.");
                 }
             }
         }
+    }
+
+    public sealed class NotProvidedConverter : IValueConverter
+    {
+        public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+        {
+            var text = value as string ?? value?.ToString();
+            return string.IsNullOrWhiteSpace(text) ? "Not provided" : text;
+        }
+
+        public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
+            => Binding.DoNothing;
     }
 }

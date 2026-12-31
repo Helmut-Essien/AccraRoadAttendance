@@ -1,4 +1,4 @@
-﻿<UserControl
+<UserControl
     x:Class="AccraRoadAttendance.Views.Pages.Members.AddMembers"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -9,38 +9,21 @@
     d:DesignWidth="800"
     mc:Ignorable="d">
 
-    <UserControl.Resources>
-        <Style TargetType="Control">
-            <Setter Property="Validation.ErrorTemplate">
-                <Setter.Value>
-                    <ControlTemplate>
-                        <DockPanel LastChildFill="True">
-                            <TextBlock
-                                DockPanel.Dock="Right"
-                                Foreground="Red"
-                                Text="⚠" />
-                            <Border BorderBrush="Red" BorderThickness="1" />
-                        </DockPanel>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-    </UserControl.Resources>
-
-    <Grid Margin="10" Background="{DynamicResource MaterialDesignBackground}">
+    <Grid Margin="0">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <!--  Form Header  -->
-        <DockPanel Grid.Row="0" Margin="10">
+        <Grid Grid.Row="0" Margin="0,0,0,16">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
             <Button
-                DockPanel.Dock="Left"
-                Margin="0,0,12,0"
                 Click="Back_Click"
-                Style="{StaticResource MaterialDesignFlatButton}"
+                Style="{StaticResource GhostButton}"
                 ToolTip="Back to members">
                 <StackPanel Orientation="Horizontal">
                     <materialDesign:PackIcon
@@ -54,644 +37,623 @@
                         Text="Back" />
                 </StackPanel>
             </Button>
-            <materialDesign:PackIcon
-                Width="30"
-                Height="30"
-                VerticalAlignment="Center"
-                Foreground="{DynamicResource PrimaryHueMidBrush}"
-                Kind="AccountPlus" />
             <TextBlock
-                Margin="10,0,0,0"
+                Grid.Column="1"
+                Margin="12,0,0,0"
                 VerticalAlignment="Center"
-                FontSize="24"
-                FontWeight="Bold"
-                Foreground="{DynamicResource MaterialDesignBody}"
-                Text="Add New Member" />
-        </DockPanel>
+                Style="{StaticResource PageTitle}"
+                Text="Add member" />
+        </Grid>
 
-        <!--  Form Inputs  -->
-        <ScrollViewer Grid.Row="1" Margin="10">
-            <Grid Margin="10">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
+        <ScrollViewer
+            x:Name="FormScroll"
+            Grid.Row="1"
+            HorizontalScrollBarVisibility="Disabled"
+            VerticalScrollBarVisibility="Auto">
+            <StackPanel>
+                <TextBlock Margin="0,0,0,16" Style="{StaticResource Caption}">
+                    <Run Style="{StaticResource RequiredMark}" Text="*" />
+                    <Run Text=" Required" />
+                </TextBlock>
 
-                <!--  First Name  -->
-                <StackPanel
-                    Grid.Row="0"
-                    Grid.Column="0"
-                    Margin="10">
+                <Border
+                    x:Name="ValidationSummary"
+                    Margin="0,0,0,16"
+                    Style="{StaticResource DangerBanner}"
+                    Visibility="Collapsed">
                     <TextBlock
-                        Margin="0,0,0,5"
-                        FontWeight="SemiBold"
-                        Foreground="{DynamicResource MaterialDesignBody}">
-                        <Run Text="First Name:" />
-                        <Run Foreground="Red" Text="*" />
-                    </TextBlock>
-                    <TextBox
-                        materialDesign:HintAssist.Hint="Enter first name"
-                        Style="{StaticResource MaterialDesignOutlinedTextBox}"
-                        Text="{Binding FirstName, UpdateSourceTrigger=PropertyChanged, ValidatesOnDataErrors=True, NotifyOnValidationError=True}" />
-                </StackPanel>
+                        x:Name="ValidationSummaryText"
+                        TextWrapping="Wrap" />
+                </Border>
 
-                <!--  Last Name  -->
-                <StackPanel
-                    Grid.Row="0"
-                    Grid.Column="1"
-                    Margin="10">
+                <Border
+                    x:Name="SuccessBanner"
+                    Margin="0,0,0,16"
+                    Style="{StaticResource SuccessBanner}"
+                    Visibility="Collapsed">
                     <TextBlock
-                        Margin="0,0,0,5"
-                        FontWeight="SemiBold"
-                        Foreground="{DynamicResource MaterialDesignBody}">
-                        <Run Text="Last Name:" />
-                        <Run Foreground="Red" Text="*" />
-                    </TextBlock>
+                        x:Name="SuccessBannerText"
+                        Text="Member saved."
+                        TextWrapping="Wrap" />
+                </Border>
 
-                    <TextBox
-                        materialDesign:HintAssist.Hint="Enter last name"
-                        Style="{StaticResource MaterialDesignOutlinedTextBox}"
-                        Text="{Binding LastName, UpdateSourceTrigger=PropertyChanged, ValidatesOnDataErrors=True, NotifyOnValidationError=True}" />
-                </StackPanel>
+                <Border Margin="0,0,0,16" Style="{StaticResource AppCard}">
+                    <StackPanel>
+                        <TextBlock
+                            Margin="0,0,0,16"
+                            Style="{StaticResource SectionTitle}"
+                            Text="Personal" />
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="16" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
 
-                <!--  Other Names  -->
-                <StackPanel
-                    Grid.Row="1"
-                    Grid.Column="0"
-                    Margin="10">
-                    <TextBlock
-                        Margin="0,0,0,5"
-                        FontWeight="SemiBold"
-                        Foreground="{DynamicResource MaterialDesignBody}"
-                        Text="Other Names:" />
-                    <TextBox
-                        materialDesign:HintAssist.Hint="Enter other names"
-                        Style="{StaticResource MaterialDesignOutlinedTextBox}"
-                        Text="{Binding OtherNames, UpdateSourceTrigger=PropertyChanged, ValidatesOnDataErrors=True, NotifyOnValidationError=True}" />
-                </StackPanel>
+                            <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,0,16">
+                                <TextBlock Margin="0,0,0,6" Style="{StaticResource FieldLabel}">
+                                    <Run Text="First name" />
+                                    <Run Style="{StaticResource RequiredMark}" Text=" *" />
+                                </TextBlock>
+                                <TextBox
+                                    materialDesign:HintAssist.Hint="e.g. Kofi"
+                                    Style="{StaticResource FieldTextBox}"
+                                    Text="{Binding FirstName, UpdateSourceTrigger=LostFocus, ValidatesOnDataErrors=True, NotifyOnValidationError=True}" />
+                            </StackPanel>
 
-                <!--  Gender  -->
-                <StackPanel
-                    Grid.Row="1"
-                    Grid.Column="1"
-                    Margin="10">
-                    <TextBlock
-                        Margin="0,0,0,5"
-                        FontWeight="SemiBold"
-                        Foreground="{DynamicResource MaterialDesignBody}">
-                        <Run Text="Gender:" />
-                        <Run Foreground="Red" Text="*" />
-                    </TextBlock>
+                            <StackPanel Grid.Row="0" Grid.Column="2" Margin="0,0,0,16">
+                                <TextBlock Margin="0,0,0,6" Style="{StaticResource FieldLabel}">
+                                    <Run Text="Last name" />
+                                    <Run Style="{StaticResource RequiredMark}" Text=" *" />
+                                </TextBlock>
+                                <TextBox
+                                    materialDesign:HintAssist.Hint="e.g. Mensah"
+                                    Style="{StaticResource FieldTextBox}"
+                                    Text="{Binding LastName, UpdateSourceTrigger=LostFocus, ValidatesOnDataErrors=True, NotifyOnValidationError=True}" />
+                            </StackPanel>
 
-                    <ComboBox
-                        x:Name="GenderComboBox"
-                        Height="40"
-                        Padding="5,0,10,0"
-                        HorizontalContentAlignment="Stretch"
-                        materialDesign:HintAssist.Hint="Choose gender"
-                        PreviewMouseWheel="ComboBox_PreviewMouseWheel"
-                        SelectedValue="{Binding Gender, UpdateSourceTrigger=PropertyChanged, ValidatesOnDataErrors=True, NotifyOnValidationError=True}"
-                        Style="{StaticResource MaterialDesignOutlinedComboBox}" />
-                </StackPanel>
+                            <StackPanel Grid.Row="1" Grid.Column="0" Margin="0,0,0,16">
+                                <TextBlock
+                                    Margin="0,0,0,6"
+                                    Style="{StaticResource FieldLabel}"
+                                    Text="Other names" />
+                                <TextBox
+                                    materialDesign:HintAssist.Hint="Optional"
+                                    Style="{StaticResource FieldTextBox}"
+                                    Text="{Binding OtherNames, UpdateSourceTrigger=LostFocus, ValidatesOnDataErrors=True, NotifyOnValidationError=True}" />
+                            </StackPanel>
 
-                <!--  Phone Number  -->
-                <StackPanel
-                    Grid.Row="2"
-                    Grid.Column="0"
-                    Margin="10">
-                    <TextBlock
-                        Margin="0,0,0,5"
-                        FontWeight="SemiBold"
-                        Foreground="{DynamicResource MaterialDesignBody}">
-                        <Run Text="Phone number:" />
-                        <Run Foreground="Red" Text="*" />
-                    </TextBlock>
+                            <StackPanel Grid.Row="1" Grid.Column="2" Margin="0,0,0,16">
+                                <TextBlock Margin="0,0,0,6" Style="{StaticResource FieldLabel}">
+                                    <Run Text="Gender" />
+                                    <Run Style="{StaticResource RequiredMark}" Text=" *" />
+                                </TextBlock>
+                                <ComboBox
+                                    x:Name="GenderComboBox"
+                                    PreviewMouseWheel="ComboBox_PreviewMouseWheel"
+                                    SelectedValue="{Binding Gender, UpdateSourceTrigger=LostFocus, ValidatesOnDataErrors=True, NotifyOnValidationError=True}"
+                                    Style="{StaticResource FieldComboBox}" />
+                            </StackPanel>
 
-                    <TextBox
-                        materialDesign:HintAssist.Hint="Enter phone number"
-                        Style="{StaticResource MaterialDesignOutlinedTextBox}"
-                        Text="{Binding PhoneNumber, UpdateSourceTrigger=PropertyChanged, ValidatesOnDataErrors=True, NotifyOnValidationError=True}" />
-                </StackPanel>
+                            <StackPanel Grid.Row="2" Grid.Column="0" Margin="0,0,0,16">
+                                <TextBlock Margin="0,0,0,6" Style="{StaticResource FieldLabel}">
+                                    <Run Text="Date of birth" />
+                                    <Run Style="{StaticResource RequiredMark}" Text=" *" />
+                                </TextBlock>
+                                <DatePicker
+                                    x:Name="DateOfBirthPicker"
+                                    SelectedDate="{Binding DateOfBirth, UpdateSourceTrigger=LostFocus, ValidatesOnDataErrors=True, NotifyOnValidationError=True}"
+                                    Style="{StaticResource FieldDatePicker}" />
+                            </StackPanel>
 
-                <!--  Email  -->
-                <StackPanel
-                    Grid.Row="2"
-                    Grid.Column="1"
-                    Margin="10">
-                    <TextBlock
-                        Margin="0,0,0,5"
-                        FontWeight="SemiBold"
-                        Foreground="{DynamicResource MaterialDesignBody}"
-                        Text="Email:" />
-                    <TextBox
-                        materialDesign:HintAssist.Hint="Enter email"
-                        Style="{StaticResource MaterialDesignOutlinedTextBox}"
-                        Text="{Binding Email, UpdateSourceTrigger=PropertyChanged, ValidatesOnDataErrors=True, NotifyOnValidationError=True}" />
-                </StackPanel>
+                            <StackPanel Grid.Row="2" Grid.Column="2" Margin="0,0,0,16">
+                                <TextBlock Margin="0,0,0,6" Style="{StaticResource FieldLabel}">
+                                    <Run Text="Nationality" />
+                                    <Run Style="{StaticResource RequiredMark}" Text=" *" />
+                                </TextBlock>
+                                <TextBox
+                                    materialDesign:HintAssist.Hint="e.g. Ghanaian"
+                                    Style="{StaticResource FieldTextBox}"
+                                    Text="{Binding Nationality, UpdateSourceTrigger=LostFocus, ValidatesOnDataErrors=True, NotifyOnValidationError=True}" />
+                            </StackPanel>
 
-                <!--  Date of Birth  -->
-                <StackPanel
-                    Grid.Row="3"
-                    Grid.Column="0"
-                    Margin="10">
-                    <TextBlock FontWeight="SemiBold" Foreground="{DynamicResource MaterialDesignBody}">
-                        <Run Text="Date of birth:" />
-                        <Run Foreground="Red" Text="*" />
-                    </TextBlock>
+                            <StackPanel Grid.Row="3" Grid.Column="0" Margin="0,0,0,16">
+                                <TextBlock Margin="0,0,0,6" Style="{StaticResource FieldLabel}">
+                                    <Run Text="Marital status" />
+                                    <Run Style="{StaticResource RequiredMark}" Text=" *" />
+                                </TextBlock>
+                                <ComboBox
+                                    x:Name="MaritalStatusComboBox"
+                                    PreviewMouseWheel="ComboBox_PreviewMouseWheel"
+                                    SelectedValue="{Binding maritalStatus, UpdateSourceTrigger=LostFocus, ValidatesOnDataErrors=True, NotifyOnValidationError=True}"
+                                    SelectionChanged="MaritalStatus_Married"
+                                    Style="{StaticResource FieldComboBox}" />
+                            </StackPanel>
 
-                    <DatePicker
-                        x:Name="DateOfBirthPicker"
-                        materialDesign:HintAssist.Hint="Select date of birth"
-                        SelectedDate="{Binding DateOfBirth, UpdateSourceTrigger=PropertyChanged, ValidatesOnDataErrors=True, NotifyOnValidationError=True}"
-                        Style="{StaticResource MaterialDesignOutlinedDatePicker}" />
-                </StackPanel>
+                            <StackPanel Grid.Row="3" Grid.Column="2" Margin="0,0,0,16">
+                                <TextBlock Margin="0,0,0,6" Style="{StaticResource FieldLabel}">
+                                    <Run Text="Occupation" />
+                                    <Run Style="{StaticResource RequiredMark}" Text=" *" />
+                                </TextBlock>
+                                <ComboBox
+                                    x:Name="OccupationTypeComboBox"
+                                    PreviewMouseWheel="ComboBox_PreviewMouseWheel"
+                                    SelectedValue="{Binding occupationType, UpdateSourceTrigger=LostFocus, ValidatesOnDataErrors=True, NotifyOnValidationError=True}"
+                                    Style="{StaticResource FieldComboBox}" />
+                            </StackPanel>
 
-                <!--  Nationality  -->
-                <StackPanel
-                    Grid.Row="3"
-                    Grid.Column="1"
-                    Margin="10">
-                    <TextBlock FontWeight="SemiBold" Foreground="{DynamicResource MaterialDesignBody}">
-                        <Run Text="Nationality:" />
-                        <Run Foreground="Red" Text="*" />
-                    </TextBlock>
-                    <TextBox
-                        materialDesign:HintAssist.Hint="Enter nationality"
-                        Style="{StaticResource MaterialDesignOutlinedTextBox}"
-                        Text="{Binding Nationality, UpdateSourceTrigger=PropertyChanged, ValidatesOnDataErrors=True, NotifyOnValidationError=True}" />
-                </StackPanel>
+                            <StackPanel Grid.Row="4" Grid.Column="0">
+                                <TextBlock
+                                    Margin="0,0,0,6"
+                                    Style="{StaticResource FieldLabel}"
+                                    Text="Occupation description" />
+                                <TextBox
+                                    materialDesign:HintAssist.Hint="What you do"
+                                    Style="{StaticResource FieldTextBox}"
+                                    Text="{Binding OccupationDescription, UpdateSourceTrigger=LostFocus, ValidatesOnDataErrors=True, NotifyOnValidationError=True}" />
+                            </StackPanel>
 
-                <!--  Marital Status  -->
-                <StackPanel
-                    Grid.Row="4"
-                    Grid.Column="0"
-                    Margin="10">
-                    <TextBlock
-                        Margin="0,0,0,5"
-                        FontWeight="SemiBold"
-                        Foreground="{DynamicResource MaterialDesignBody}">
-                        <Run Text="Marital status:" />
-                        <Run Foreground="Red" Text="*" />
-                    </TextBlock>
-                    <ComboBox
-                        x:Name="MaritalStatusComboBox"
-                        Height="40"
-                        Margin="0,0,0,20"
-                        Padding="5,0,10,0"
-                        HorizontalContentAlignment="Stretch"
-                        materialDesign:HintAssist.Hint="Choose marital status"
-                        PreviewMouseWheel="ComboBox_PreviewMouseWheel"
-                        SelectedValue="{Binding maritalStatus, UpdateSourceTrigger=PropertyChanged, ValidatesOnDataErrors=True, NotifyOnValidationError=True}"
-                        SelectionChanged="MaritalStatus_Married"
-                        Style="{StaticResource MaterialDesignOutlinedComboBox}" />
-                    <TextBox
-                        x:Name="SpouseNameTextBox"
-                        Margin="0,0,0,5"
-                        materialDesign:HintAssist.Hint="Enter name of spouse"
-                        Style="{StaticResource MaterialDesignOutlinedTextBox}"
-                        Text="{Binding SpouseName, UpdateSourceTrigger=PropertyChanged, ValidatesOnDataErrors=True, NotifyOnValidationError=True}"
-                        Visibility="Collapsed" />
-                    <TextBox
-                        x:Name="SpouseContactTextBox"
-                        Margin="0,18,0,5"
-                        materialDesign:HintAssist.Hint="Enter contact of spouse"
-                        Style="{StaticResource MaterialDesignOutlinedTextBox}"
-                        Text="{Binding SpouseContact, UpdateSourceTrigger=PropertyChanged, ValidatesOnDataErrors=True, NotifyOnValidationError=True}"
-                        Visibility="Collapsed" />
+                            <StackPanel Grid.Row="4" Grid.Column="2">
+                                <TextBlock Margin="0,0,0,6" Style="{StaticResource FieldLabel}">
+                                    <Run Text="Education" />
+                                    <Run Style="{StaticResource RequiredMark}" Text=" *" />
+                                </TextBlock>
+                                <ComboBox
+                                    x:Name="EducationComboBox"
+                                    PreviewMouseWheel="ComboBox_PreviewMouseWheel"
+                                    SelectedValue="{Binding educationalLevel, UpdateSourceTrigger=LostFocus, ValidatesOnDataErrors=True, NotifyOnValidationError=True}"
+                                    Style="{StaticResource FieldComboBox}" />
+                            </StackPanel>
+                        </Grid>
+                    </StackPanel>
+                </Border>
 
-                </StackPanel>
+                <Border Margin="0,0,0,16" Style="{StaticResource AppCard}">
+                    <StackPanel>
+                        <TextBlock
+                            Margin="0,0,0,16"
+                            Style="{StaticResource SectionTitle}"
+                            Text="Contact and address" />
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="16" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
 
-                <!--  Occupation  -->
-                <StackPanel
-                    Grid.Row="4"
-                    Grid.Column="1"
-                    Margin="10">
-                    <TextBlock
-                        Margin="0,0,0,5"
-                        FontWeight="SemiBold"
-                        Foreground="{DynamicResource MaterialDesignBody}">
-                        <Run Text="Occupation:" />
-                        <Run Foreground="Red" Text="*" />
-                    </TextBlock>
-                    <ComboBox
-                        x:Name="OccupationTypeComboBox"
-                        Height="40"
-                        Padding="5,0,10,0"
-                        HorizontalContentAlignment="Stretch"
-                        materialDesign:HintAssist.Hint="Choose occupation"
-                        PreviewMouseWheel="ComboBox_PreviewMouseWheel"
-                        SelectedValue="{Binding occupationType, UpdateSourceTrigger=PropertyChanged, ValidatesOnDataErrors=True, NotifyOnValidationError=True}"
-                        Style="{StaticResource MaterialDesignOutlinedComboBox}" />
-                    <TextBlock
-                        Margin="0,23,0,5"
-                        FontWeight="SemiBold"
-                        Foreground="{DynamicResource MaterialDesignBody}">
-                        <Run Text="Occupation description:" />
-                        <!--<Run Foreground="Red" Text="*" />-->
-                    </TextBlock>
-                    <TextBox
-                        materialDesign:HintAssist.Hint="Describe occupation"
-                        Style="{StaticResource MaterialDesignOutlinedTextBox}"
-                        Text="{Binding OccupationDescription, UpdateSourceTrigger=PropertyChanged, ValidatesOnDataErrors=True, NotifyOnValidationError=True}" />
+                            <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,0,16">
+                                <TextBlock Margin="0,0,0,6" Style="{StaticResource FieldLabel}">
+                                    <Run Text="Phone number" />
+                                    <Run Style="{StaticResource RequiredMark}" Text=" *" />
+                                </TextBlock>
+                                <TextBox
+                                    materialDesign:HintAssist.Hint="10 digits"
+                                    Style="{StaticResource FieldTextBox}"
+                                    Text="{Binding PhoneNumber, UpdateSourceTrigger=LostFocus, ValidatesOnDataErrors=True, NotifyOnValidationError=True}" />
+                            </StackPanel>
 
-                </StackPanel>
+                            <StackPanel Grid.Row="0" Grid.Column="2" Margin="0,0,0,16">
+                                <TextBlock
+                                    Margin="0,0,0,6"
+                                    Style="{StaticResource FieldLabel}"
+                                    Text="Email" />
+                                <TextBox
+                                    materialDesign:HintAssist.Hint="name@example.com"
+                                    Style="{StaticResource FieldTextBox}"
+                                    Text="{Binding Email, UpdateSourceTrigger=LostFocus, ValidatesOnDataErrors=True, NotifyOnValidationError=True}" />
+                            </StackPanel>
 
-                <!--  Occupation description  -->
-                <!--
-                <StackPanel
-                    Grid.Row="5"
-                    Grid.Column="0"
-                    Margin="10">
-                    <TextBlock
-                        Margin="0,0,0,5"
-                        FontWeight="SemiBold"
-                        Foreground="{DynamicResource MaterialDesignBody}">
-                        <Run Text="Occupation description:" />
-                -->
-                <!--<Run Foreground="Red" Text="*" />-->
-                <!--
-                    </TextBlock>
-                    <TextBox
-                        materialDesign:HintAssist.Hint="Describe occupation"
-                        Style="{StaticResource MaterialDesignOutlinedTextBox}"
-                        Text="{Binding OccupationDescription, UpdateSourceTrigger=PropertyChanged, ValidatesOnDataErrors=True, NotifyOnValidationError=True}" />
-                </StackPanel>-->
+                            <StackPanel Grid.Row="1" Grid.Column="0">
+                                <TextBlock Margin="0,0,0,6" Style="{StaticResource FieldLabel}">
+                                    <Run Text="Address" />
+                                    <Run Style="{StaticResource RequiredMark}" Text=" *" />
+                                </TextBlock>
+                                <TextBox
+                                    materialDesign:HintAssist.Hint="House and street"
+                                    Style="{StaticResource FieldTextBox}"
+                                    Text="{Binding Address, UpdateSourceTrigger=LostFocus, ValidatesOnDataErrors=True, NotifyOnValidationError=True}" />
+                            </StackPanel>
 
-                <!--  Address  -->
-                <StackPanel
-                    Grid.Row="5"
-                    Grid.Column="0"
-                    Margin="10">
-                    <TextBlock
-                        Margin="0,0,0,5"
-                        FontWeight="SemiBold"
-                        Foreground="{DynamicResource MaterialDesignBody}">
-                        <Run Text="Address:" />
-                        <Run Foreground="Red" Text="*" />
-                    </TextBlock>
-                    <TextBox
-                        materialDesign:HintAssist.Hint="Enter house address"
-                        Style="{StaticResource MaterialDesignOutlinedTextBox}"
-                        Text="{Binding Address, UpdateSourceTrigger=PropertyChanged, ValidatesOnDataErrors=True, NotifyOnValidationError=True}" />
-                </StackPanel>
+                            <StackPanel Grid.Row="1" Grid.Column="2">
+                                <TextBlock
+                                    Margin="0,0,0,6"
+                                    Style="{StaticResource FieldLabel}"
+                                    Text="Location" />
+                                <TextBox
+                                    materialDesign:HintAssist.Hint="Area or town"
+                                    Style="{StaticResource FieldTextBox}"
+                                    Text="{Binding Location, UpdateSourceTrigger=LostFocus, ValidatesOnDataErrors=True, NotifyOnValidationError=True}" />
+                            </StackPanel>
+                        </Grid>
+                    </StackPanel>
+                </Border>
 
-                <!--  Location  -->
-                <StackPanel
-                    Grid.Row="5"
-                    Grid.Column="1"
-                    Margin="10">
-                    <TextBlock
-                        Margin="0,0,0,5"
-                        FontWeight="SemiBold"
-                        Foreground="{DynamicResource MaterialDesignBody}">
-                        <Run Text="Location:" />
-                        <!--  <Run Foreground="Red" Text="*"  -->
+                <Border Margin="0,0,0,16" Style="{StaticResource AppCard}">
+                    <StackPanel>
+                        <TextBlock
+                            Margin="0,0,0,16"
+                            Style="{StaticResource SectionTitle}"
+                            Text="Church and baptism" />
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="16" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
 
-                    </TextBlock>
-                    <TextBox
-                        materialDesign:HintAssist.Hint="Enter area or town you reside at"
-                        Style="{StaticResource MaterialDesignOutlinedTextBox}"
-                        Text="{Binding Location, UpdateSourceTrigger=PropertyChanged, ValidatesOnDataErrors=True, NotifyOnValidationError=True}" />
-                </StackPanel>
+                            <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,0,16">
+                                <TextBlock
+                                    Margin="0,0,0,6"
+                                    Style="{StaticResource FieldLabel}"
+                                    Text="Zone" />
+                                <ComboBox
+                                    x:Name="ZoneComboBox"
+                                    PreviewMouseWheel="ComboBox_PreviewMouseWheel"
+                                    SelectedValue="{Binding zone, UpdateSourceTrigger=LostFocus, ValidatesOnDataErrors=True, NotifyOnValidationError=True}"
+                                    Style="{StaticResource FieldComboBox}" />
+                            </StackPanel>
 
-                <!--  Mother's name  -->
-                <StackPanel
-                    Grid.Row="6"
-                    Grid.Column="0"
-                    Margin="10">
-                    <TextBlock
-                        Margin="0,0,0,5"
-                        FontWeight="SemiBold"
-                        Foreground="{DynamicResource MaterialDesignBody}">
-                        <Run Text="Mother's name:" />
-                        <!--  <Run Foreground="Red" Text="*"  -->
+                            <StackPanel Grid.Row="0" Grid.Column="2" Margin="0,0,0,16">
+                                <TextBlock
+                                    Margin="0,0,0,6"
+                                    Style="{StaticResource FieldLabel}"
+                                    Text="Previous congregation" />
+                                <TextBox
+                                    materialDesign:HintAssist.Hint="Previous church"
+                                    Style="{StaticResource FieldTextBox}"
+                                    Text="{Binding PreviousCongregation, UpdateSourceTrigger=LostFocus, ValidatesOnDataErrors=True, NotifyOnValidationError=True}" />
+                            </StackPanel>
 
-                    </TextBlock>
-                    <TextBox
-                        materialDesign:HintAssist.Hint="Enter mother's name"
-                        Style="{StaticResource MaterialDesignOutlinedTextBox}"
-                        Text="{Binding MotherName, UpdateSourceTrigger=PropertyChanged, ValidatesOnDataErrors=True, NotifyOnValidationError=True}" />
-                </StackPanel>
+                            <CheckBox
+                                x:Name="IsBaptizedCheckBox"
+                                Grid.Row="1"
+                                Grid.Column="0"
+                                Grid.ColumnSpan="3"
+                                Margin="0,0,0,16"
+                                Checked="IsBaptizedCheckBox_Checked"
+                                Content="Baptized"
+                                IsChecked="{Binding IsBaptized, UpdateSourceTrigger=PropertyChanged}"
+                                Unchecked="IsBaptizedCheckBox_Unchecked" />
 
-                <!--  Mother's contact  -->
-                <StackPanel
-                    Grid.Row="6"
-                    Grid.Column="1"
-                    Margin="10">
-                    <TextBlock
-                        Margin="0,0,0,5"
-                        FontWeight="SemiBold"
-                        Foreground="{DynamicResource MaterialDesignBody}">
-                        <Run Text="Mother's contact:" />
-                        <!--  <Run Foreground="Red" Text="*"  -->
+                            <StackPanel
+                                Grid.Row="2"
+                                Grid.Column="0"
+                                Visibility="{Binding Visibility, ElementName=BaptismDatePicker}">
+                                <TextBlock
+                                    Margin="0,0,0,6"
+                                    Style="{StaticResource FieldLabel}"
+                                    Text="Baptism date" />
+                                <DatePicker
+                                    x:Name="BaptismDatePicker"
+                                    SelectedDate="{Binding BaptismDate, UpdateSourceTrigger=LostFocus, ValidatesOnDataErrors=True, NotifyOnValidationError=True}"
+                                    Style="{StaticResource FieldDatePicker}"
+                                    Visibility="Collapsed" />
+                            </StackPanel>
 
-                    </TextBlock>
-                    <TextBox
-                        materialDesign:HintAssist.Hint="Enter mother's contact"
-                        Style="{StaticResource MaterialDesignOutlinedTextBox}"
-                        Text="{Binding MotherContact, UpdateSourceTrigger=PropertyChanged, ValidatesOnDataErrors=True, NotifyOnValidationError=True}" />
-                </StackPanel>
+                            <StackPanel
+                                Grid.Row="2"
+                                Grid.Column="2"
+                                Visibility="{Binding Visibility, ElementName=BaptismPlaceTextBox}">
+                                <TextBlock
+                                    Margin="0,0,0,6"
+                                    Style="{StaticResource FieldLabel}"
+                                    Text="Place of baptism" />
+                                <TextBox
+                                    x:Name="BaptismPlaceTextBox"
+                                    materialDesign:HintAssist.Hint="Church name"
+                                    Style="{StaticResource FieldTextBox}"
+                                    Text="{Binding PlaceOfBaptism, UpdateSourceTrigger=LostFocus, ValidatesOnDataErrors=True, NotifyOnValidationError=True}"
+                                    Visibility="Collapsed" />
+                            </StackPanel>
+                        </Grid>
+                    </StackPanel>
+                </Border>
 
-                <!--  Father's name  -->
-                <StackPanel
-                    Grid.Row="7"
-                    Grid.Column="0"
-                    Margin="10">
-                    <TextBlock
-                        Margin="0,0,0,5"
-                        FontWeight="SemiBold"
-                        Foreground="{DynamicResource MaterialDesignBody}">
-                        <Run Text="Father's name:" />
-                        <!--  <Run Foreground="Red" Text="*"  -->
+                <Border Margin="0,0,0,16" Style="{StaticResource AppCard}">
+                    <StackPanel>
+                        <TextBlock
+                            Margin="0,0,0,16"
+                            Style="{StaticResource SectionTitle}"
+                            Text="Family" />
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="16" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
 
-                    </TextBlock>
-                    <TextBox
-                        materialDesign:HintAssist.Hint="Enter father's name"
-                        Style="{StaticResource MaterialDesignOutlinedTextBox}"
-                        Text="{Binding FatherName, UpdateSourceTrigger=PropertyChanged, ValidatesOnDataErrors=True, NotifyOnValidationError=True}" />
-                </StackPanel>
+                            <StackPanel
+                                Grid.Row="0"
+                                Grid.Column="0"
+                                Margin="0,0,0,16"
+                                Visibility="{Binding Visibility, ElementName=SpouseNameTextBox}">
+                                <TextBlock
+                                    Margin="0,0,0,6"
+                                    Style="{StaticResource FieldLabel}"
+                                    Text="Spouse name" />
+                                <TextBox
+                                    x:Name="SpouseNameTextBox"
+                                    materialDesign:HintAssist.Hint="Full name"
+                                    Style="{StaticResource FieldTextBox}"
+                                    Text="{Binding SpouseName, UpdateSourceTrigger=LostFocus, ValidatesOnDataErrors=True, NotifyOnValidationError=True}"
+                                    Visibility="Collapsed" />
+                            </StackPanel>
 
-                <!--  Father's contact  -->
-                <StackPanel
-                    Grid.Row="7"
-                    Grid.Column="1"
-                    Margin="10">
-                    <TextBlock
-                        Margin="0,0,0,5"
-                        FontWeight="SemiBold"
-                        Foreground="{DynamicResource MaterialDesignBody}">
-                        <Run Text="Father's contact:" />
-                        <!--  <Run Foreground="Red" Text="*"  -->
+                            <StackPanel
+                                Grid.Row="0"
+                                Grid.Column="2"
+                                Margin="0,0,0,16"
+                                Visibility="{Binding Visibility, ElementName=SpouseContactTextBox}">
+                                <TextBlock
+                                    Margin="0,0,0,6"
+                                    Style="{StaticResource FieldLabel}"
+                                    Text="Spouse contact" />
+                                <TextBox
+                                    x:Name="SpouseContactTextBox"
+                                    materialDesign:HintAssist.Hint="10 digits"
+                                    Style="{StaticResource FieldTextBox}"
+                                    Text="{Binding SpouseContact, UpdateSourceTrigger=LostFocus, ValidatesOnDataErrors=True, NotifyOnValidationError=True}"
+                                    Visibility="Collapsed" />
+                            </StackPanel>
 
-                    </TextBlock>
-                    <TextBox
-                        materialDesign:HintAssist.Hint="Enter father's contact"
-                        Style="{StaticResource MaterialDesignOutlinedTextBox}"
-                        Text="{Binding FatherContact, UpdateSourceTrigger=PropertyChanged, ValidatesOnDataErrors=True, NotifyOnValidationError=True}" />
-                </StackPanel>
+                            <StackPanel Grid.Row="1" Grid.Column="0" Margin="0,0,0,16">
+                                <TextBlock
+                                    Margin="0,0,0,6"
+                                    Style="{StaticResource FieldLabel}"
+                                    Text="Mother's name" />
+                                <TextBox
+                                    materialDesign:HintAssist.Hint="Full name"
+                                    Style="{StaticResource FieldTextBox}"
+                                    Text="{Binding MotherName, UpdateSourceTrigger=LostFocus, ValidatesOnDataErrors=True, NotifyOnValidationError=True}" />
+                            </StackPanel>
 
-                <!--  Next Of Kin name  -->
-                <StackPanel
-                    Grid.Row="8"
-                    Grid.Column="0"
-                    Margin="10">
-                    <TextBlock
-                        Margin="0,0,0,5"
-                        FontWeight="SemiBold"
-                        Foreground="{DynamicResource MaterialDesignBody}">
-                        <Run Text="Next of Kin name:" />
-                        <Run Foreground="Red" Text="*" />
-                    </TextBlock>
-                    <TextBox
-                        materialDesign:HintAssist.Hint="Enter name of next of kin"
-                        Style="{StaticResource MaterialDesignOutlinedTextBox}"
-                        Text="{Binding NextOfKinName, UpdateSourceTrigger=PropertyChanged, ValidatesOnDataErrors=True, NotifyOnValidationError=True}" />
-                </StackPanel>
+                            <StackPanel Grid.Row="1" Grid.Column="2" Margin="0,0,0,16">
+                                <TextBlock
+                                    Margin="0,0,0,6"
+                                    Style="{StaticResource FieldLabel}"
+                                    Text="Mother's contact" />
+                                <TextBox
+                                    materialDesign:HintAssist.Hint="10 digits"
+                                    Style="{StaticResource FieldTextBox}"
+                                    Text="{Binding MotherContact, UpdateSourceTrigger=LostFocus, ValidatesOnDataErrors=True, NotifyOnValidationError=True}" />
+                            </StackPanel>
 
-                <!--  Next Of Kin contact  -->
-                <StackPanel
-                    Grid.Row="8"
-                    Grid.Column="1"
-                    Margin="10">
-                    <TextBlock
-                        Margin="0,0,0,5"
-                        FontWeight="SemiBold"
-                        Foreground="{DynamicResource MaterialDesignBody}">
-                        <Run Text="Next of Kin contact:" />
-                        <Run Foreground="Red" Text="*" />
-                    </TextBlock>
-                    <TextBox
-                        materialDesign:HintAssist.Hint="Enter contact of next of Kin"
-                        Style="{StaticResource MaterialDesignOutlinedTextBox}"
-                        Text="{Binding NextOfKinContact, UpdateSourceTrigger=PropertyChanged, ValidatesOnDataErrors=True, NotifyOnValidationError=True}" />
-                </StackPanel>
+                            <StackPanel Grid.Row="2" Grid.Column="0" Margin="0,0,0,16">
+                                <TextBlock
+                                    Margin="0,0,0,6"
+                                    Style="{StaticResource FieldLabel}"
+                                    Text="Father's name" />
+                                <TextBox
+                                    materialDesign:HintAssist.Hint="Full name"
+                                    Style="{StaticResource FieldTextBox}"
+                                    Text="{Binding FatherName, UpdateSourceTrigger=LostFocus, ValidatesOnDataErrors=True, NotifyOnValidationError=True}" />
+                            </StackPanel>
 
-                <!--  Previous Congregation  -->
-                <StackPanel
-                    Grid.Row="9"
-                    Grid.Column="0"
-                    Margin="10">
-                    <TextBlock
-                        Margin="0,0,0,5"
-                        FontWeight="SemiBold"
-                        Foreground="{DynamicResource MaterialDesignBody}"
-                        Text="Previous Congregation:" />
-                    <TextBox
-                        materialDesign:HintAssist.Hint="Enter previous congregation"
-                        Style="{StaticResource MaterialDesignOutlinedTextBox}"
-                        Text="{Binding PreviousCongregation, UpdateSourceTrigger=PropertyChanged, ValidatesOnDataErrors=True, NotifyOnValidationError=True}" />
-                </StackPanel>
+                            <StackPanel Grid.Row="2" Grid.Column="2" Margin="0,0,0,16">
+                                <TextBlock
+                                    Margin="0,0,0,6"
+                                    Style="{StaticResource FieldLabel}"
+                                    Text="Father's contact" />
+                                <TextBox
+                                    materialDesign:HintAssist.Hint="10 digits"
+                                    Style="{StaticResource FieldTextBox}"
+                                    Text="{Binding FatherContact, UpdateSourceTrigger=LostFocus, ValidatesOnDataErrors=True, NotifyOnValidationError=True}" />
+                            </StackPanel>
 
-                <!--  Zone  -->
-                <StackPanel
-                    Grid.Row="9"
-                    Grid.Column="1"
-                    Margin="10">
-                    <TextBlock
-                        Margin="0,0,0,5"
-                        FontWeight="SemiBold"
-                        Foreground="{DynamicResource MaterialDesignBody}">
-                        <Run Text="Zone:" />
-                        <!--<Run Foreground="Red" Text="*" />-->
-                    </TextBlock>
+                            <StackPanel Grid.Row="3" Grid.Column="0" Margin="0,0,0,16">
+                                <TextBlock Margin="0,0,0,6" Style="{StaticResource FieldLabel}">
+                                    <Run Text="Next of kin name" />
+                                    <Run Style="{StaticResource RequiredMark}" Text=" *" />
+                                </TextBlock>
+                                <TextBox
+                                    materialDesign:HintAssist.Hint="Full name"
+                                    Style="{StaticResource FieldTextBox}"
+                                    Text="{Binding NextOfKinName, UpdateSourceTrigger=LostFocus, ValidatesOnDataErrors=True, NotifyOnValidationError=True}" />
+                            </StackPanel>
 
-                    <ComboBox
-                        x:Name="ZoneComboBox"
-                        Height="40"
-                        Padding="5,0,10,0"
-                        HorizontalContentAlignment="Stretch"
-                        materialDesign:HintAssist.Hint="Choose zone"
-                        PreviewMouseWheel="ComboBox_PreviewMouseWheel"
-                        SelectedValue="{Binding zone, UpdateSourceTrigger=PropertyChanged, ValidatesOnDataErrors=True, NotifyOnValidationError=True}"
-                        Style="{StaticResource MaterialDesignOutlinedComboBox}" />
-                </StackPanel>
+                            <StackPanel Grid.Row="3" Grid.Column="2" Margin="0,0,0,16">
+                                <TextBlock Margin="0,0,0,6" Style="{StaticResource FieldLabel}">
+                                    <Run Text="Next of kin contact" />
+                                    <Run Style="{StaticResource RequiredMark}" Text=" *" />
+                                </TextBlock>
+                                <TextBox
+                                    materialDesign:HintAssist.Hint="10 digits"
+                                    Style="{StaticResource FieldTextBox}"
+                                    Text="{Binding NextOfKinContact, UpdateSourceTrigger=LostFocus, ValidatesOnDataErrors=True, NotifyOnValidationError=True}" />
+                            </StackPanel>
 
-                <!--  Hometown  -->
-                <StackPanel
-                    Grid.Row="10"
-                    Grid.Column="0"
-                    Margin="10">
-                    <TextBlock
-                        Margin="0,0,0,5"
-                        FontWeight="SemiBold"
-                        Foreground="{DynamicResource MaterialDesignBody}"
-                        Text="Hometown:" />
-                    <TextBox
-                        materialDesign:HintAssist.Hint="Enter hometown"
-                        Style="{StaticResource MaterialDesignOutlinedTextBox}"
-                        Text="{Binding Hometown, UpdateSourceTrigger=PropertyChanged, ValidatesOnDataErrors=True, NotifyOnValidationError=True}" />
-                </StackPanel>
+                            <CheckBox
+                                x:Name="FamilyMemberCheckBox"
+                                Grid.Row="4"
+                                Grid.Column="0"
+                                Grid.ColumnSpan="3"
+                                Margin="0,0,0,16"
+                                Checked="FamilyMemberCheckBox_Checked"
+                                Content="Family in church"
+                                IsChecked="{Binding HasFamilyMemberInChurch, UpdateSourceTrigger=PropertyChanged, ValidatesOnDataErrors=True, NotifyOnValidationError=True}"
+                                Unchecked="FamilyMemberCheckBox_Unchecked" />
 
-                <!--  Skills  -->
-                <StackPanel
-                    Grid.Row="10"
-                    Grid.Column="1"
-                    Margin="10">
-                    <TextBlock
-                        Margin="0,0,0,5"
-                        FontWeight="SemiBold"
-                        Foreground="{DynamicResource MaterialDesignBody}"
-                        Text="Skills:" />
-                    <TextBox
-                        materialDesign:HintAssist.Hint="Enter what you can do in church"
-                        Style="{StaticResource MaterialDesignOutlinedTextBox}"
-                        Text="{Binding Skills, UpdateSourceTrigger=PropertyChanged, ValidatesOnDataErrors=True, NotifyOnValidationError=True}" />
-                </StackPanel>
+                            <StackPanel
+                                Grid.Row="5"
+                                Grid.Column="0"
+                                Visibility="{Binding Visibility, ElementName=FamilyMemberNameTextBox}">
+                                <TextBlock
+                                    Margin="0,0,0,6"
+                                    Style="{StaticResource FieldLabel}"
+                                    Text="Family member name" />
+                                <TextBox
+                                    x:Name="FamilyMemberNameTextBox"
+                                    materialDesign:HintAssist.Hint="Full name"
+                                    Style="{StaticResource FieldTextBox}"
+                                    Text="{Binding FamilyMemberName, UpdateSourceTrigger=LostFocus, ValidatesOnDataErrors=True, NotifyOnValidationError=True}"
+                                    Visibility="Collapsed" />
+                            </StackPanel>
 
-                <!--  Family Member Section  -->
-                <StackPanel
-                    Grid.Row="11"
-                    Grid.Column="0"
-                    Margin="10">
-                    <CheckBox
-                        x:Name="FamilyMemberCheckBox"
-                        Margin="0,0,0,5"
-                        Checked="FamilyMemberCheckBox_Checked"
-                        Content="Has Family Member In Church"
-                        IsChecked="{Binding HasFamilyMemberInChurch, UpdateSourceTrigger=PropertyChanged, ValidatesOnDataErrors=True, NotifyOnValidationError=True}"
-                        Unchecked="FamilyMemberCheckBox_Unchecked" />
-                    <TextBox
-                        x:Name="FamilyMemberNameTextBox"
-                        Margin="0,0,0,5"
-                        materialDesign:HintAssist.Hint="Enter family member name"
-                        Style="{StaticResource MaterialDesignOutlinedTextBox}"
-                        Text="{Binding FamilyMemberName, UpdateSourceTrigger=PropertyChanged, ValidatesOnDataErrors=True, NotifyOnValidationError=True}"
-                        Visibility="Collapsed" />
-                    <TextBox
-                        x:Name="FamilyMemberContactTextBox"
-                        Margin="0,18,0,5"
-                        materialDesign:HintAssist.Hint="Enter family member contact"
-                        Style="{StaticResource MaterialDesignOutlinedTextBox}"
-                        Text="{Binding FamilyMemberContact, UpdateSourceTrigger=PropertyChanged, ValidatesOnDataErrors=True, NotifyOnValidationError=True}"
-                        Visibility="Collapsed" />
-                </StackPanel>
+                            <StackPanel
+                                Grid.Row="5"
+                                Grid.Column="2"
+                                Visibility="{Binding Visibility, ElementName=FamilyMemberContactTextBox}">
+                                <TextBlock
+                                    Margin="0,0,0,6"
+                                    Style="{StaticResource FieldLabel}"
+                                    Text="Family member contact" />
+                                <TextBox
+                                    x:Name="FamilyMemberContactTextBox"
+                                    materialDesign:HintAssist.Hint="10 digits"
+                                    Style="{StaticResource FieldTextBox}"
+                                    Text="{Binding FamilyMemberContact, UpdateSourceTrigger=LostFocus, ValidatesOnDataErrors=True, NotifyOnValidationError=True}"
+                                    Visibility="Collapsed" />
+                            </StackPanel>
+                        </Grid>
+                    </StackPanel>
+                </Border>
 
-                <!--  Baptism Section  -->
-                <StackPanel
-                    Grid.Row="11"
-                    Grid.Column="1"
-                    Margin="10">
-                    <CheckBox
-                        x:Name="IsBaptizedCheckBox"
-                        Margin="0,0,0,5"
-                        Checked="IsBaptizedCheckBox_Checked"
-                        Content="Is Baptized"
-                        IsChecked="{Binding IsBaptized}"
-                        Unchecked="IsBaptizedCheckBox_Unchecked" />
-                    <DatePicker
-                        x:Name="BaptismDatePicker"
-                        materialDesign:HintAssist.Hint="Choose baptism date"
-                        SelectedDate="{Binding BaptismDate, UpdateSourceTrigger=PropertyChanged, ValidatesOnDataErrors=True, NotifyOnValidationError=True}"
-                        Style="{StaticResource MaterialDesignOutlinedDatePicker}"
-                        Visibility="Collapsed" />
+                <Border Style="{StaticResource AppCard}">
+                    <StackPanel>
+                        <TextBlock
+                            Margin="0,0,0,16"
+                            Style="{StaticResource SectionTitle}"
+                            Text="Other" />
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="16" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
 
-                    <TextBox
-                        x:Name="BaptismPlaceTextBox"
-                        Margin="0,23,0,5"
-                        materialDesign:HintAssist.Hint="Enter name of church you were baptized"
-                        Style="{StaticResource MaterialDesignOutlinedTextBox}"
-                        Text="{Binding PlaceOfBaptism, UpdateSourceTrigger=PropertyChanged, ValidatesOnDataErrors=True, NotifyOnValidationError=True}"
-                        Visibility="Collapsed" />
-                </StackPanel>
+                            <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,0,16">
+                                <TextBlock
+                                    Margin="0,0,0,6"
+                                    Style="{StaticResource FieldLabel}"
+                                    Text="Hometown" />
+                                <TextBox
+                                    materialDesign:HintAssist.Hint="e.g. Kumasi"
+                                    Style="{StaticResource FieldTextBox}"
+                                    Text="{Binding Hometown, UpdateSourceTrigger=LostFocus, ValidatesOnDataErrors=True, NotifyOnValidationError=True}" />
+                            </StackPanel>
 
-                <!--  Upload Picture Section  -->
-                <StackPanel
-                    Grid.Row="12"
-                    Grid.Column="0"
-                    Margin="10">
-                    <TextBlock
-                        Margin="0,0,0,5"
-                        FontWeight="SemiBold"
-                        Foreground="{DynamicResource MaterialDesignBody}"
-                        Text="Upload Picture:" />
-                    <Button
-                        Height="40"
-                        Background="{DynamicResource PrimaryHueMidBrush}"
-                        Click="UploadPicture_Click"
-                        Content="Select Picture"
-                        Foreground="White"
-                        Style="{StaticResource MaterialDesignRaisedButton}" />
-                    <TextBlock
-                        Margin="0,5,0,0"
-                        FontSize="12"
-                        Foreground="{DynamicResource MaterialDesignBodyLight}"
-                        Text="{Binding SelectedPicturePath, UpdateSourceTrigger=PropertyChanged, ValidatesOnDataErrors=True, NotifyOnValidationError=True}" />
+                            <StackPanel Grid.Row="0" Grid.Column="2" Margin="0,0,0,16">
+                                <TextBlock
+                                    Margin="0,0,0,6"
+                                    Style="{StaticResource FieldLabel}"
+                                    Text="Skills" />
+                                <TextBox
+                                    materialDesign:HintAssist.Hint="What you can do"
+                                    Style="{StaticResource FieldTextBox}"
+                                    Text="{Binding Skills, UpdateSourceTrigger=LostFocus, ValidatesOnDataErrors=True, NotifyOnValidationError=True}" />
+                            </StackPanel>
 
-                    <!--  Image Preview  -->
-                    <Border
-                        Width="150"
-                        Height="150"
-                        Margin="0,10,0,0"
-                        BorderBrush="{DynamicResource MaterialDesignDivider}"
-                        BorderThickness="1"
-                        CornerRadius="5">
-                        <Image x:Name="ImagePreview" Stretch="UniformToFill" />
-                    </Border>
-                </StackPanel>
-
-                <!--  Education Level  -->
-                <StackPanel
-                    Grid.Row="12"
-                    Grid.Column="1"
-                    Margin="10">
-                    <TextBlock
-                        Margin="0,0,0,5"
-                        FontWeight="SemiBold"
-                        Foreground="{DynamicResource MaterialDesignBody}">
-                        <Run Text="Education:" />
-                        <Run Foreground="Red" Text="*" />
-                    </TextBlock>
-                    <ComboBox
-                        x:Name="EducationComboBox"
-                        Height="40"
-                        Padding="5,0,10,0"
-                        HorizontalContentAlignment="Stretch"
-                        materialDesign:HintAssist.Hint="Choose education level"
-                        PreviewMouseWheel="ComboBox_PreviewMouseWheel"
-                        SelectedValue="{Binding educationalLevel, UpdateSourceTrigger=PropertyChanged, ValidatesOnDataErrors=True, NotifyOnValidationError=True}"
-                        Style="{StaticResource MaterialDesignOutlinedComboBox}" />
-
-                </StackPanel>
-
-
-            </Grid>
+                            <StackPanel
+                                Grid.Row="1"
+                                Grid.Column="0"
+                                Grid.ColumnSpan="3"
+                                Orientation="Horizontal">
+                                <Border
+                                    Width="96"
+                                    Height="96"
+                                    Background="{DynamicResource AppSurfaceVariantBrush}"
+                                    BorderBrush="{DynamicResource AppOutlineBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="48">
+                                    <Border CornerRadius="47" ClipToBounds="True">
+                                        <Image
+                                            x:Name="ImagePreview"
+                                            Width="96"
+                                            Height="96"
+                                            Stretch="UniformToFill">
+                                            <Image.Clip>
+                                                <EllipseGeometry
+                                                    Center="48,48"
+                                                    RadiusX="48"
+                                                    RadiusY="48" />
+                                            </Image.Clip>
+                                        </Image>
+                                    </Border>
+                                </Border>
+                                <StackPanel Margin="16,0,0,0" VerticalAlignment="Center">
+                                    <TextBlock
+                                        Margin="0,0,0,6"
+                                        Style="{StaticResource FieldLabel}"
+                                        Text="Photo" />
+                                    <TextBlock
+                                        x:Name="PhotoFileNameText"
+                                        Margin="0,0,0,8"
+                                        Style="{StaticResource Caption}"
+                                        TextTrimming="CharacterEllipsis"
+                                        Visibility="Collapsed" />
+                                    <StackPanel Orientation="Horizontal">
+                                        <Button
+                                            x:Name="ChoosePhotoButton"
+                                            Click="UploadPicture_Click"
+                                            Content="Choose photo"
+                                            Style="{StaticResource GhostButton}" />
+                                        <Button
+                                            x:Name="ChangePhotoButton"
+                                            Click="UploadPicture_Click"
+                                            Content="Change photo"
+                                            Style="{StaticResource GhostButton}"
+                                            Visibility="Collapsed" />
+                                        <Button
+                                            x:Name="RemovePhotoButton"
+                                            Margin="8,0,0,0"
+                                            Click="RemovePicture_Click"
+                                            Content="Remove"
+                                            Style="{StaticResource GhostButton}"
+                                            Visibility="Collapsed" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </StackPanel>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
         </ScrollViewer>
 
-        <StackPanel
+        <Border
             Grid.Row="2"
-            Margin="10"
-            HorizontalAlignment="Right"
-            Orientation="Horizontal">
-            <Button
-                Width="100"
-                Margin="5"
-                Click="Cancel_Click"
-                Content="Cancel"
-                Style="{StaticResource MaterialDesignOutlinedButton}" />
-            <Button
-                Width="100"
-                Margin="5"
-                Background="{DynamicResource PrimaryHueMidBrush}"
-                Click="SaveMember_Click"
-                Content="Save"
-                Foreground="White"
-                Style="{StaticResource MaterialDesignRaisedButton}" />
-        </StackPanel>
+            Margin="0,16,0,0"
+            Padding="0,16,0,0"
+            BorderBrush="{DynamicResource AppOutlineBrush}"
+            BorderThickness="0,1,0,0">
+            <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
+                <Button
+                    Margin="0,0,8,0"
+                    Click="Cancel_Click"
+                    Content="Cancel"
+                    Style="{StaticResource OutlinedButton}" />
+                <Button
+                    Click="SaveMember_Click"
+                    Content="Save member"
+                    Style="{StaticResource PrimaryButton}" />
+            </StackPanel>
+        </Border>
     </Grid>
 </UserControl>

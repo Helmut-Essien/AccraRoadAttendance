@@ -350,14 +350,29 @@ namespace AccraRoadAttendance.Services
                     if (onlineAttendance == null)
                     {
                         _logger.LogInformation("Adding new attendance {AttendanceId} to online DB", attendance.Id);
-                        _onlineContext.Attendances.Add(CloneAttendance(attendance));
+                        var newOnline = CloneAttendance(attendance);
+                        newOnline.AttendanceSyncStatus = true;
+                        _onlineContext.Attendances.Add(newOnline);
                     }
                     else if (onlineAttendance.AttendanceLastModified < attendance.AttendanceLastModified)
                     {
                         _logger.LogInformation("Updating existing online Attendance {AttendanceId}.", onlineAttendance.Id);
                         var values = CloneAttendance(attendance);
                         values.Id = onlineAttendance.Id;
+                        values.AttendanceSyncStatus = true;
                         _onlineContext.Entry(onlineAttendance).CurrentValues.SetValues(values);
+                    }
+                    else if (!attendance.AttendanceSyncStatus && AttendanceContentMatches(attendance, onlineAttendance))
+                    {
+                        // The online copy already has the same values; only the local sync flag is stale.
+                        // Adopt the online timestamp and mark the local row synced instead of reporting a
+                        // conflict that would repeat on every sync.
+                        _logger.LogInformation("Attendance {AttendanceId} already matches online; marking as synced locally.", attendance.Id);
+                        attendance.AttendanceLastModified = onlineAttendance.AttendanceLastModified;
+                        attendance.AttendanceSyncStatus = true;
+                        _localContext.SaveChanges();
+                        _onlineContext.ChangeTracker.Clear();
+                        continue;
                     }
                     else
                     {
@@ -413,14 +428,32 @@ namespace AccraRoadAttendance.Services
                         _logger.LogInformation(
                             "Adding new Summary {Date}-{Type} to online DB.",
                             summary.SummaryDate, summary.ServiceType);
-                        _onlineContext.ChurchAttendanceSummaries.Add(CloneSummary(summary));
+                        var newOnlineSummary = CloneSummary(summary);
+                        newOnlineSummary.SummarySyncStatus = true;
+                        _onlineContext.ChurchAttendanceSummaries.Add(newOnlineSummary);
                     }
                     else if (onlineSummary.SummaryLastModified < summary.SummaryLastModified)
                     {
                         _logger.LogInformation(
                             "Updating existing online Summary {Date}-{Type}.",
                             summary.SummaryDate, summary.ServiceType);
-                        _onlineContext.Entry(onlineSummary).CurrentValues.SetValues(CloneSummary(summary));
+                        var summaryValues = CloneSummary(summary);
+                        summaryValues.SummarySyncStatus = true;
+                        _onlineContext.Entry(onlineSummary).CurrentValues.SetValues(summaryValues);
+                    }
+                    else if (!summary.SummarySyncStatus && SummaryContentMatches(summary, onlineSummary))
+                    {
+                        // The online copy already has the same values; only the local sync flag is stale.
+                        // Adopt the online timestamp and mark the local row synced instead of reporting a
+                        // conflict that would repeat on every sync.
+                        _logger.LogInformation(
+                            "Summary {Date}-{Type} already matches online; marking as synced locally.",
+                            summary.SummaryDate, summary.ServiceType);
+                        summary.SummaryLastModified = onlineSummary.SummaryLastModified;
+                        summary.SummarySyncStatus = true;
+                        _localContext.SaveChanges();
+                        _onlineContext.ChangeTracker.Clear();
+                        continue;
                     }
                     else
                     {
@@ -529,7 +562,7 @@ namespace AccraRoadAttendance.Services
                             }
                             else
                             {
-                                MessageBox.Show($"Skipping member {onlineMember.Id} due to duplicate phone number {onlineMember.PhoneNumber}.");
+                                _logger.LogWarning("Skipped an online member because that phone number is already saved locally. Member id {MemberId}", onlineMember.Id);
                             }
                             //_localContext.Members.Add(onlineMember);
                             //_logger.LogInformation("After download, PicturePath: {PicturePath}", onlineMember.PicturePath);
@@ -694,6 +727,30 @@ namespace AccraRoadAttendance.Services
                 }
             }
         }
+
+        // Compares only synced data; timestamps and sync flags are handled by the caller.
+        private static bool AttendanceContentMatches(Attendance local, Attendance online) =>
+            local.MemberId == online.MemberId &&
+            local.ServiceDate == online.ServiceDate &&
+            local.ServiceType == online.ServiceType &&
+            local.Status == online.Status &&
+            local.Notes == online.Notes &&
+            local.RecordedAt == online.RecordedAt &&
+            local.RecordedByUserId == online.RecordedByUserId &&
+            local.LastModifiedByUserId == online.LastModifiedByUserId;
+
+        // Compares only synced data; timestamps and sync flags are handled by the caller.
+        private static bool SummaryContentMatches(ChurchAttendanceSummary local, ChurchAttendanceSummary online) =>
+            local.TotalPresent == online.TotalPresent &&
+            local.TotalMalePresent == online.TotalMalePresent &&
+            local.TotalFemalePresent == online.TotalFemalePresent &&
+            local.TotalMembers == online.TotalMembers &&
+            local.Visitors == online.Visitors &&
+            local.Children == online.Children &&
+            local.OfferingAmount == online.OfferingAmount &&
+            local.ServiceTheme == online.ServiceTheme &&
+            local.RecordedByUserId == online.RecordedByUserId &&
+            local.LastModifiedByUserId == online.LastModifiedByUserId;
 
         private static Attendance CloneAttendance(Attendance source) => new()
         {

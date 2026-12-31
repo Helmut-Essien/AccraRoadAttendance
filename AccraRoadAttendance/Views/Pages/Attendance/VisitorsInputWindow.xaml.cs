@@ -8,18 +8,25 @@ using System.Windows.Input;
 
 namespace AccraRoadAttendance.Views.Pages.Attendance
 {
-    public partial class VisitorsInputWindow : Window, INotifyPropertyChanged
+    public partial class VisitorsInputWindow : Window, INotifyPropertyChanged, IDataErrorInfo
     {
         private int _visitors;
         private int _children;
         private decimal _offeringAmount;
         private string _serviceTheme = string.Empty;
+        private string _visitorsText = "0";
+        private string _childrenText = "0";
+        private string _offeringText = "0.00";
 
         public VisitorsInputWindow()
         {
             InitializeComponent();
             DataContext = this;
-            Loaded += (_, _) => VisitorsTextBox.Focus();
+            Loaded += (_, _) =>
+            {
+                VisitorsTextBox.Focus();
+                VisitorsTextBox.SelectAll();
+            };
         }
 
         /// <summary>
@@ -29,7 +36,7 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
         public void SetRollSummary(int presentCount, int absentCount, int excusedCount, int totalActive)
         {
             RollSummaryText.Text =
-                $"Roll: {totalActive} active member{(totalActive == 1 ? "" : "s")} — " +
+                $"{totalActive} active member{(totalActive == 1 ? "" : "s")}: " +
                 $"{presentCount} Present, {absentCount} Absent, {excusedCount} Excused";
             RollCountsText.Text = "Every active member is saved with the status shown above.";
 
@@ -44,7 +51,7 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
             else
             {
                 NoPresentWarningBorder.Visibility = Visibility.Collapsed;
-                SaveButton.Content = "Save summary";
+                SaveButton.Content = "Save attendance";
             }
         }
 
@@ -56,6 +63,11 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
                 if (value < 0)
                     throw new ArgumentException("Visitors cannot be negative");
                 _visitors = value;
+                if (_visitorsText != value.ToString(CultureInfo.InvariantCulture))
+                {
+                    _visitorsText = value.ToString(CultureInfo.InvariantCulture);
+                    OnPropertyChanged(nameof(VisitorsText));
+                }
                 OnPropertyChanged(nameof(Visitors));
             }
         }
@@ -68,6 +80,11 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
                 if (value < 0)
                     throw new ArgumentException("Children cannot be negative");
                 _children = value;
+                if (_childrenText != value.ToString(CultureInfo.InvariantCulture))
+                {
+                    _childrenText = value.ToString(CultureInfo.InvariantCulture);
+                    OnPropertyChanged(nameof(ChildrenText));
+                }
                 OnPropertyChanged(nameof(Children));
             }
         }
@@ -80,7 +97,53 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
                 if (value < 0)
                     throw new ArgumentException("Offering amount cannot be negative");
                 _offeringAmount = value;
+                var formatted = value.ToString("0.##", CultureInfo.InvariantCulture);
+                if (_offeringText != formatted)
+                {
+                    _offeringText = formatted;
+                    OnPropertyChanged(nameof(OfferingText));
+                }
                 OnPropertyChanged(nameof(OfferingAmount));
+            }
+        }
+
+        // Text-backed bindings: allow blank (= 0) and report validation errors inline.
+        public string VisitorsText
+        {
+            get => _visitorsText;
+            set
+            {
+                var normalized = value ?? string.Empty;
+                if (_visitorsText == normalized)
+                    return;
+                _visitorsText = normalized;
+                OnPropertyChanged(nameof(VisitorsText));
+            }
+        }
+
+        public string ChildrenText
+        {
+            get => _childrenText;
+            set
+            {
+                var normalized = value ?? string.Empty;
+                if (_childrenText == normalized)
+                    return;
+                _childrenText = normalized;
+                OnPropertyChanged(nameof(ChildrenText));
+            }
+        }
+
+        public string OfferingText
+        {
+            get => _offeringText;
+            set
+            {
+                var normalized = value ?? string.Empty;
+                if (_offeringText == normalized)
+                    return;
+                _offeringText = normalized;
+                OnPropertyChanged(nameof(OfferingText));
             }
         }
 
@@ -103,6 +166,34 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
         }
 
+        public string Error => string.Empty;
+
+        public string this[string columnName] => columnName switch
+        {
+            nameof(VisitorsText) => ValidateNonNegativeInt(VisitorsText, "Visitors"),
+            nameof(ChildrenText) => ValidateNonNegativeInt(ChildrenText, "Children"),
+            nameof(OfferingText) => ValidateNonNegativeDecimal(OfferingText),
+            _ => string.Empty
+        };
+
+        private static string ValidateNonNegativeInt(string? text, string fieldName)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+                return string.Empty;
+            if (!int.TryParse(text.Trim(), NumberStyles.Integer, CultureInfo.CurrentCulture, out int value) || value < 0)
+                return $"{fieldName} must be a whole number of 0 or more.";
+            return string.Empty;
+        }
+
+        private static string ValidateNonNegativeDecimal(string? text)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+                return string.Empty;
+            if (!decimal.TryParse(text.Trim(), NumberStyles.Currency, CultureInfo.CurrentCulture, out decimal value) || value < 0)
+                return "Offering must be an amount of 0 or more.";
+            return string.Empty;
+        }
+
         private void IntegerValidationTextBox(object sender, TextCompositionEventArgs e)
         {
             var regex = new Regex("[^0-9]+");
@@ -118,31 +209,36 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
 
         private void SaveButton_Click(object sender, RoutedEventArgs e)
         {
-            try
-            {
-                this.Visitors = ParseNonNegativeInt(VisitorsTextBox.Text, "Visitors");
-                this.Children = ParseNonNegativeInt(ChildrenTextBox.Text, "Children");
-                this.OfferingAmount = ParseNonNegativeDecimal(OfferingTextBox.Text);
-                this.ServiceTheme = ThemeTextBox.Text.Trim();
+            // Commit the LostFocus bindings and surface every inline error at once.
+            VisitorsTextBox.GetBindingExpression(TextBox.TextProperty)?.UpdateSource();
+            ChildrenTextBox.GetBindingExpression(TextBox.TextProperty)?.UpdateSource();
+            OfferingTextBox.GetBindingExpression(TextBox.TextProperty)?.UpdateSource();
 
-                // Setting DialogResult closes a dialog shown with ShowDialog.
-                DialogResult = true;
-            }
-            catch (Exception ex)
+            if (Validation.GetHasError(VisitorsTextBox) || Validation.GetHasError(ChildrenTextBox) || Validation.GetHasError(OfferingTextBox))
             {
-                MessageBox.Show(
-                    $"Please fix the highlighted values.\n{ex.Message}",
-                    "Check service details",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Warning);
+                if (Validation.GetHasError(VisitorsTextBox))
+                    VisitorsTextBox.Focus();
+                else if (Validation.GetHasError(ChildrenTextBox))
+                    ChildrenTextBox.Focus();
+                else
+                    OfferingTextBox.Focus();
+                return;
             }
+
+            this.Visitors = ParseNonNegativeInt(VisitorsText, "Visitors");
+            this.Children = ParseNonNegativeInt(ChildrenText, "Children");
+            this.OfferingAmount = ParseNonNegativeDecimal(OfferingText);
+            this.ServiceTheme = ThemeTextBox.Text.Trim();
+
+            // Setting DialogResult closes a dialog shown with ShowDialog.
+            DialogResult = true;
         }
 
         private static int ParseNonNegativeInt(string? text, string fieldName)
         {
             if (string.IsNullOrWhiteSpace(text))
                 return 0;
-            if (!int.TryParse(text, out int value) || value < 0)
+            if (!int.TryParse(text.Trim(), NumberStyles.Integer, CultureInfo.CurrentCulture, out int value) || value < 0)
                 throw new ArgumentException($"{fieldName} must be a whole number of 0 or more.");
             return value;
         }
@@ -151,8 +247,8 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
         {
             if (string.IsNullOrWhiteSpace(text))
                 return 0;
-            if (!decimal.TryParse(text, NumberStyles.Currency, CultureInfo.CurrentCulture, out decimal value) || value < 0)
-                throw new ArgumentException("Offering amount must be 0 or more.");
+            if (!decimal.TryParse(text.Trim(), NumberStyles.Currency, CultureInfo.CurrentCulture, out decimal value) || value < 0)
+                throw new ArgumentException("Offering must be an amount of 0 or more.");
             return value;
         }
 
@@ -163,10 +259,14 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
 
         private void Window_KeyDown(object sender, KeyEventArgs e)
         {
-            if (e.Key == Key.Escape)
-            {
+            if (e.Key != Key.Escape)
+                return;
+
+            // The cancel button is IsCancel, so Escape may already have closed the dialog.
+            // Setting DialogResult again after ShowDialog has finished throws.
+            e.Handled = true;
+            if (DialogResult is null)
                 DialogResult = false;
-            }
         }
 
         private void Window_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
