@@ -858,3 +858,82 @@ Out of scope:
 ### Residual notes
 
 Status: COMPLETE WITH NOTES. Mandatory gates PASS. No open P0 or P1. The gallery process started and did not append to `crash.log`. Individual screens were not clicked through, and LocalDB was not exercised in this iteration.
+
+## Iteration 12 - RALPH balanced review of unpushed commit a3b5bcb on RuntimeUpgrade
+
+Snapshot before review:
+
+```
+a3b5bcb Restyle the app with shared theme tokens and close review defects.
+dfcb055 Record RALPH iteration 10 on the unpushed attendance slice
+?? UI_UX_IMPLEMENTATION_PLAN.md
+```
+
+Branch `RuntimeUpgrade` at `a3b5bcb`, ahead of `origin/RuntimeUpgrade` by 1. Slice: 55 files changed, 8762 insertions(+), 5776 deletions(-).
+
+### Discovery
+
+- Repo root: `C:\Users\helmu\Documents\My projects\AccraRoadAttendance`
+- Slice: single unpushed commit `a3b5bcb` (theme restyle, dialogs, converters, sync content-match, screen rewrites)
+- Build: `dotnet build AccraRoadAttendance.sln -c Release --nologo`
+- Test: `dotnet test AccraRoadAttendance.Tests/AccraRoadAttendance.Tests.csproj -c Release --nologo`
+- Lint and benchmark: none defined in repo (`accraroad-verify`)
+- Runtime: Windows, .NET SDK 11.0.101; `--ui-gallery` process smoke
+- Commit authorization: granted by this prompt
+- Pre-existing `UI_UX_IMPLEMENTATION_PLAN.md` left untracked and untouched
+
+### Pass ledger
+
+| Pass | State | Tools | Findings | Dismissals |
+| --- | --- | --- | --- | --- |
+| 1 Bugs | done | git show a3b5bcb, Read MarkAttendance/SyncService/MainWindow/ThemeService/ReportsPage | stale theme/status in `LoadAttendanceAsync` early return (`MarkAttendance.xaml.cs:707-722`) | Sync `ChangeTracker.Clear` follows per-row `SaveChanges` (`SyncService.cs:350-470`); exit/logout set `_allowClose` before closing (`MainWindow.xaml.cs:230-300`) |
+| 2 Edges | done | Read LoadAttendanceAsync catch vs early return, VisitorsInputWindow validation, Dashboard rows, pagination | same early-return gap: catch branch resets `ServiceThemeTextBox`, `_cleanSaveStatusText`, and calls `UpdateSaveStatusIndicator` (`:741-747`), early return did not | blank/negative visitor counts guarded by `IDataErrorInfo`; page clamping keeps `CurrentPage` valid; "1 day ago" for `days == 0` is wording only (P4) |
+| 3 Security | done | grep `IsInRole`, `ex.Message`, `MessageBox.Show`, crash handler, Excel export helpers | none new | user mutations check `IsInRole("Admin")` (`UsersManagement.xaml.cs:61-75`); dialogs show generic errors; crash log stays in `%LocalAppData%`; `ToExcelText` still prefixes formula starters |
+| 4 Senior | done | csproj, build, test, performance skill, token key parity check | classification B, no harness | 0 warnings build; 13/13 tests; 46 matching token keys in Light/Dark, all referenced via `DynamicResource` |
+| 5 UI | done | XAML static checks (hex colors, FontSize, AutomationProperties), `--ui-gallery` process smoke | none new beyond fixed finding | no hex colors in `Views/*.xaml`; gallery alive after 5s, title "Theme gallery - design system check", `crash.log` stayed 19804 bytes |
+
+### Findings
+
+Fixed:
+
+- **P2** Stale theme and save status after clearing the service pickers (`MarkAttendance.xaml.cs:707-722`). The `a3b5bcb` early return cleared `attendanceRecords` and counters but left `ServiceThemeTextBox.Text` and `_cleanSaveStatusText` from the previous service, and did not refresh `SaveStatusText`. The catch branch already reset all three (`:741-747`). The early return now clears `ServiceThemeTextBox`, resets `_cleanSaveStatusText` to `"Not saved yet"`, and calls `UpdateSaveStatusIndicator()`. Evidence: `git show a3b5bcb` hunk; `dotnet build` 0 warnings/0 errors after fix; `dotnet test --no-build` 13 passed. Commit `d60e664`.
+
+Dismissed:
+
+- `Dashboard.xaml.cs` `AbsentMemberRow` renders `"1 day ago"` when `days <= 1` including `0` (attended today). Cosmetic wording only; P4, recorded not fixed.
+- `UsersManagement.xaml.cs` `SaveRole_Click` removes existing roles before adding the new one (`:352` area). Same code existed on `dfcb055`; P3 pre-existing, not introduced by this slice.
+- `SyncService.cs` "already matches" branch clears the change tracker. Every push row already calls `SaveChanges` then `ChangeTracker.Clear` before advancing, so no pending online change is lost.
+- `ThemeService.cs` token dictionary swap. The merged dictionary with a source name starting `Tokens.` is replaced in place; Light and Dark both define the same 46 keys and only `DynamicResource` is used for app tokens.
+- `ReportsPage.xaml.cs` export and print. Export uses the generated snapshot and `ToExcelText`; print refuses when the snapshot or grid is missing.
+
+Open (repeated P3s, unchanged):
+
+- **P3** No automated WPF or two-database sync tests.
+- **P3** `PullMembers` loads every online member.
+- **P3** `Member.FullName` leaves a double space when `OtherNames` is empty.
+- **P3** `SaveRole_Click` remove-then-add ordering.
+- **P3** `MarkAttendance` preview constructor writes `att-layout.txt` when `ATT_DEBUG_LAYOUT=1`.
+- **P4** Dashboard "1 day ago" wording for `days == 0`.
+
+Out of scope:
+
+- Pre-existing untracked `UI_UX_IMPLEMENTATION_PLAN.md` left untouched.
+
+### Gates
+
+| Gate | State | Evidence |
+| --- | --- | --- |
+| Build | PASS | `dotnet build AccraRoadAttendance.sln -c Release --nologo` -> 0 Warning(s), 0 Error(s), after the fix |
+| Lint | N/A | repo defines no lint script |
+| Test | PASS | `dotnet test AccraRoadAttendance.Tests/AccraRoadAttendance.Tests.csproj -c Release --no-build --nologo` -> Passed 13, Failed 0 |
+| Performance | N/A | Classification B (dashboard absentee correlated subquery, MarkAttendance full roll load, full member pull on sync). No benchmark harness |
+
+### Teardown
+
+- Removed temp diff extracts under `C:\Users\helmu\AppData\Local\Temp\opencode\ralph\`.
+- No `.cursor/ralph/` directory or sentinel files created.
+- `UI_UX_IMPLEMENTATION_PLAN.md` remains untracked on purpose. No stash or reset.
+
+### Residual notes
+
+Status: COMPLETE WITH NOTES. Mandatory gates PASS. No open P0 or P1. Fix committed as `d60e664` on `RuntimeUpgrade`, followed by a log commit. Individual screens were not clicked through and LocalDB was not exercised; the gallery process stayed alive and did not append to `crash.log`.
