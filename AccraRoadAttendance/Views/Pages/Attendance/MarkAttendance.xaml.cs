@@ -710,10 +710,13 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
                     _savedVisitors = 0;
                     _savedChildren = 0;
                     _savedOffering = 0;
+                    ServiceThemeTextBox.Text = string.Empty;
                     _loadedDate = null;
                     _loadedServiceType = null;
                     _loadError = null;
                     _hasUnsavedChanges = false;
+                    _cleanSaveStatusText = "Not saved yet";
+                    UpdateSaveStatusIndicator();
                     CurrentPage = 1;
                     return;
                 }
