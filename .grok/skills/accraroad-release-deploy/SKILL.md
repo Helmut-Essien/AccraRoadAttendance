@@ -37,8 +37,9 @@ cannot serve as `UpdateUrl`/`InstallUrl`.
 - Compile-only CI is `.github/workflows/ci.yml` on `pull_request` and push to
   `master`. It restores and Release-builds with .NET `10.0.x` on
   `ubuntu-latest`. It does not migrate, publish, or deploy.
-- Runner is `windows-latest` with .NET SDK `10.0.x`, `dotnet-ef` `10.0.16`,
-  and `microsoft/setup-msbuild@v2`. Pages deploy uses
+- Runner is `windows-latest` with .NET SDK `10.0.x`, `dotnet-ef` `10.0.16`
+  restored from `.config/dotnet-tools.json` via `dotnet tool restore`, and
+  `microsoft/setup-msbuild@v2`. Pages deploy uses
   `actions/configure-pages@v5`, `actions/upload-pages-artifact@v3`, and
   `actions/deploy-pages@v4`.
 - ClickOnce version is `ApplicationVersion` plus `ApplicationRevision` in

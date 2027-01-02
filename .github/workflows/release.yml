@@ -98,12 +98,12 @@ jobs:
       - name: Build
         run: dotnet build AccraRoadAttendance.sln -c Release --no-restore --nologo
 
-      - name: Install dotnet-ef
+      - name: Restore dotnet-ef
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          dotnet tool install --global dotnet-ef --version 10.0.16
-          Add-Content -Path $env:GITHUB_PATH -Value "$env:USERPROFILE\.dotnet\tools"
+          dotnet tool restore
+          dotnet tool run dotnet-ef -- --version
 
       - name: Migrate online database
         shell: pwsh
