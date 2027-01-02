@@ -8,11 +8,13 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using static AccraRoadAttendance.Models.Member;
 using static System.Runtime.InteropServices.JavaScript.JSType;
@@ -27,12 +29,14 @@ namespace AccraRoadAttendance.Views.Pages.Members
         private readonly Dictionary<string, List<string>> _errors = new();
         private bool _pictureChanged = false;
         private readonly ILogger<EditMembers> _logger;
+        private readonly IDialogService _dialogService;
 
-        public EditMembers(AttendanceDbContext context, INavigationService navigationService, ILogger<EditMembers> logger)
+        public EditMembers(AttendanceDbContext context, INavigationService navigationService, ILogger<EditMembers> logger, IDialogService dialogService)
         {
             InitializeComponent();
             _context = context;
             _navigationService = navigationService;
+            _dialogService = dialogService;
             DataContext = this;
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
             InitializeComboBoxes();
@@ -641,6 +645,7 @@ namespace AccraRoadAttendance.Views.Pages.Members
                 _selectedPicturePath = value;
                 //ValidateProfilePicture();
                 OnPropertyChanged(nameof(SelectedPicturePath));
+                UpdatePhotoChrome();
             }
         }
 
@@ -695,9 +700,7 @@ namespace AccraRoadAttendance.Views.Pages.Members
         private void ValidatePhoneNumber()
         {
             var errors = new List<string>();
-            if (string.IsNullOrWhiteSpace(PhoneNumber))
-                errors.Add("Phone Number is required.");
-            else if (!Regex.IsMatch(PhoneNumber, @"^\d{10}$"))
+            if (!string.IsNullOrWhiteSpace(PhoneNumber) && !Regex.IsMatch(PhoneNumber, @"^\d{10}$"))
                 errors.Add("Phone Number must be 10 digits.");
             UpdateErrors(nameof(PhoneNumber), errors);
         }
@@ -713,107 +716,73 @@ namespace AccraRoadAttendance.Views.Pages.Members
         private void ValidateDateOfBirth()
         {
             var errors = new List<string>();
-            if (DateOfBirth == null || DateOfBirth > DateTime.Today)
+            if (DateOfBirth.HasValue && DateOfBirth > DateTime.Today)
                 errors.Add("Date of Birth must be a valid past date.");
             UpdateErrors(nameof(DateOfBirth), errors);
         }
 
         private void ValidateNationality()
         {
-            var errors = new List<string>();
-            if (string.IsNullOrWhiteSpace(Nationality))
-                errors.Add("Nationality is required.");
-            UpdateErrors(nameof(Nationality), errors);
+            UpdateErrors(nameof(Nationality), new List<string>());
         }
 
         private void ValidateMaritalStatus()
         {
             var errors = new List<string>();
-            var nameError = new List<string>();
             var contactError = new List<string>();
             if (maritalStatus == null)
                 errors.Add("Marital Status is required.");
-            if (maritalStatus == 0 && (string.IsNullOrWhiteSpace(SpouseName)))
-                nameError.Add("Name of spouse is required");
-            if (maritalStatus == 0 && (string.IsNullOrWhiteSpace(SpouseContact)))
-                contactError.Add("Contact of spouse is required");
+            if (!string.IsNullOrWhiteSpace(SpouseContact) && !Regex.IsMatch(SpouseContact, @"^\d{10}$"))
+                contactError.Add("Spouse Contact must be 10 digits.");
 
             UpdateErrors(nameof(maritalStatus), errors);
-            UpdateErrors(nameof(SpouseName), nameError);
+            UpdateErrors(nameof(SpouseName), new List<string>());
             UpdateErrors(nameof(SpouseContact), contactError);
         }
 
         private void ValidateOccupation()
         {
-            var errors = new List<string>();
-            if (occupationType == null)
-                errors.Add("Occupation is required.");
-            UpdateErrors(nameof(occupationType), errors);
+            UpdateErrors(nameof(occupationType), new List<string>());
         }
 
         private void ValidateAddress()
         {
-            var errors = new List<string>();
-            if (string.IsNullOrWhiteSpace(Address))
-                errors.Add("Address is required.");
-            UpdateErrors(nameof(Address), errors);
+            UpdateErrors(nameof(Address), new List<string>());
         }
 
         private void ValidateNextOfKinName()
         {
-            var errors = new List<string>();
-            if (string.IsNullOrWhiteSpace(NextOfKinName))
-                errors.Add("Next of Kin Name is required.");
-            UpdateErrors(nameof(NextOfKinName), errors);
+            UpdateErrors(nameof(NextOfKinName), new List<string>());
         }
 
         private void ValidateNextOfKinContact()
         {
             var errors = new List<string>();
-            if (string.IsNullOrWhiteSpace(NextOfKinContact))
-                errors.Add("Next of Kin Contact is required.");
+            if (!string.IsNullOrWhiteSpace(NextOfKinContact) && !Regex.IsMatch(NextOfKinContact, @"^\d{10}$"))
+                errors.Add("Phone Number must be 10 digits.");
             UpdateErrors(nameof(NextOfKinContact), errors);
         }
 
         private void ValidateEducationLevel()
         {
-            var errors = new List<string>();
-            if (educationalLevel == null)
-                errors.Add("Education Level is required.");
-            UpdateErrors(nameof(educationalLevel), errors);
+            UpdateErrors(nameof(educationalLevel), new List<string>());
         }
 
         private void ValidateBaptism()
         {
             var errors = new List<string>();
-            var PlaceErrors = new List<string>();
-            if (IsBaptized)
-            {
-                if (BaptismDate == null)
-                    errors.Add("Baptism Date is required.");
-                else if (BaptismDate > DateTime.Today)
-                    errors.Add("Date of Baptism must be a valid past date.");
-
-                if (string.IsNullOrWhiteSpace(PlaceOfBaptism))
-                    PlaceErrors.Add("Place of Baptism is required");
-            }
+            if (BaptismDate.HasValue && BaptismDate > DateTime.Today)
+                errors.Add("Date of Baptism must be a valid past date.");
             UpdateErrors(nameof(BaptismDate), errors);
-            UpdateErrors(nameof(PlaceOfBaptism), PlaceErrors);
-
+            UpdateErrors(nameof(PlaceOfBaptism), new List<string>());
         }
 
         private void ValidateFamilyMember()
         {
-            var nameErrors = new List<string>();
             var contactErrors = new List<string>();
-            if (HasFamilyMemberInChurch)
-            {
-                if (string.IsNullOrWhiteSpace(FamilyMemberName))
-                    nameErrors.Add("Family Member Name is required.");
-                if (string.IsNullOrWhiteSpace(FamilyMemberContact))
-                    contactErrors.Add("Family Member Contact is required.");
-            }
-            UpdateErrors(nameof(FamilyMemberName), nameErrors);
+            if (!string.IsNullOrWhiteSpace(FamilyMemberContact) && !Regex.IsMatch(FamilyMemberContact, @"^\d{10}$"))
+                contactErrors.Add("Phone Number must be 10 digits.");
+            UpdateErrors(nameof(FamilyMemberName), new List<string>());
             UpdateErrors(nameof(FamilyMemberContact), contactErrors);
         }
 
@@ -907,8 +876,14 @@ namespace AccraRoadAttendance.Views.Pages.Members
                 SelectedPicturePath = openFileDialog.FileName;
                 ImagePreview.Source = new BitmapImage(new Uri(SelectedPicturePath));
                 _pictureChanged = true;
-                //ValidateProfilePicture();
             }
+        }
+
+        private void RemovePicture_Click(object sender, RoutedEventArgs e)
+        {
+            _pictureChanged = true;
+            SelectedPicturePath = string.Empty;
+            ImagePreview.Source = null;
         }
 
         private async void UpdateMember_Click(object sender, RoutedEventArgs e)
@@ -918,14 +893,14 @@ namespace AccraRoadAttendance.Views.Pages.Members
                 ValidateAll();
                 if (HasErrors)
                 {
-                    MessageBox.Show("Please correct all validation errors.", "Validation Failed", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    ShowValidationBanner();
                     return;
                 }
 
                 var memberToUpdate = await _context.Members.FindAsync(_currentMember.Id);
                 if (memberToUpdate == null)
                 {
-                    MessageBox.Show("The member could not be found in the database.", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                    await _dialogService.ShowErrorAsync(Window.GetWindow(this), "Could not save", "The member could not be found.");
                     return;
                 }
 
@@ -934,8 +909,7 @@ namespace AccraRoadAttendance.Views.Pages.Members
                     bool emailExists = await _context.Members.AnyAsync(m => m.Email == Email && m.Id != memberToUpdate.Id);
                     if (emailExists)
                     {
-                        MessageBox.Show("A member with this email already exists.",
-                            "Duplicate Email", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        ShowValidationBanner("A member with this email already exists.");
                         return;
                     }
                 }
@@ -945,12 +919,12 @@ namespace AccraRoadAttendance.Views.Pages.Members
                 memberToUpdate.LastName = LastName;
                 memberToUpdate.OtherNames = OtherNames;
                 memberToUpdate.Sex = Gender!.Value;
-                memberToUpdate.PhoneNumber = PhoneNumber;
+                memberToUpdate.PhoneNumber = string.IsNullOrWhiteSpace(PhoneNumber) ? null : PhoneNumber;
                 memberToUpdate.Email = string.IsNullOrWhiteSpace(Email) ? null : Email;
                 memberToUpdate.DateOfBirth = DateOfBirth;
                 memberToUpdate.Nationality = Nationality;
                 memberToUpdate.maritalStatus = maritalStatus!.Value;
-                memberToUpdate.occupationType = occupationType!.Value;
+                memberToUpdate.occupationType = occupationType;
                 memberToUpdate.OccupationDescription = OccupationDescription;
                 memberToUpdate.Address = Address;
                 memberToUpdate.Location = Location;
@@ -962,7 +936,7 @@ namespace AccraRoadAttendance.Views.Pages.Members
                 memberToUpdate.NextOfKinContact = NextOfKinContact;
                 memberToUpdate.Hometown = Hometown;
                 memberToUpdate.Skills = Skills;
-                memberToUpdate.educationalLevel = educationalLevel!.Value;
+                memberToUpdate.educationalLevel = educationalLevel;
                 memberToUpdate.IsBaptized = IsBaptized;
                 memberToUpdate.BaptismDate = IsBaptized ? BaptismDate : null;
                 memberToUpdate.PlaceOfBaptism = IsBaptized ? PlaceOfBaptism : null;
@@ -986,45 +960,58 @@ namespace AccraRoadAttendance.Views.Pages.Members
                 }
                     
 
-                // Handle picture update
-                if (_pictureChanged && !string.IsNullOrEmpty(SelectedPicturePath))
+                if (_pictureChanged)
                 {
-                    string fileName = SanitizeFilename($"{FirstName} {LastName}") + Path.GetExtension(SelectedPicturePath);
-                    //string folderPath = Path.Combine(AppContext.BaseDirectory, "ProfilePictures");
-                    string appDataPath = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-                    string folderPath = Path.Combine(appDataPath, "AccraRoadAttendance", "ProfilePictures");
-                    Directory.CreateDirectory(folderPath);
-                    string newFilePath = Path.Combine(folderPath, fileName);
-                    File.Copy(SelectedPicturePath, newFilePath, true);
-                    memberToUpdate.PicturePath = newFilePath;
-                    _logger.LogInformation(memberToUpdate.PicturePath, "Editing {PicturePath} as new path for {Id}", memberToUpdate.Id);
+                    if (!string.IsNullOrEmpty(SelectedPicturePath))
+                    {
+                        string fileName = SanitizeFilename($"{FirstName} {LastName}") + Path.GetExtension(SelectedPicturePath);
+                        string appDataPath = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+                        string folderPath = Path.Combine(appDataPath, "AccraRoadAttendance", "ProfilePictures");
+                        Directory.CreateDirectory(folderPath);
+                        string newFilePath = Path.Combine(folderPath, fileName);
+                        File.Copy(SelectedPicturePath, newFilePath, true);
+                        memberToUpdate.PicturePath = newFilePath;
+                        _logger.LogInformation(memberToUpdate.PicturePath, "Editing {PicturePath} as new path for {Id}", memberToUpdate.Id);
+                    }
+                    else
+                    {
+                        memberToUpdate.PicturePath = null;
+                    }
+
                     memberToUpdate.SyncStatus = false;
                     memberToUpdate.LastModified = DateTime.UtcNow;
                 }
 
                 await _context.SaveChangesAsync();
-                MessageBox.Show("Member updated successfully!", "Success", MessageBoxButton.OK, MessageBoxImage.Information);
+                ShowSuccessBanner("Changes saved.");
                 _logger.LogInformation(memberToUpdate.Id, "Successfully updated");
                 _logger.LogInformation( memberToUpdate.PicturePath, "is the saved image path for", memberToUpdate.Id);
                 _navigationService.NavigateTo<Members>();
             }
             catch (DbUpdateException dbEx)
             {
-                var innerException = dbEx.InnerException;
-                while (innerException != null)
-                {
-                    System.Diagnostics.Debug.WriteLine($"Inner Exception: {innerException.Message}");
-                    innerException = innerException.InnerException;
-                }
-                MessageBox.Show($"An error occurred while updating the member: {dbEx.Message}. Check the debug output for more details.", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                Debug.WriteLine(dbEx);
                 _logger.LogInformation("An error occurred while updating the member: {Message}", dbEx.Message);
+                var sqlEx = dbEx.InnerException as Microsoft.Data.SqlClient.SqlException;
+                if (sqlEx != null && sqlEx.Number == 2601 && sqlEx.Message.Contains("IX_Members_PhoneNumber"))
+                {
+                    ShowValidationBanner("A member with this phone number already exists.");
+                    return;
+                }
+
+                if (sqlEx != null && sqlEx.Number == 2601 && sqlEx.Message.Contains("IX_Members_Email"))
+                {
+                    ShowValidationBanner("A member with this email already exists.");
+                    return;
+                }
+
+                await _dialogService.ShowErrorAsync(Window.GetWindow(this), "Could not save", "The changes could not be saved.");
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"[{DateTime.Now}] Error: {ex.Message}");
-                System.Diagnostics.Debug.WriteLine(ex.StackTrace);
-                MessageBox.Show($"An error occurred while updating the member: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                Debug.WriteLine(ex);
                 _logger.LogInformation("An error occurred while updating the member: {Message}", ex.Message);
+                await _dialogService.ShowErrorAsync(Window.GetWindow(this), "Could not save", "The changes could not be saved.");
             }
         }
 
@@ -1045,6 +1032,63 @@ namespace AccraRoadAttendance.Views.Pages.Members
             if (field is null) return value.ToString();
             var attribute = Attribute.GetCustomAttribute(field, typeof(DisplayAttribute)) as DisplayAttribute;
             return attribute?.Name ?? value.ToString();
+        }
+
+        private void ShowValidationBanner(string? extraMessage = null)
+        {
+            SuccessBanner.Visibility = Visibility.Collapsed;
+            var lines = new List<string>();
+            if (!string.IsNullOrWhiteSpace(extraMessage))
+                lines.Add(extraMessage);
+            foreach (var pair in _errors)
+                lines.AddRange(pair.Value.Where(message => !string.IsNullOrWhiteSpace(message)));
+
+            ValidationSummaryText.Text = string.Join(Environment.NewLine, lines);
+            ValidationSummary.Visibility = lines.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+            FormScroll.UpdateLayout();
+
+            var firstInvalid = FindFirstInvalid(FormScroll);
+            if (firstInvalid != null)
+                firstInvalid.BringIntoView();
+            else
+                FormScroll.ScrollToVerticalOffset(0);
+        }
+
+        private void ShowSuccessBanner(string message)
+        {
+            ValidationSummary.Visibility = Visibility.Collapsed;
+            SuccessBannerText.Text = message;
+            SuccessBanner.Visibility = Visibility.Visible;
+            FormScroll.ScrollToVerticalOffset(0);
+        }
+
+        private void UpdatePhotoChrome()
+        {
+            if (ChoosePhotoButton == null)
+                return;
+
+            var hasPhoto = !string.IsNullOrWhiteSpace(SelectedPicturePath);
+            ChoosePhotoButton.Visibility = hasPhoto ? Visibility.Collapsed : Visibility.Visible;
+            ChangePhotoButton.Visibility = hasPhoto ? Visibility.Visible : Visibility.Collapsed;
+            RemovePhotoButton.Visibility = hasPhoto ? Visibility.Visible : Visibility.Collapsed;
+            PhotoFileNameText.Text = hasPhoto ? Path.GetFileName(SelectedPicturePath) : string.Empty;
+            PhotoFileNameText.Visibility = hasPhoto ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private static FrameworkElement? FindFirstInvalid(DependencyObject parent)
+        {
+            if (parent is FrameworkElement element && element.IsVisible && Validation.GetHasError(element))
+                return element;
+
+            var count = VisualTreeHelper.GetChildrenCount(parent);
+            for (var i = 0; i < count; i++)
+            {
+                var found = FindFirstInvalid(VisualTreeHelper.GetChild(parent, i));
+                if (found != null)
+                    return found;
+            }
+
+            return null;
         }
 
         private string SanitizeFilename(string input)

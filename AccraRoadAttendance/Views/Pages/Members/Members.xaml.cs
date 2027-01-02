@@ -2,7 +2,6 @@
 using AccraRoadAttendance.Models;
 using AccraRoadAttendance.Services;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Win32;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -18,18 +17,29 @@ namespace AccraRoadAttendance.Views.Pages.Members
     {
         private readonly AttendanceDbContext _context;
         private readonly INavigationService _navigationService;
+        private readonly IDialogService _dialogService;
+        private readonly CurrentUserService _currentUserService;
         private List<Member> allMembers = [];
         private List<Member> displayedMembers = [];
         private List<Member> sourceMembers = [];
-        private int pageSize = 2;
+        private int pageSize = 12;
         private string _searchQuery = string.Empty;
         private string _statusFilter = "Active";
+        private bool _loadFailed;
+        private readonly Button _emptyAddButton;
+        private readonly Button _emptyClearButton;
 
-        public Members(AttendanceDbContext context, INavigationService navigationService)
+        public Members(
+            AttendanceDbContext context,
+            INavigationService navigationService,
+            IDialogService dialogService,
+            CurrentUserService currentUserService)
         {
             InitializeComponent();
             _context = context;
             _navigationService = navigationService;
+            _dialogService = dialogService;
+            _currentUserService = currentUserService ?? throw new ArgumentNullException(nameof(currentUserService));
             DataContext = this;
             IsPaginationVisible = false;
             //LoadMembers();
@@ -38,7 +48,25 @@ namespace AccraRoadAttendance.Views.Pages.Members
             membersDataGrid.Loaded += DataGrid_Loaded;
             membersDataGrid.SizeChanged += DataGrid_SizeChanged;
 
-            // Subscribe to UserControl Loaded event
+            _emptyAddButton = new Button
+            {
+                Content = "Add member",
+                Style = (Style)FindResource("PrimaryButton")
+            };
+            _emptyAddButton.Click += AddMember_Click;
+            _emptyClearButton = new Button
+            {
+                Content = "Clear filters",
+                Margin = new Thickness(8, 0, 0, 0),
+                Style = (Style)FindResource("SecondaryButton"),
+                Visibility = Visibility.Collapsed
+            };
+            _emptyClearButton.Click += ClearFilters_Click;
+            var emptyActions = new StackPanel { Orientation = Orientation.Horizontal };
+            emptyActions.Children.Add(_emptyAddButton);
+            emptyActions.Children.Add(_emptyClearButton);
+            MembersEmptyState.ActionContent = emptyActions;
+
             this.Loaded += Members_Loaded;
         }
         
@@ -139,14 +167,6 @@ namespace AccraRoadAttendance.Views.Pages.Members
                     int newPageSize = (int)(viewportHeight / rowHeight);
                     pageSize = Math.Max(1, newPageSize);
                 }
-                else
-                {
-                    pageSize = 1; // Reasonable default
-                }
-            }
-            else
-            {
-                pageSize = 1; // Default if ScrollViewer not found
             }
         }
 
@@ -191,6 +211,7 @@ namespace AccraRoadAttendance.Views.Pages.Members
         private async void Members_Loaded(object sender, RoutedEventArgs e)
         {
             await LoadMembersAsync();
+            await LoadImportIssuesBadgeAsync();
             RefreshDataGrid(); // Set initial ItemsSource to trigger rendering
 
             // Schedule pagination calculation after UI rendering
@@ -203,36 +224,83 @@ namespace AccraRoadAttendance.Views.Pages.Members
             }, DispatcherPriority.Render);
         }
 
-        //private async void LoadMembers()
-        //{
-        //    try
-        //    {
-        //        allMembers = await _context.Members.ToListAsync();
-        //        CurrentPage = 1;
-        //        RefreshDataGrid();
-        //        UpdatePagination();
-        //    }
-        //    catch (Exception ex)
-        //    {
-        //        MessageBox.Show($"An error occurred while loading members: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
-        //    }
-        //}
         private async Task LoadMembersAsync()
         {
             try
             {
+                _loadFailed = false;
                 sourceMembers = await _context.Members.ToListAsync();
                 ApplyMemberFilters();
                 CurrentPage = 1;
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"An error occurred while loading members: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                _loadFailed = true;
+                sourceMembers = [];
+                allMembers = [];
+                System.Diagnostics.Debug.WriteLine($"Member directory load failed: {ex}");
             }
         }
+
+        private async Task LoadImportIssuesBadgeAsync()
+        {
+            try
+            {
+                var pendingCount = await MemberImportStagingService.CountPendingAsync(_context);
+                ImportIssuesButton.Visibility = pendingCount > 0 ? Visibility.Visible : Visibility.Collapsed;
+                ImportIssuesButtonText.Text = pendingCount == 1 ? "1 import issue" : $"{pendingCount:N0} import issues";
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"Import issues count failed: {ex}");
+                ImportIssuesButton.Visibility = Visibility.Collapsed;
+            }
+        }
+
+        private Window? OwnerWindow => Window.GetWindow(this);
+
+        private void UpdateDirectoryChrome()
+        {
+            LoadErrorBanner.Visibility = _loadFailed ? Visibility.Visible : Visibility.Collapsed;
+            var count = allMembers?.Count ?? 0;
+            var noun = count == 1 ? "member" : "members";
+            DirectorySubtitleText.Text = _loadFailed
+                ? "The directory could not be loaded."
+                : _statusFilter switch
+                {
+                    "Inactive" => $"{count:N0} inactive {noun}",
+                    "All" => $"{count:N0} {noun}",
+                    _ => $"{count:N0} active {noun}"
+                };
+
+            var hasRows = displayedMembers.Count > 0;
+            membersDataGrid.Visibility = hasRows ? Visibility.Visible : Visibility.Collapsed;
+            MembersEmptyState.Visibility = hasRows || _loadFailed ? Visibility.Collapsed : Visibility.Visible;
+            if (!hasRows && !_loadFailed)
+            {
+                var filtered = !string.IsNullOrWhiteSpace(_searchQuery) || _statusFilter != "Active" || sourceMembers.Count > 0;
+                var directoryEmpty = sourceMembers.Count == 0;
+                if (directoryEmpty)
+                {
+                    MembersEmptyState.Kind = MaterialDesignThemes.Wpf.PackIconKind.AccountGroupOutline;
+                    MembersEmptyState.Title = "No members yet";
+                    MembersEmptyState.Message = "Add the first member to start the directory.";
+                    _emptyAddButton.Visibility = Visibility.Visible;
+                    _emptyClearButton.Visibility = Visibility.Collapsed;
+                }
+                else
+                {
+                    MembersEmptyState.Kind = MaterialDesignThemes.Wpf.PackIconKind.MagnifyClose;
+                    MembersEmptyState.Title = "No members match your search";
+                    MembersEmptyState.Message = "Try a different name, phone, email, or zone, or clear the filters.";
+                    _emptyAddButton.Visibility = Visibility.Collapsed;
+                    _emptyClearButton.Visibility = filtered ? Visibility.Visible : Visibility.Collapsed;
+                }
+            }
+        }
+
         private void RefreshDataGrid()
         {
-            //int totalPages = (int)Math.Ceiling((double)allMembers.Count / pageSize);
             if (allMembers == null) return;
 
             displayedMembers = allMembers
@@ -241,6 +309,7 @@ namespace AccraRoadAttendance.Views.Pages.Members
                 .ToList();
 
             membersDataGrid.ItemsSource = displayedMembers;
+            UpdateDirectoryChrome();
         }
 
         private void UpdatePagination()
@@ -248,6 +317,15 @@ namespace AccraRoadAttendance.Views.Pages.Members
             if (allMembers == null) return;
             int totalPages = (int)Math.Ceiling((double)allMembers.Count / pageSize);
             IsPaginationVisible = totalPages > 1;
+            PaginationBorder.Visibility = IsPaginationVisible ? Visibility.Visible : Visibility.Collapsed;
+            if (allMembers.Count == 0)
+                RangeTextBlock.Text = "Showing 0 members";
+            else
+            {
+                var start = (CurrentPage - 1) * pageSize + 1;
+                var end = Math.Min(CurrentPage * pageSize, allMembers.Count);
+                RangeTextBlock.Text = $"Showing {start:N0}–{end:N0} of {allMembers.Count:N0}";
+            }
 
             if (IsPaginationVisible)
             {
@@ -309,35 +387,12 @@ namespace AccraRoadAttendance.Views.Pages.Members
 
         private void AddMember_Click(object sender, RoutedEventArgs e)
         {
-            //MessageBox.Show("Add Member clicked!");
             _navigationService.NavigateTo<AddMembers>();
-        }
-
-        private void DownloadMemberTemplate_Click(object sender, RoutedEventArgs e)
-        {
-            var dialog = new SaveFileDialog
-            {
-                Filter = "Excel files (*.xlsx)|*.xlsx",
-                FileName = "MemberImportTemplate.xlsx"
-            };
-
-            if (dialog.ShowDialog() != true)
-                return;
-
-            try
-            {
-                MemberImportService.SaveTemplate(dialog.FileName);
-                MessageBox.Show($"Template saved to {dialog.FileName}", "Template saved", MessageBoxButton.OK, MessageBoxImage.Information);
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show($"Could not save the template: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
-            }
         }
 
         private async void ImportMembers_Click(object sender, RoutedEventArgs e)
         {
-            var window = new ImportMembersWindow(_context)
+            var window = new ImportMembersWindow(_context, _dialogService)
             {
                 Owner = Window.GetWindow(this)
             };
@@ -346,68 +401,199 @@ namespace AccraRoadAttendance.Views.Pages.Members
                 return;
 
             await LoadMembersAsync();
+            await LoadImportIssuesBadgeAsync();
             AdjustCurrentPage();
             RefreshDataGrid();
             UpdatePagination();
-            MessageBox.Show($"{window.ImportedCount} member(s) imported.", "Import complete", MessageBoxButton.OK, MessageBoxImage.Information);
+            var resultParts = new List<string>();
+            if (window.ImportedCount > 0)
+                resultParts.Add($"{window.ImportedCount:N0} member(s) imported.");
+            if (window.StagedCount > 0)
+                resultParts.Add($"{window.StagedCount:N0} new issue(s) saved to import issues.");
+            if (window.UpdatedIssueCount > 0)
+                resultParts.Add($"{window.UpdatedIssueCount:N0} existing import issue(s) updated.");
+            if (window.ResolvedIssueCount > 0)
+                resultParts.Add($"{window.ResolvedIssueCount:N0} existing import issue(s) resolved.");
+            if (window.SkippedExistingCount > 0)
+                resultParts.Add($"{window.SkippedExistingCount:N0} row(s) already saved as members skipped.");
+            DirectorySubtitleText.Text = resultParts.Count > 0
+                ? string.Join(" ", resultParts)
+                : "Nothing new to import.";
         }
+
+        private void ImportIssues_Click(object sender, RoutedEventArgs e)
+        {
+            _navigationService.NavigateTo<ImportIssues>();
+        }
+
+        private static Member? MemberFromSender(object sender) => sender switch
+        {
+            FrameworkElement element => element.Tag as Member ?? (element as Button)?.CommandParameter as Member,
+            _ => null
+        };
 
         private void EditMember_Click(object sender, RoutedEventArgs e)
         {
-            var member = (sender as Button)?.CommandParameter as Member;
+            var member = MemberFromSender(sender);
             if (member != null)
-            {
                 _navigationService.NavigateTo<EditMembers>(member);
-            }
-            else
-            {
-                MessageBox.Show("No member selected for editing.", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
-            }
         }
 
         private void MemberDetails_Click(object sender, RoutedEventArgs e)
         {
-            var member = (sender as Button)?.CommandParameter as Member;
+            var member = MemberFromSender(sender);
             if (member != null)
-            {
                 _navigationService.NavigateTo<MemberDetails>(member);
-            }
-            else
+        }
+
+        private void ShowMemberActions_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button button || button.Tag is not Member member)
+                return;
+
+            var menu = CreateMemberActionsMenu(member);
+            menu.PlacementTarget = button;
+            button.ContextMenu = menu;
+            menu.IsOpen = true;
+        }
+
+        internal ContextMenu CreateMemberActionsMenu(Member member)
+        {
+            var menu = new ContextMenu();
+            menu.Items.Add(ActionItem("View details", member, MemberDetails_Click));
+            menu.Items.Add(ActionItem(member.IsActive ? "Deactivate" : "Activate", member, ToggleMemberActive_Click));
+            if (_currentUserService.IsInRole("Admin"))
             {
-                MessageBox.Show("No member selected for viewing.", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                var delete = ActionItem("Delete", member, DeleteMember_Click);
+                delete.SetResourceReference(ForegroundProperty, "DangerBrush");
+                menu.Items.Add(delete);
             }
+            return menu;
+        }
+
+        private static MenuItem ActionItem(string header, Member member, RoutedEventHandler handler)
+        {
+            var item = new MenuItem { Header = header, Tag = member };
+            item.Click += handler;
+            return item;
+        }
+
+        private void ClearFilters_Click(object sender, RoutedEventArgs e)
+        {
+            _searchQuery = string.Empty;
+            SearchTextBox.Text = string.Empty;
+            _statusFilter = "Active";
+            StatusFilterComboBox.SelectedIndex = 0;
+            ApplyMemberFilters();
+            CurrentPage = 1;
+            AdjustCurrentPage();
+            RefreshDataGrid();
+            UpdatePagination();
+        }
+
+        private async void RetryLoad_Click(object sender, RoutedEventArgs e)
+        {
+            await LoadMembersAsync();
+            AdjustCurrentPage();
+            RefreshDataGrid();
+            UpdatePagination();
         }
 
 
         private async void DeleteMember_Click(object sender, RoutedEventArgs e)
         {
-            var member = (sender as Button)?.CommandParameter as Member;
-            if (member != null)
+            var member = MemberFromSender(sender);
+            if (member == null)
+                return;
+
+            await DeleteMemberAsync(member);
+        }
+
+        internal async Task DeleteMemberAsync(Member member)
+        {
+            ArgumentNullException.ThrowIfNull(member);
+
+            if (!_currentUserService.IsInRole("Admin"))
             {
-                if (MessageBox.Show($"Delete Member: {member.FirstName} {member.LastName}?", "Confirm", MessageBoxButton.YesNo) == MessageBoxResult.Yes)
-                {
-                    try
-                    {
-                        //_context.Members.Remove(member);
-                        //await _context.SaveChangesAsync();
-                        //allMembers.Remove(member);
-                        //LoadMembers(); // Reload instead of just removing from list to ensure data consistency
-                        _context.Members.Remove(member);
-                        await _context.SaveChangesAsync();
-                        await LoadMembersAsync();
-                        AdjustCurrentPage();
-                        RefreshDataGrid();
-                        UpdatePagination();
-                    }
-                    catch (Exception ex)
-                    {
-                        MessageBox.Show($"An error occurred while deleting the member: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
-                    }
-                }
+                await _dialogService.ShowErrorAsync(
+                    OwnerWindow,
+                    "Access denied",
+                    "You do not have permission to delete members.");
+                return;
             }
-            else
+
+            bool hasAttendance;
+            try
             {
-                MessageBox.Show("No member selected for deletion.", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                hasAttendance = await _context.Attendances.AnyAsync(a => a.MemberId == member.Id);
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine(ex);
+                await _dialogService.ShowErrorAsync(OwnerWindow, "Could not delete", "The member's attendance history could not be checked.");
+                return;
+            }
+
+            if (hasAttendance)
+            {
+                var deactivate = await _dialogService.ConfirmAsync(
+                    OwnerWindow,
+                    "Member has attendance history",
+                    $"{member.FullName} has attendance history and cannot be deleted without losing it. Deactivate this member instead? Their attendance history will be preserved.",
+                    confirmText: "Deactivate",
+                    cancelText: "Cancel");
+                if (!deactivate)
+                    return;
+
+                var previousActive = member.IsActive;
+                var previousModified = member.LastModified;
+                var previousSync = member.SyncStatus;
+                try
+                {
+                    member.IsActive = false;
+                    member.LastModified = DateTime.UtcNow;
+                    member.SyncStatus = false;
+                    await _context.SaveChangesAsync();
+                    await LoadMembersAsync();
+                    AdjustCurrentPage();
+                    RefreshDataGrid();
+                    UpdatePagination();
+                    DirectorySubtitleText.Text = $"{member.FullName} was deactivated. Attendance history is preserved.";
+                }
+                catch (Exception ex)
+                {
+                    member.IsActive = previousActive;
+                    member.LastModified = previousModified;
+                    member.SyncStatus = previousSync;
+                    System.Diagnostics.Debug.WriteLine(ex);
+                    await _dialogService.ShowErrorAsync(OwnerWindow, "Could not deactivate", "The member could not be deactivated.");
+                }
+                return;
+            }
+
+            var confirmed = await _dialogService.ConfirmAsync(
+                OwnerWindow,
+                "Delete member",
+                $"Delete {member.FirstName} {member.LastName}? This cannot be undone.",
+                confirmText: "Delete",
+                cancelText: "Cancel",
+                destructive: true);
+            if (confirmed)
+            {
+                try
+                {
+                    _context.Members.Remove(member);
+                    await _context.SaveChangesAsync();
+                    await LoadMembersAsync();
+                    AdjustCurrentPage();
+                    RefreshDataGrid();
+                    UpdatePagination();
+                }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Debug.WriteLine(ex);
+                    await _dialogService.ShowErrorAsync(OwnerWindow, "Could not delete", "The member could not be deleted.");
+                }
             }
         }
 
@@ -472,15 +658,19 @@ namespace AccraRoadAttendance.Views.Pages.Members
 
         private async void ToggleMemberActive_Click(object sender, RoutedEventArgs e)
         {
-            var member = (sender as Button)?.CommandParameter as Member;
+            var member = MemberFromSender(sender);
             if (member == null)
-            {
-                MessageBox.Show("No member selected.", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
                 return;
-            }
 
-            var action = member.IsActive ? "deactivate" : "reactivate";
-            if (MessageBox.Show($"Do you want to {action} {member.FullName}?", "Confirm", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+            var action = member.IsActive ? "Deactivate" : "Activate";
+            var confirmed = await _dialogService.ConfirmAsync(
+                OwnerWindow,
+                $"{action} member",
+                $"{action} {member.FullName}?",
+                confirmText: action,
+                cancelText: "Cancel",
+                destructive: member.IsActive);
+            if (!confirmed)
                 return;
 
             var previousActive = member.IsActive;
@@ -502,7 +692,8 @@ namespace AccraRoadAttendance.Views.Pages.Members
                 member.IsActive = previousActive;
                 member.LastModified = previousModified;
                 member.SyncStatus = previousSync;
-                MessageBox.Show($"Could not update member status: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                System.Diagnostics.Debug.WriteLine(ex);
+                await _dialogService.ShowErrorAsync(OwnerWindow, "Could not update status", "The member's status could not be changed.");
             }
         }
 

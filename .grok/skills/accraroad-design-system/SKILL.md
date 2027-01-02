@@ -19,7 +19,8 @@ Source of truth is `App.xaml`, `Views/MainWindow.xaml`, and the page XAML. Inter
 - Grid row hover uses `MaterialDesignDataGridRowHoverBackground`. Selection uses `MaterialDesign.Brush.DataGrid.Selected`. `MaterialDesignSelection` is not a brush in 5.2.1.
 - Primary actions that use the Material blue set `Background` to `PrimaryHueMidBrush` and `Foreground` to White.
 - The theme toggle is `MaterialDesignSwitchToggleButton`. It lasts for the current run only.
-- Dark mode swaps the logo: light uses `AppImages/CLogoc.png`, dark uses `AppImages/CLogocw.png`. A new image on the purple sidebar needs both treatments.
+- The sidebar has a full-width light brand header (`SidebarBrandPanel`, `SidebarBrandBackgroundBrush`, `SidebarBrandBorderBrush`) above the purple/dark navigation items. The transparent color logo (`AppImages/CLogoc.png`, `SidebarLogoSource`) sits directly on that header without a floating box.
+- Login and splash show `AppLogoSource` directly on the themed surface: `CLogoc.png` in light mode and the white transparent `CLogocWhite.png` in dark mode, so no logo plaque/box is needed.
 - After a theme or layout change, check light and dark mode. The check itself is in `accraroad-verify`.
 
 ## Shell

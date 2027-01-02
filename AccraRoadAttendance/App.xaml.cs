@@ -31,18 +31,19 @@ namespace AccraRoadAttendance
     /// </summary>
     public partial class App : Application
     {
-        private LogoSplashWindow _logoSplash;
-
+        private LogoSplashWindow? _logoSplash;
 
         private IHost _host = null!;
+        private AppSettingsStore _settingsStore = null!;
+        private ThemeService _themeService = null!;
 
         public App()
         {
             this.DispatcherUnhandledException += App_DispatcherUnhandledException;
-            // 1) Show splash as early as possible
-            _logoSplash = new Views.LogoSplashWindow();
-            _logoSplash.Show();
         }
+
+        /// <summary>Resolved before the first window is shown; used by the theme gallery and views.</summary>
+        public ThemeService ThemeService => _themeService;
         //    try
         //    {
 
@@ -105,7 +106,16 @@ namespace AccraRoadAttendance
                     // Add role management services
                     services.AddScoped<RoleManager<IdentityRole>>();
                     services.AddScoped<UserManager<User>>();
-                    services.AddScoped<CurrentUserService>();
+                    // Theme infrastructure (created before the first window in OnStartup).
+                    services.AddSingleton(_settingsStore);
+                    services.AddSingleton(_themeService);
+                    // Themed dialogs (replaces MessageBox).
+                    services.AddSingleton<IDialogService, DialogService>();
+                    // Singleton so the signed-in user is the same instance across
+                    // window scopes and per-navigation page scopes.
+                    services.AddSingleton<CurrentUserService>();
+                    services.AddScoped<AttendanceService>();
+                    services.AddScoped<UserRoleService>();
                     //services.AddScoped<GoogleDriveService>();
                     //services.AddSingleton<GoogleDriveService>(serviceProvider =>
                     //{
@@ -124,6 +134,7 @@ namespace AccraRoadAttendance
                     services.AddTransient<AddMembers>();
                     services.AddTransient<EditMembers>();
                     services.AddTransient<Members>();
+                    services.AddTransient<ImportIssues>();
                     services.AddTransient<MarkAttendance>();
                     services.AddTransient<ReportsPage>();
                     services.AddTransient<MemberDetails>();
@@ -147,8 +158,27 @@ namespace AccraRoadAttendance
             }
             //MessageBox.Show($"An unhandled exception occurred: {e.Exception.Message}\n{e.Exception.StackTrace}",
             //    "Error", MessageBoxButton.OK, MessageBoxImage.Error);
-            MessageBox.Show($"An unhandled exception occurred: {e.Exception.Message}",
-                "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            var details = e.Exception.ToString();
+            try
+            {
+                var logDir = System.IO.Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "AccraRoadAttendance");
+                System.IO.Directory.CreateDirectory(logDir);
+                System.IO.File.AppendAllText(
+                    System.IO.Path.Combine(logDir, "crash.log"),
+                    $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {details}{Environment.NewLine}{Environment.NewLine}");
+            }
+            catch
+            {
+                // Logging must never mask the original error.
+            }
+
+            new DialogService().ShowErrorAsync(
+                null,
+                "Something went wrong",
+                "The app hit a problem and kept running. If it happens again, restart Accra Road Attendance.")
+                .GetAwaiter().GetResult();
             e.Handled = true;
         }
 
@@ -156,7 +186,27 @@ namespace AccraRoadAttendance
         {
             base.OnStartup(e);
 
+            // Theme must be resolved before the first window is created so that the
+            // splash windows, logo and every token already match the saved preference.
+            _settingsStore = new AppSettingsStore();
+            _themeService = new ThemeService(_settingsStore);
+            _themeService.Initialize();
+
+            // Developer gallery: dotnet run -- --ui-gallery
+            if (e.Args.Any(arg => string.Equals(arg, "--ui-gallery", StringComparison.OrdinalIgnoreCase)))
+            {
+                var gallery = new Views.Dev.ThemeGallery();
+                MainWindow = gallery;
+                ShutdownMode = ShutdownMode.OnMainWindowClose;
+                gallery.Show();
+                return;
+            }
+
             this.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+
+            // 1) Show logo splash as early as possible
+            _logoSplash = new LogoSplashWindow();
+            _logoSplash.Show();
 
             // 2) Let WPF render the splash
             await Dispatcher.Yield(DispatcherPriority.Background);
@@ -247,7 +297,10 @@ namespace AccraRoadAttendance
             if (_logoSplash != null)
                 await _logoSplash.FadeOutAndCloseAsync();
 
-            MessageBox.Show($"An error occurred: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            await new DialogService().ShowErrorAsync(
+                null,
+                "Could not start",
+                "Accra Road Attendance could not finish starting. Check that the local database is available, then try again.");
         }
 
         private async Task InitializeDatabaseAsync()

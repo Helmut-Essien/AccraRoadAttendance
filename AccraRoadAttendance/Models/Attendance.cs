@@ -39,6 +39,12 @@ namespace AccraRoadAttendance.Models
         public DateTime AttendanceLastModified { get; set; } = DateTime.UtcNow;
 
         public bool AttendanceSyncStatus { get; set; } = false;
+
+        [MaxLength(450)]
+        public string? RecordedByUserId { get; set; }
+
+        [MaxLength(450)]
+        public string? LastModifiedByUserId { get; set; }
     }
 
     public enum ServiceType

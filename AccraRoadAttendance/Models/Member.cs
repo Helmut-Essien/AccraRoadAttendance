@@ -22,7 +22,41 @@ namespace AccraRoadAttendance.Models
         public string? OtherNames { get; set; }
 
         [NotMapped]
-        public string FullName => $"{FirstName} {OtherNames} {LastName}".Trim();
+        public string FullName => string.Join(
+            ' ',
+            new[] { FirstName, OtherNames, LastName }
+                .Where(part => !string.IsNullOrWhiteSpace(part))
+                .Select(part => part!.Trim()));
+
+        /// <summary>Up to two initials for the avatar fallback (e.g. "KA").</summary>
+        [NotMapped]
+        public string Initials
+        {
+            get
+            {
+                var first = string.IsNullOrWhiteSpace(FirstName) ? string.Empty : FirstName.Trim()[..1];
+                var last = string.IsNullOrWhiteSpace(LastName) ? string.Empty : LastName.Trim()[..1];
+                var initials = (first + last).ToUpperInvariant();
+                return initials.Length == 0 ? "?" : initials;
+            }
+        }
+
+        /// <summary>Stable index (0..5) into the themed avatar colour palette.</summary>
+        [NotMapped]
+        public int AvatarColorIndex
+        {
+            get
+            {
+                var key = Id ?? string.Empty;
+                unchecked
+                {
+                    var hash = 17;
+                    foreach (var ch in key)
+                        hash = hash * 31 + ch;
+                    return (hash & 0x7FFFFFFF) % 6;
+                }
+            }
+        }
 
         public string? PhoneNumber { get; set; }
         [MaxLength(50)]

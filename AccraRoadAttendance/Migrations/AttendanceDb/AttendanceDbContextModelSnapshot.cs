@@ -17,7 +17,7 @@ namespace AccraRoadAttendance.Migrations.AttendanceDb
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "9.0.1")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -35,6 +35,10 @@ namespace AccraRoadAttendance.Migrations.AttendanceDb
                     b.Property<bool>("AttendanceSyncStatus")
                         .HasColumnType("bit");
 
+                    b.Property<string>("LastModifiedByUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
                     b.Property<string>("MemberId")
                         .HasColumnType("nvarchar(450)")
                         .HasColumnName("MemberId");
@@ -45,6 +49,10 @@ namespace AccraRoadAttendance.Migrations.AttendanceDb
 
                     b.Property<DateTime>("RecordedAt")
                         .HasColumnType("datetime2");
+
+                    b.Property<string>("RecordedByUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
 
                     b.Property<DateTime>("ServiceDate")
                         .HasColumnType("date");
@@ -73,6 +81,77 @@ namespace AccraRoadAttendance.Migrations.AttendanceDb
                     b.ToTable("Attendances");
                 });
 
+            modelBuilder.Entity("AccraRoadAttendance.Models.AttendanceDraft", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<int?>("Children")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.Property<string>("CreatedByUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("LastModifiedByUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<DateTime>("LastModifiedUtc")
+                        .HasColumnType("datetime");
+
+                    b.Property<decimal?>("OfferingAmount")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<DateTime>("ServiceDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("ServiceTheme")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("ServiceType")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<int?>("Visitors")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ServiceDate", "ServiceType")
+                        .IsUnique()
+                        .HasDatabaseName("IX_AttendanceDrafts_ServiceDate_ServiceType");
+
+                    b.ToTable("AttendanceDrafts");
+                });
+
+            modelBuilder.Entity("AccraRoadAttendance.Models.AttendanceDraftMember", b =>
+                {
+                    b.Property<string>("DraftId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("MemberId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("DraftId", "MemberId");
+
+                    b.ToTable("AttendanceDraftMembers");
+                });
+
             modelBuilder.Entity("AccraRoadAttendance.Models.ChurchAttendanceSummary", b =>
                 {
                     b.Property<DateTime>("SummaryDate")
@@ -84,8 +163,16 @@ namespace AccraRoadAttendance.Migrations.AttendanceDb
                     b.Property<int>("Children")
                         .HasColumnType("int");
 
+                    b.Property<string>("LastModifiedByUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
                     b.Property<decimal>("OfferingAmount")
                         .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("RecordedByUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
 
                     b.Property<string>("ServiceTheme")
                         .HasMaxLength(500)
@@ -284,6 +371,151 @@ namespace AccraRoadAttendance.Migrations.AttendanceDb
                     b.ToTable("Members");
                 });
 
+            modelBuilder.Entity("AccraRoadAttendance.Models.MemberImportStaging", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("Address")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime?>("BaptismDate")
+                        .HasColumnType("date");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("datetime");
+
+                    b.Property<DateTime?>("DateOfBirth")
+                        .HasColumnType("date");
+
+                    b.Property<int?>("EducationLevel")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Email")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("FamilyMemberContact")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("FamilyMemberName")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("FatherContact")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("FatherName")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("FirstName")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int?>("Gender")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("HasFamilyMemberInChurch")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Hometown")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("ImportBatchId")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsBaptized")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime>("LastModified")
+                        .HasColumnType("datetime");
+
+                    b.Property<string>("LastName")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Location")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int?>("MaritalStatus")
+                        .HasColumnType("int");
+
+                    b.Property<string>("MemberRole")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime?>("MembershipStartDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("MotherContact")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("MotherName")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Nationality")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("NextOfKinContact")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("NextOfKinName")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int?>("Occupation")
+                        .HasColumnType("int");
+
+                    b.Property<string>("OccupationDescription")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("OtherNames")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("PhoneNumber")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("PlaceOfBaptism")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("PreviousCongregation")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Skills")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("SourceFileName")
+                        .IsRequired()
+                        .HasMaxLength(260)
+                        .HasColumnType("nvarchar(260)");
+
+                    b.Property<int>("SourceRowNumber")
+                        .HasColumnType("int");
+
+                    b.Property<string>("SpouseContact")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("SpouseName")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("SyncStatus")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("ValidationErrors")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int?>("Zone")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Status");
+
+                    b.ToTable("MemberImportStaging");
+                });
+
             modelBuilder.Entity("AccraRoadAttendance.Models.SyncMetadata", b =>
                 {
                     b.Property<string>("Key")
@@ -372,6 +604,78 @@ namespace AccraRoadAttendance.Migrations.AttendanceDb
                         .HasFilter("[NormalizedUserName] IS NOT NULL");
 
                     b.ToTable("AspNetUsers", (string)null);
+                });
+
+            modelBuilder.Entity("AccraRoadAttendance.Models.Visitor", b =>
+                {
+                    b.Property<string>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<bool?>("AttendsOtherChurch")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("CongregationName")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("Contact")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("FullName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<bool>("IsChurchMember")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime>("LastModified")
+                        .HasColumnType("datetime");
+
+                    b.Property<string>("LastModifiedByUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("OtherChurchName")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("Purpose")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime>("RecordedAt")
+                        .HasColumnType("datetime");
+
+                    b.Property<string>("RecordedByUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("ResidentialAddress")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime>("ServiceDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("ServiceType")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<bool>("SyncStatus")
+                        .HasColumnType("bit");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ServiceDate", "ServiceType")
+                        .HasDatabaseName("IX_Visitors_ServiceDate_ServiceType");
+
+                    b.ToTable("Visitors");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRole", b =>
@@ -517,6 +821,17 @@ namespace AccraRoadAttendance.Migrations.AttendanceDb
                     b.Navigation("Member");
                 });
 
+            modelBuilder.Entity("AccraRoadAttendance.Models.AttendanceDraftMember", b =>
+                {
+                    b.HasOne("AccraRoadAttendance.Models.AttendanceDraft", "Draft")
+                        .WithMany("Members")
+                        .HasForeignKey("DraftId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Draft");
+                });
+
             modelBuilder.Entity("AccraRoadAttendance.Models.User", b =>
                 {
                     b.HasOne("AccraRoadAttendance.Models.Member", "Member")
@@ -575,6 +890,11 @@ namespace AccraRoadAttendance.Migrations.AttendanceDb
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("AccraRoadAttendance.Models.AttendanceDraft", b =>
+                {
+                    b.Navigation("Members");
                 });
 
             modelBuilder.Entity("AccraRoadAttendance.Models.Member", b =>

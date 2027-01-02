@@ -10,8 +10,9 @@ namespace AccraRoadAttendance.Services
 {
     public interface INavigationService
     {
-        void NavigateTo<T>() where T : UserControl;
-        void NavigateTo<T>(object parameter) where T : UserControl;
+        /// <returns>true if the page changed; false if a navigation guard cancelled the request.</returns>
+        bool NavigateTo<T>() where T : UserControl;
+        bool NavigateTo<T>(object parameter) where T : UserControl;
     }
 
     public class NavigationService : INavigationService, IDisposable
@@ -30,19 +31,26 @@ namespace AccraRoadAttendance.Services
             _mainContent = frame;
         }
 
-        public void NavigateTo<T>() where T : UserControl
+        public bool NavigateTo<T>() where T : UserControl
         {
             EnsureFrame();
+            if (_mainContent!.Content is INavigationGuard guard && !guard.ConfirmLeave())
+                return false;
+
             DisposeCurrentScope();
 
             _currentScope = _scopeFactory.CreateScope();
             var page = _currentScope.ServiceProvider.GetRequiredService<T>();
             _mainContent!.Content = page;
+            return true;
         }
 
-        public void NavigateTo<T>(object parameter) where T : UserControl
+        public bool NavigateTo<T>(object parameter) where T : UserControl
         {
             EnsureFrame();
+            if (_mainContent!.Content is INavigationGuard guard && !guard.ConfirmLeave())
+                return false;
+
             DisposeCurrentScope();
 
             _currentScope = _scopeFactory.CreateScope();
@@ -51,6 +59,7 @@ namespace AccraRoadAttendance.Services
                 receiver.ReceiveParameter(parameter);
 
             _mainContent!.Content = page;
+            return true;
         }
 
         private void EnsureFrame()

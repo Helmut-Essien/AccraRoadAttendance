@@ -1,0 +1,83 @@
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!--
+        Field styles: Material outlined controls with a shared inline error template.
+        Use these instead of bare MaterialDesign* keys or native controls.
+    -->
+
+    <!--  Shows each validation error below the decorated field  -->
+    <ControlTemplate x:Key="FieldErrorTemplate">
+        <StackPanel>
+            <AdornedElementPlaceholder x:Name="adorner" />
+            <ItemsControl
+                Margin="12,4,0,0"
+                Focusable="False"
+                ItemsSource="{Binding}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <TextBlock
+                            Margin="0,1"
+                            FontSize="12"
+                            Foreground="{DynamicResource DangerBrush}"
+                            Text="{Binding ErrorContent}"
+                            TextWrapping="Wrap" />
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+    </ControlTemplate>
+
+    <Style x:Key="FieldTextBox" TargetType="TextBox" BasedOn="{StaticResource MaterialDesignOutlinedTextBox}">
+        <Setter Property="MinHeight" Value="40" />
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="Validation.ErrorTemplate" Value="{StaticResource FieldErrorTemplate}" />
+        <Style.Triggers>
+            <Trigger Property="Validation.HasError" Value="True">
+                <Setter Property="BorderBrush" Value="{DynamicResource DangerBrush}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style x:Key="FieldPasswordBox" TargetType="PasswordBox" BasedOn="{StaticResource MaterialDesignOutlinedPasswordBox}">
+        <Setter Property="MinHeight" Value="40" />
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="Validation.ErrorTemplate" Value="{StaticResource FieldErrorTemplate}" />
+    </Style>
+
+    <Style x:Key="FieldComboBox" TargetType="ComboBox" BasedOn="{StaticResource MaterialDesignOutlinedComboBox}">
+        <Setter Property="MinHeight" Value="40" />
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="Validation.ErrorTemplate" Value="{StaticResource FieldErrorTemplate}" />
+        <Style.Triggers>
+            <Trigger Property="Validation.HasError" Value="True">
+                <Setter Property="BorderBrush" Value="{DynamicResource DangerBrush}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <!--  Grid role picker: shorter than a page field so a row stays near 44px.  -->
+    <Style x:Key="CompactFieldComboBox" TargetType="ComboBox" BasedOn="{StaticResource FieldComboBox}">
+        <Setter Property="MinHeight" Value="32" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="Padding" Value="8,4" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <Style x:Key="FieldDatePicker" TargetType="DatePicker" BasedOn="{StaticResource MaterialDesignOutlinedDatePicker}">
+        <Setter Property="MinHeight" Value="40" />
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="Validation.ErrorTemplate" Value="{StaticResource FieldErrorTemplate}" />
+    </Style>
+
+    <!--  Password fields: reserve room on the right for the reveal eye toggle  -->
+    <Style x:Key="PasswordRevealTextBox" TargetType="TextBox" BasedOn="{StaticResource FieldTextBox}">
+        <Setter Property="Padding" Value="16,16,44,16" />
+    </Style>
+
+    <Style x:Key="PasswordRevealPasswordBox" TargetType="PasswordBox" BasedOn="{StaticResource FieldPasswordBox}">
+        <Setter Property="Padding" Value="16,16,44,16" />
+    </Style>
+
+</ResourceDictionary>

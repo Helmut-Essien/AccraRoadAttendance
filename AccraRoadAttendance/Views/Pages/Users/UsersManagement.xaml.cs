@@ -1,15 +1,14 @@
-﻿using AccraRoadAttendance.Data;
+using AccraRoadAttendance.Data;
 using AccraRoadAttendance.Models;
 using AccraRoadAttendance.Services;
 using MaterialDesignThemes.Wpf;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
-using System.Linq;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 
@@ -20,20 +19,33 @@ namespace AccraRoadAttendance.Views.Pages.Users
         private readonly AttendanceDbContext _context;
         private readonly UserManager<User> _userManager;
         private readonly RoleManager<IdentityRole> _roleManager;
+        private readonly UserRoleService _userRoleService;
         private readonly System.Windows.Threading.DispatcherTimer _searchTimer;
         private CancellationTokenSource? _searchCts;
         private readonly ILogger<UsersManagement> _logger;
+        private readonly IDialogService _dialogService;
+        private readonly CurrentUserService _currentUserService;
         private Member? _selectedMember;
+        private bool _applyingSelection;
 
-        public UsersManagement(AttendanceDbContext context, UserManager<User> userManager, RoleManager<IdentityRole> roleManager, ILogger<UsersManagement> logger)
+        public UsersManagement(
+            AttendanceDbContext context,
+            UserManager<User> userManager,
+            RoleManager<IdentityRole> roleManager,
+            UserRoleService userRoleService,
+            ILogger<UsersManagement> logger,
+            IDialogService dialogService,
+            CurrentUserService currentUserService)
         {
             InitializeComponent();
             _context = context;
             _userManager = userManager;
             _roleManager = roleManager;
+            _userRoleService = userRoleService ?? throw new ArgumentNullException(nameof(userRoleService));
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+            _dialogService = dialogService ?? throw new ArgumentNullException(nameof(dialogService));
+            _currentUserService = currentUserService ?? throw new ArgumentNullException(nameof(currentUserService));
 
-            // Initialize debounce timer (300ms delay)
             _searchTimer = new System.Windows.Threading.DispatcherTimer
             {
                 Interval = TimeSpan.FromMilliseconds(300)
@@ -44,50 +56,66 @@ namespace AccraRoadAttendance.Views.Pages.Users
 
             _ = LoadData();
 
-            // Subscribe to Unloaded for cleanup
             this.Unloaded += UsersManagement_Unloaded;
+        }
+
+        private Window? OwnerWindow => Window.GetWindow(this);
+
+        private async Task<bool> EnsureAdminAsync(string title)
+        {
+            if (_currentUserService.IsInRole("Admin"))
+                return true;
+
+            await _dialogService.ShowErrorAsync(
+                OwnerWindow,
+                title,
+                "You do not have permission to manage user accounts.");
+            return false;
         }
 
         private async Task LoadData()
         {
-            // Clear existing data
-            usersDataGrid.ItemsSource = null;
+            if (!await EnsureAdminAsync("Could not load users"))
+                return;
 
-            //// Load roles
-            //roleComboBox.ItemsSource = await _roleManager.Roles.ToListAsync();
-            // Load roles once
-            var allRoles = await _roleManager.Roles.ToListAsync();
-            roleComboBox.ItemsSource = allRoles;
-
-            // Load existing users
-            var users = await _context.Users
-                .Include(u => u.Member)
-                //.AsNoTracking()
-                .ToListAsync();
-
-            //var userViewModels = new List<UserViewModel>();
-            var userViewModels = new ObservableCollection<UserViewModel>();
-            foreach (var user in users)
+            try
             {
-                var roles = await _userManager.GetRolesAsync(user);
-                //var allRoles = await _roleManager.Roles.ToListAsync();
+                usersDataGrid.ItemsSource = null;
 
-                userViewModels.Add(new UserViewModel
+                var allRoles = await _roleManager.Roles.ToListAsync();
+                roleComboBox.ItemsSource = allRoles;
+
+                var users = await _context.Users
+                    .Include(u => u.Member)
+                    .ToListAsync();
+
+                var userViewModels = new ObservableCollection<UserViewModel>();
+                foreach (var user in users)
                 {
-                    User = user,
-                    Roles = allRoles,
-                    SelectedRole = allRoles.FirstOrDefault(r => r.Name == roles.FirstOrDefault()) ?? allRoles.First()
-                });
-            }
+                    var roles = await _userManager.GetRolesAsync(user);
+                    var savedRoleName = roles.FirstOrDefault();
+                    userViewModels.Add(new UserViewModel
+                    {
+                        User = user,
+                        Roles = allRoles,
+                        SavedRoleName = savedRoleName,
+                        SelectedRole = allRoles.FirstOrDefault(r => r.Name == savedRoleName) ?? allRoles.First()
+                    });
+                }
 
-            usersDataGrid.ItemsSource = userViewModels;
-            // Force UI update
-            usersDataGrid.Items.Refresh();
+                usersDataGrid.ItemsSource = userViewModels;
+                usersDataGrid.Items.Refresh();
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine(ex);
+                await _dialogService.ShowErrorAsync(OwnerWindow, "Could not load users", "Users could not be loaded.");
+            }
         }
 
         private async void SearchTimer_Tick(object? sender, EventArgs e)
         {
-            _searchTimer.Stop(); // Prevent re-triggering
+            _searchTimer.Stop();
 
             if (_searchCts is null || _searchCts.IsCancellationRequested)
                 return;
@@ -97,6 +125,7 @@ namespace AccraRoadAttendance.Views.Pages.Users
             {
                 membersListBox.ItemsSource = null;
                 membersListBox.Visibility = Visibility.Collapsed;
+                noMembersMatchText.Visibility = Visibility.Collapsed;
                 return;
             }
 
@@ -104,14 +133,6 @@ namespace AccraRoadAttendance.Views.Pages.Users
 
             try
             {
-                //var members = await _context.Members
-                //    .Where(m => !_context.Users.Any(u => u.MemberId == m.Id) &&
-                //               (m.FirstName.ToLower().Contains(searchText) ||
-                //                m.LastName.ToLower().Contains(searchText) ||
-                //                (m.OtherNames != null && m.OtherNames.ToLower().Contains(searchText)) ||
-                //                m.PhoneNumber.Contains(searchText) ||
-                //                m.Email.Contains(searchText)))
-                //    .ToListAsync(token);
                 var userMemberIds = await _context.Users.Select(u => u.MemberId).ToListAsync(token);
                 var members = await _context.Members
                     .Where(m => !userMemberIds.Contains(m.Id) &&
@@ -123,90 +144,91 @@ namespace AccraRoadAttendance.Views.Pages.Users
                     .ToListAsync(token);
 
                 membersListBox.ItemsSource = members;
-                membersListBox.Visibility = members.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+                var hasMatches = members.Count > 0;
+                membersListBox.Visibility = hasMatches ? Visibility.Visible : Visibility.Collapsed;
+                noMembersMatchText.Visibility = hasMatches ? Visibility.Collapsed : Visibility.Visible;
             }
             catch (OperationCanceledException)
             {
-                // Search was canceled (e.g., user typed more); ignore and let the new search handle it
             }
             catch (Exception ex)
             {
-                // Handle other errors (e.g., log or show message)
-                System.Diagnostics.Debug.WriteLine($"Search error: {ex.Message}");
+                System.Diagnostics.Debug.WriteLine(ex);
             }
         }
 
-        private async void SearchTextBox_TextChanged(object sender, TextChangedEventArgs e)
+        private void SearchTextBox_TextChanged(object sender, TextChangedEventArgs e)
         {
-            //var searchText = searchTextBox.Text.ToLower();
-            //var members = await _context.Members
-            //    .Where(m => !_context.Users.Any(u => u.MemberId == m.Id) &&
-            //               (m.FirstName.ToLower().Contains(searchText) ||
-            //                m.LastName.ToLower().Contains(searchText) ||
-            //                (m.OtherNames != null && m.OtherNames.ToLower().Contains(searchText)) ||
-            //                m.PhoneNumber.Contains(searchText) ||
-            //                m.Email.Contains(searchText)))
-            //    .ToListAsync();
+            if (_applyingSelection)
+                return;
 
-            //membersListBox.ItemsSource = members;
+            ClearAddError();
 
-            // Cancel any ongoing search
             _searchCts?.Cancel();
             _searchCts?.Dispose();
             _searchCts = new CancellationTokenSource();
 
-            // Restart debounce timer
             _searchTimer.Stop();
             _searchTimer.Start();
         }
 
         private void MembersListBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            if (membersListBox.SelectedItem is Member selectedMember)
+            if (membersListBox.SelectedItem is not Member selectedMember)
+                return;
+
+            _applyingSelection = true;
+            try
             {
-                _selectedMember = selectedMember; // Store the selected member
+                _selectedMember = selectedMember;
                 userFormPanel.Visibility = Visibility.Visible;
                 emailTextBox.Text = _selectedMember.Email ?? string.Empty;
                 emailTextBox.IsEnabled = string.IsNullOrEmpty(_selectedMember.Email);
-                //membersListBox.SelectedItem = selectedMember;
-
-                // Clear search suggestions
                 membersListBox.Visibility = Visibility.Collapsed;
+                noMembersMatchText.Visibility = Visibility.Collapsed;
+                selectedMemberChip.Content = selectedMember.FullName;
+                selectedMemberChip.Visibility = Visibility.Visible;
                 searchTextBox.Text = selectedMember.FullName ?? string.Empty;
+                ClearAddError();
+            }
+            finally
+            {
+                _applyingSelection = false;
             }
         }
 
         private async void AddUser_Click(object sender, RoutedEventArgs e)
         {
+            if (!await EnsureAdminAsync("Could not create user"))
+                return;
+
             try
             {
-                //if (membersListBox.SelectedItem is not Member selectedMember ||
-                //    roleComboBox.SelectedItem is not IdentityRole selectedRole)
-                //{
-                //    MessageBox.Show("Please select a member and role");
-                //    return;
-                //}
+                if (passwordTextBox.Visibility == Visibility.Visible)
+                    passwordBox.Password = passwordTextBox.Text;
+
                 if (_selectedMember == null)
                 {
-                    MessageBox.Show("Please select a member");
+                    ShowAddError("Select a member.");
                     return;
                 }
-                if ( roleComboBox.SelectedItem is not IdentityRole selectedRole)
+
+                if (roleComboBox.SelectedItem is not IdentityRole selectedRole)
                 {
-                    MessageBox.Show("Please select role");
+                    ShowAddError("Select a role.");
                     return;
                 }
 
                 if (string.IsNullOrWhiteSpace(passwordBox.Password))
                 {
-                    MessageBox.Show("Password is required");
+                    ShowAddError("Password is required.");
                     return;
                 }
 
                 var email = emailTextBox.Text.Trim();
                 if (string.IsNullOrWhiteSpace(email))
                 {
-                    MessageBox.Show("Email is required");
+                    ShowAddError("Email is required.");
                     return;
                 }
 
@@ -233,15 +255,16 @@ namespace AccraRoadAttendance.Views.Pages.Users
                     System.Diagnostics.Debug.WriteLine("User created successfully, adding role...");
                     if (string.IsNullOrEmpty(selectedRole.Name))
                     {
-                        MessageBox.Show("Selected role is invalid.");
+                        ShowAddError("The selected role is invalid.");
                         return;
                     }
+
                     var roleResult = await _userManager.AddToRoleAsync(user, selectedRole.Name);
 
                     if (roleResult.Succeeded)
                     {
                         System.Diagnostics.Debug.WriteLine("Role added successfully");
-                        MessageBox.Show("User created successfully");
+                        ShowSuccess("User created successfully");
                         ClearForm();
                         await LoadData();
                     }
@@ -252,7 +275,8 @@ namespace AccraRoadAttendance.Views.Pages.Users
                         {
                             System.Diagnostics.Debug.WriteLine($"Code: {error.Code}, Description: {error.Description}");
                         }
-                        MessageBox.Show($"Error adding role: {string.Join(", ", roleResult.Errors.Select(e => e.Description))}");
+
+                        ShowAddError(FormatIdentityErrors(roleResult.Errors));
                     }
                 }
                 else
@@ -262,226 +286,257 @@ namespace AccraRoadAttendance.Views.Pages.Users
                     {
                         System.Diagnostics.Debug.WriteLine($"Code: {error.Code}, Description: {error.Description}");
                     }
-                    MessageBox.Show($"Error creating user: {string.Join(", ", result.Errors.Select(e => e.Description))}");
+
+                    ShowAddError(FormatIdentityErrors(result.Errors));
                 }
             }
             catch (DbUpdateException dbEx)
             {
-                System.Diagnostics.Debug.WriteLine("Database update error:");
-                System.Diagnostics.Debug.WriteLine(dbEx.Message);
-                if (dbEx.InnerException != null)
-                {
-                    System.Diagnostics.Debug.WriteLine("Inner exception:");
-                    System.Diagnostics.Debug.WriteLine(dbEx.InnerException.Message);
-                }
-                MessageBox.Show("A database error occurred while creating the user");
+                System.Diagnostics.Debug.WriteLine(dbEx);
+                await _dialogService.ShowErrorAsync(
+                    OwnerWindow,
+                    "Could not create user",
+                    "A database error occurred while creating the user.");
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine("General error:");
-                System.Diagnostics.Debug.WriteLine(ex.ToString());
-                MessageBox.Show($"An unexpected error occurred: {ex.Message}");
+                System.Diagnostics.Debug.WriteLine(ex);
+                await _dialogService.ShowErrorAsync(
+                    OwnerWindow,
+                    "Could not create user",
+                    "The user could not be created.");
             }
         }
 
-        //private async void SaveRole_Click(object sender, RoutedEventArgs e)
-        //{
-        //    if (((FrameworkElement)sender).DataContext is UserViewModel viewModel &&
-        //        viewModel.SelectedRole != null)
-        //    {
-        //        var currentRoles = await _userManager.GetRolesAsync(viewModel.User);
-        //        await _userManager.RemoveFromRolesAsync(viewModel.User, currentRoles);
-        //        await _userManager.AddToRoleAsync(viewModel.User, viewModel.SelectedRole.Name);
-        //        MessageBox.Show("Role updated successfully");
-        //    }
-        //}
-
-
-
         private async void SaveRole_Click(object sender, RoutedEventArgs e)
         {
-            if (((FrameworkElement)sender).DataContext is UserViewModel viewModel &&
-                viewModel.SelectedRole != null)
+            if (!await EnsureAdminAsync("Could not update role"))
+                return;
+
+            if (((FrameworkElement)sender).DataContext is not UserViewModel viewModel ||
+                viewModel.SelectedRole == null)
+                return;
+
+            try
             {
                 _logger.LogInformation("Starting role update for user {UserId}", viewModel.User.Id);
                 _logger.LogInformation("Selected role in UI: {SelectedRole}", viewModel.SelectedRole.Name);
 
-                // Get properly tracked user instance
                 var user = await _userManager.FindByIdAsync(viewModel.User.Id);
                 if (user == null)
                 {
                     _logger.LogWarning("User {UserId} not found in database", viewModel.User.Id);
-                    MessageBox.Show("User not found");
+                    await _dialogService.ShowErrorAsync(OwnerWindow, "Could not update role", "That user could not be found.");
                     return;
                 }
 
-                // Get current roles
-                var currentRoles = await _userManager.GetRolesAsync(user);
-                _logger.LogInformation("Current roles for user {UserId}: {Roles}",
-                    user.Id, string.Join(", ", currentRoles));
-
-                // Remove existing roles
-                var removeResult = await _userManager.RemoveFromRolesAsync(user, currentRoles);
-                if (!removeResult.Succeeded)
+                var result = await _userRoleService.UpdateRoleAsync(user, viewModel.SelectedRole.Name);
+                if (!result.Succeeded)
                 {
-                    _logger.LogError("Failed to remove roles for user {UserId}. Errors: {Errors}",
-                        user.Id, string.Join(", ", removeResult.Errors.Select(e => e.Description)));
-                    MessageBox.Show($"Error removing roles: {string.Join(", ", removeResult.Errors.Select(e => e.Description))}");
+                    ShowUsersError(result.ErrorMessage ?? "The role could not be updated.");
                     return;
                 }
-                _logger.LogInformation("Successfully removed all roles for user {UserId}", user.Id);
 
-                // Add new role
-                if (string.IsNullOrEmpty(viewModel.SelectedRole.Name))
-                {
-                    MessageBox.Show("Selected role is invalid.");
-                    return;
-                }
-                var addResult = await _userManager.AddToRoleAsync(user, viewModel.SelectedRole.Name);
-                if (!addResult.Succeeded)
-                {
-                    _logger.LogError("Failed to add role {Role} to user {UserId}. Errors: {Errors}",
-                        viewModel.SelectedRole.Name, user.Id,
-                        string.Join(", ", addResult.Errors.Select(e => e.Description)));
-                    MessageBox.Show($"Error adding role: {string.Join(", ", addResult.Errors.Select(e => e.Description))}");
-                    return;
-                }
-                _logger.LogInformation("Successfully added role {Role} to user {UserId}",
-                    viewModel.SelectedRole.Name, user.Id);
-
-                // Verify changes
-                var updatedRoles = await _userManager.GetRolesAsync(user);
-                _logger.LogInformation("Roles after update for user {UserId}: {Roles}",
-                    user.Id, string.Join(", ", updatedRoles));
-
-                if (updatedRoles.Count == 1 && updatedRoles[0] == viewModel.SelectedRole.Name)
-                {
-                    _logger.LogInformation("Role update successful for user {UserId}", user.Id);
-                    MessageBox.Show("Role updated successfully");
-                    await LoadData();
-                }
-                else
-                {
-                    _logger.LogWarning("Role update verification failed for user {UserId}. " +
-                        "Expected: {ExpectedRole}, Actual: {ActualRoles}",
-                        user.Id, viewModel.SelectedRole.Name, string.Join(", ", updatedRoles));
-                    MessageBox.Show($"Role update failed verification. Current roles: {string.Join(", ", updatedRoles)}");
-                }
+                _logger.LogInformation("Role update successful for user {UserId}", user.Id);
+                viewModel.SavedRoleName = viewModel.SelectedRole.Name;
+                ShowSuccess("Role updated successfully");
+                await LoadData();
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine(ex);
+                await _dialogService.ShowErrorAsync(OwnerWindow, "Could not update role", "The role could not be updated.");
             }
         }
 
         private async void DeleteUser_Click(object sender, RoutedEventArgs e)
         {
-            if (((FrameworkElement)sender).DataContext is UserViewModel viewModel)
+            if (!await EnsureAdminAsync("Delete user"))
+                return;
+
+            if (((FrameworkElement)sender).DataContext is not UserViewModel viewModel)
+                return;
+
+            try
             {
-                if (MessageBox.Show("Delete this user?", "Confirm", MessageBoxButton.YesNo) == MessageBoxResult.Yes)
+                var user = await _userManager.FindByIdAsync(viewModel.User.Id);
+                if (user == null)
                 {
-                    // Get properly tracked user
-                    var user = await _userManager.FindByIdAsync(viewModel.User.Id);
-                    if (user == null)
+                    await _dialogService.ShowErrorAsync(OwnerWindow, "Delete user", "That user could not be found.");
+                    return;
+                }
+
+                if (IsSignedInUser(user))
+                {
+                    await _dialogService.ShowErrorAsync(
+                        OwnerWindow,
+                        "Delete user",
+                        "You cannot delete the account you are signed in with.");
+                    return;
+                }
+
+                var roles = await _userManager.GetRolesAsync(user);
+                if (roles.Any(role => string.Equals(role, "Admin", StringComparison.OrdinalIgnoreCase)))
+                {
+                    var admins = await _userManager.GetUsersInRoleAsync("Admin");
+                    if (admins.Count <= 1)
                     {
-                        MessageBox.Show("User not found");
+                        await _dialogService.ShowErrorAsync(
+                            OwnerWindow,
+                            "Delete user",
+                            "This is the last administrator. Assign another administrator before deleting this account.");
                         return;
                     }
-
-                    var result = await _userManager.DeleteAsync(user);
-                    if (result.Succeeded)
-                    {
-                        MessageBox.Show("User deleted successfully");
-                        await LoadData();
-                    }
-                    else
-                    {
-                        MessageBox.Show($"Error deleting user: {string.Join(", ", result.Errors.Select(e => e.Description))}");
-                    }
                 }
+
+                var confirmed = await _dialogService.ConfirmAsync(
+                    OwnerWindow,
+                    "Delete user",
+                    "Delete this user? This cannot be undone.",
+                    confirmText: "Delete",
+                    destructive: true);
+                if (!confirmed)
+                    return;
+
+                var result = await _userManager.DeleteAsync(user);
+                if (result.Succeeded)
+                {
+                    ShowSuccess("User deleted successfully");
+                    await LoadData();
+                }
+                else
+                {
+                    ShowUsersError(FormatIdentityErrors(result.Errors));
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine(ex);
+                await _dialogService.ShowErrorAsync(OwnerWindow, "Could not delete user", "The user could not be deleted.");
             }
         }
 
         private void TogglePasswordVisibility_Checked(object sender, RoutedEventArgs e)
         {
-            // Copy password from PasswordBox to TextBox
             passwordTextBox.Text = passwordBox.Password;
-            // Hide PasswordBox, show TextBox
             passwordBox.Visibility = Visibility.Collapsed;
             passwordTextBox.Visibility = Visibility.Visible;
-            // Change icon to "EyeOff"
-            if (togglePasswordVisibility.Content is PackIcon hideIcon)
-                hideIcon.Kind = PackIconKind.EyeOff;
-            // Set focus to TextBox
+            if (togglePasswordVisibility.Content is PackIcon openIcon)
+                openIcon.Kind = PackIconKind.Eye;
+            AutomationProperties.SetName(togglePasswordVisibility, "Hide password");
+            togglePasswordVisibility.ToolTip = "Hide password";
             passwordTextBox.Focus();
         }
 
         private void TogglePasswordVisibility_Unchecked(object sender, RoutedEventArgs e)
         {
-            // Copy text from TextBox to PasswordBox
             passwordBox.Password = passwordTextBox.Text;
-            // Hide TextBox, show PasswordBox
             passwordTextBox.Visibility = Visibility.Collapsed;
             passwordBox.Visibility = Visibility.Visible;
-            // Change icon to "Eye"
-            if (togglePasswordVisibility.Content is PackIcon showIcon)
-                showIcon.Kind = PackIconKind.Eye;
-            // Set focus to PasswordBox
+            if (togglePasswordVisibility.Content is PackIcon closedIcon)
+                closedIcon.Kind = PackIconKind.EyeOff;
+            AutomationProperties.SetName(togglePasswordVisibility, "Show password");
+            togglePasswordVisibility.ToolTip = "Show password";
             passwordBox.Focus();
         }
 
         private void PasswordBox_KeyDown(object sender, KeyEventArgs e)
         {
-            // Optional: Sync TextBox if needed during key input
             if (passwordTextBox.Visibility == Visibility.Visible)
-            {
                 passwordTextBox.Text = passwordBox.Password;
-            }
         }
 
         private void PasswordTextBox_KeyDown(object sender, KeyEventArgs e)
         {
-            // Optional: Sync PasswordBox if needed during key input
             if (passwordBox.Visibility == Visibility.Visible)
-            {
                 passwordBox.Password = passwordTextBox.Text;
-            }
         }
 
-        //private async void DeleteUser_Click(object sender, RoutedEventArgs e)
-        //{
-        //    if (((FrameworkElement)sender).DataContext is UserViewModel viewModel)
-        //    {
-        //        if (MessageBox.Show("Delete this user?", "Confirm", MessageBoxButton.YesNo) == MessageBoxResult.Yes)
-        //        {
-        //            await _userManager.DeleteAsync(viewModel.User);
-        //            LoadData();
-        //            MessageBox.Show("User deleted successfully");
-        //        }
-        //    }
-        //}
+        private void AddField_TextChanged(object sender, TextChangedEventArgs e) => ClearAddError();
+
+        private void PasswordBox_PasswordChanged(object sender, RoutedEventArgs e) => ClearAddError();
 
         private void ClearForm()
         {
+            _selectedMember = null;
             membersListBox.SelectedItem = null;
+            membersListBox.Visibility = Visibility.Collapsed;
+            noMembersMatchText.Visibility = Visibility.Collapsed;
+            selectedMemberChip.Content = null;
+            selectedMemberChip.Visibility = Visibility.Collapsed;
             userFormPanel.Visibility = Visibility.Collapsed;
-            //passwordBox.Clear();
             passwordBox.Password = string.Empty;
             passwordTextBox.Text = string.Empty;
+            if (togglePasswordVisibility.IsChecked == true)
+                togglePasswordVisibility.IsChecked = false;
             searchTextBox.Text = string.Empty;
             roleComboBox.Text = string.Empty;
             emailTextBox.Clear();
+            emailTextBox.IsEnabled = true;
+            ClearAddError();
         }
 
-        //public class UserViewModel
-        //{
-        //    public User User { get; set; }
-        //    public List<IdentityRole> Roles { get; set; }
-        //    public IdentityRole SelectedRole { get; set; }
-        //}
+        private bool IsSignedInUser(User user)
+        {
+            var signedInEmail = _currentUserService.GetUserEmail();
+            if (string.IsNullOrWhiteSpace(signedInEmail))
+                return false;
 
-        
+            return EmailEquals(user.Email, signedInEmail) || EmailEquals(user.UserName, signedInEmail);
+        }
+
+        private static bool EmailEquals(string? candidate, string signedInEmail) =>
+            !string.IsNullOrWhiteSpace(candidate) &&
+            string.Equals(candidate.Trim(), signedInEmail.Trim(), StringComparison.OrdinalIgnoreCase);
+
+        private static string FormatIdentityErrors(IEnumerable<IdentityError> errors)
+        {
+            var text = string.Join(" ", errors
+                .Select(error => error.Description)
+                .Where(description => !string.IsNullOrWhiteSpace(description)));
+            return string.IsNullOrWhiteSpace(text) ? "The change could not be saved." : text;
+        }
+
+        private void ShowAddError(string message)
+        {
+            addErrorText.Text = message;
+            addErrorBanner.Visibility = Visibility.Visible;
+            successBanner.Visibility = Visibility.Collapsed;
+            successText.Text = string.Empty;
+        }
+
+        private void ClearAddError()
+        {
+            if (addErrorBanner.Visibility != Visibility.Visible)
+                return;
+
+            addErrorBanner.Visibility = Visibility.Collapsed;
+            addErrorText.Text = string.Empty;
+        }
+
+        private void ShowUsersError(string message)
+        {
+            usersErrorText.Text = message;
+            usersErrorBanner.Visibility = Visibility.Visible;
+            successBanner.Visibility = Visibility.Collapsed;
+            successText.Text = string.Empty;
+        }
+
+        private void ShowSuccess(string message)
+        {
+            successText.Text = message;
+            successBanner.Visibility = Visibility.Visible;
+            ClearAddError();
+            usersErrorBanner.Visibility = Visibility.Collapsed;
+            usersErrorText.Text = string.Empty;
+        }
 
         public class UserViewModel : INotifyPropertyChanged
         {
             private User _user = null!;
             private IdentityRole _selectedRole = null!;
+            private string? _savedRoleName;
+            private bool _isRoleDirty;
 
             public User User
             {
@@ -495,6 +550,17 @@ namespace AccraRoadAttendance.Views.Pages.Users
 
             public List<IdentityRole> Roles { get; set; } = [];
 
+            public string? SavedRoleName
+            {
+                get => _savedRoleName;
+                set
+                {
+                    _savedRoleName = value;
+                    OnPropertyChanged(nameof(SavedRoleName));
+                    UpdateRoleDirty();
+                }
+            }
+
             public IdentityRole SelectedRole
             {
                 get => _selectedRole;
@@ -502,8 +568,11 @@ namespace AccraRoadAttendance.Views.Pages.Users
                 {
                     _selectedRole = value;
                     OnPropertyChanged(nameof(SelectedRole));
+                    UpdateRoleDirty();
                 }
             }
+
+            public bool IsRoleDirty => _isRoleDirty;
 
             public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -511,22 +580,21 @@ namespace AccraRoadAttendance.Views.Pages.Users
             {
                 PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
             }
+
+            private void UpdateRoleDirty()
+            {
+                _isRoleDirty = !string.Equals(_selectedRole?.Name, _savedRoleName, StringComparison.Ordinal);
+                OnPropertyChanged(nameof(IsRoleDirty));
+            }
         }
 
         private void UsersManagement_Unloaded(object sender, RoutedEventArgs e)
         {
             _searchTimer.Stop();
-            _searchTimer.Tick -= SearchTimer_Tick; // Unsubscribe to prevent leaks
+            _searchTimer.Tick -= SearchTimer_Tick;
             _searchCts?.Cancel();
             _searchCts?.Dispose();
-            _searchCts = null; // Optional: null out to aid GC
+            _searchCts = null;
         }
-
-        // Optional: Add destructor as a fallback (add this at the class level)
-        //~UsersManagement()
-        //{
-        //    _searchCts?.Dispose();
-        //}
     }
-
 }

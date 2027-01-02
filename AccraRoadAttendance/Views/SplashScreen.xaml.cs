@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Net.NetworkInformation;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -26,6 +27,7 @@ namespace AccraRoadAttendance.Views
     {
         private readonly SyncService _syncService;
         private readonly IServiceProvider _serviceProvider;
+        private CancellationTokenSource? _syncCts;
 
         public SplashScreen(SyncService syncService, IServiceProvider serviceProvider)
         {
@@ -44,44 +46,74 @@ namespace AccraRoadAttendance.Views
             // Small delay to ensure the animation starts smoothly
             await Task.Delay(50);
 
+            _syncCts = new CancellationTokenSource();
+            var token = _syncCts.Token;
+
             // Create a progress reporter to update the UI
-            var progress = new Progress<string>(message => StatusText.Text = message);
-
-            // Initial status
-            StatusText.Text = "Checking internet connection...";
-            await Task.Delay(1000); // Short delay to let the user read the message
-
-            if (IsInternetAvailable())
+            var progress = new Progress<string>(message =>
             {
-                StatusText.Text = "Internet connected. Synchronizing data...";
-                await Task.Delay(1000);
-                try
-                {
-                    // Run sync on a background thread with progress reporting
-                    await Task.Run(() => _syncService.SyncDataAsync(progress));
-                    //_syncService.SyncData();
-                    // Optionally update UI to show sync success
-                    //StatusText.Text = "Synchronization complete.";
-                }
-                catch (Exception)
-                {
-                    StatusText.Text = "Sync failed. Continuing with local data.";
-                    MessageBox.Show(
-                        "Could not synchronize with the cloud. You can keep working with local data and try Sync later.",
-                        "Sync unavailable",
-                        MessageBoxButton.OK,
-                        MessageBoxImage.Warning);
-                }
-            }
-            else
+                if (!token.IsCancellationRequested)
+                    StatusText.Text = message;
+            });
+
+            try
             {
-                StatusText.Text = "No internet connection. Skipping sync.";
-                await Task.Delay(1000);
-                StatusText.Text = "Offline mode. Data may not be up to date.";
+                // Initial status
+                StatusText.Text = "Checking internet connection...";
+                await Task.Delay(1000, token); // Short delay to let the user read the message
+
+                if (await Task.Run(IsInternetAvailable, token))
+                {
+                    StatusText.Text = "Internet connected. Synchronizing data...";
+                    await Task.Delay(1000, token);
+                    try
+                    {
+                        // Run sync on a background thread with progress reporting
+                        await Task.Run(() => _syncService.SyncDataAsync(progress, token), token);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        throw;
+                    }
+                    catch (Exception)
+                    {
+                        if (!token.IsCancellationRequested)
+                            StatusText.Text = "Sync failed. Continuing with local data. You can try Sync later.";
+                    }
+                }
+                else
+                {
+                    StatusText.Text = "No internet connection. Skipping sync.";
+                    await Task.Delay(1000, token);
+                    StatusText.Text = "Offline mode. Data may not be up to date.";
+                }
+                // Wait to show the final message, then transition
+                await Task.Delay(1000, token);
             }
-            // Wait to show the final message, then transition
-            await Task.Delay(1000);
+            catch (OperationCanceledException)
+            {
+                StatusText.Text = "Sync skipped. Continuing with local data.";
+                SkipSyncButton.IsEnabled = false;
+                await Task.Delay(300);
+            }
+            finally
+            {
+                _syncCts?.Dispose();
+                _syncCts = null;
+                SkipSyncButton.IsEnabled = false;
+            }
+
             await ShowLoginAndCloseAsync();
+        }
+
+        private void SkipSync_Click(object sender, RoutedEventArgs e)
+        {
+            if (_syncCts == null || _syncCts.IsCancellationRequested)
+                return;
+
+            SkipSyncButton.IsEnabled = false;
+            StatusText.Text = "Skipping sync...";
+            _syncCts.Cancel();
         }
 
         

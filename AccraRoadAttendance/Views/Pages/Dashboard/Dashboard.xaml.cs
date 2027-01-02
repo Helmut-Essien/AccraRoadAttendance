@@ -1,19 +1,18 @@
-﻿using AccraRoadAttendance.Data;
+using AccraRoadAttendance.Data;
 using AccraRoadAttendance.Models;
 using AccraRoadAttendance.Services;
 using AccraRoadAttendance.Views.Pages.Members;
+using AccraRoadAttendance.Views.Pages.Reports;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Win32;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Globalization;
 using System.Linq;
-using System.Runtime.CompilerServices;
-using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Navigation;
-using System.Windows.Threading;
+using System.Windows.Input;
 
 namespace AccraRoadAttendance.Views.Pages.Dashboard
 {
@@ -21,88 +20,113 @@ namespace AccraRoadAttendance.Views.Pages.Dashboard
     {
         private readonly AttendanceDbContext _context;
         private readonly INavigationService _navigationService;
+        private readonly IDialogService _dialogService;
+        private static readonly CultureInfo Ghana = CultureInfo.GetCultureInfo("en-GH");
+        private IReadOnlyList<AbsentMemberRow> _absentMemberRows = [];
+        private bool _isExportingAbsentPdf;
 
-        public Dashboard(AttendanceDbContext context, INavigationService navigationService)
+        public Dashboard(
+            AttendanceDbContext context,
+            INavigationService navigationService,
+            IDialogService dialogService)
         {
             InitializeComponent();
             _context = context;
             _navigationService = navigationService;
+            _dialogService = dialogService;
             DataContext = this;
-            LoadDashboardData();
+            AbsentMembersList.MouseLeftButtonUp += AbsentMembersList_OpenMember;
+            AbsentMembersList.KeyDown += AbsentMembersList_KeyDown;
+            Loaded += async (_, _) => await LoadDashboardDataAsync();
         }
 
-        private void LoadDashboardData()
+        private async void Retry_Click(object sender, RoutedEventArgs e) => await LoadDashboardDataAsync();
+
+        private async void DownloadAbsentPdf_Click(object sender, RoutedEventArgs e)
         {
+            if (_isExportingAbsentPdf || _absentMemberRows.Count == 0)
+                return;
+
+            var saveFileDialog = new SaveFileDialog
+            {
+                Filter = "PDF files (*.pdf)|*.pdf",
+                FileName = $"Absent_14_plus_days_{DateTime.Now:yyyyMMdd}.pdf",
+                Title = "Save Absent 14+ Days report"
+            };
+            if (saveFileDialog.ShowDialog() != true)
+                return;
+
+            _isExportingAbsentPdf = true;
+            DownloadAbsentPdfButton.IsEnabled = false;
             try
             {
-                // Load total members
-                var totalMembers = _context.Members.Count();
-                // Load total men and women
-                var totalMen = _context.Members.Count(m => m.Sex == Member.Gender.Male);
-                var totalWomen = _context.Members.Count(m => m.Sex == Member.Gender.Female);
-
-                // Initialize display values
-                DisplayTotalMembers = 0;
-                DisplayMen = 0;
-                DisplayWomen = 0;
-
-                // Start animation
-                int steps = 50;
-                int duration = 100; // 1 second
-                int stepTime = duration / steps; // 20ms
-                int currentStep = 0;
-
-                var timer = new DispatcherTimer();
-                timer.Interval = TimeSpan.FromMilliseconds(stepTime);
-                timer.Tick += (s, e) =>
-                {
-                    currentStep++;
-                    if (currentStep <= steps)
+                var rows = _absentMemberRows
+                    .Select(r => new AbsenteeListReportRow
                     {
-                        double progress = (double)currentStep / steps;
-                        DisplayTotalMembers = (int)(progress * totalMembers);
-                        DisplayMen = (int)(progress * totalMen);
-                        DisplayWomen = (int)(progress * totalWomen);
-                    }
-                    else
-                    {
-                        // Ensure final values are exact
-                        DisplayTotalMembers = totalMembers;
-                        DisplayMen = totalMen;
-                        DisplayWomen = totalWomen;
-                        timer.Stop();
-                    }
-                };
-                timer.Start();
+                        FullName = r.Name,
+                        PhoneNumber = string.IsNullOrWhiteSpace(r.Member.PhoneNumber) ? "—" : r.Member.PhoneNumber,
+                        Zone = r.Member.zone.HasValue ? r.Member.zone.Value.GetDisplayName() : "—",
+                        Address = string.IsNullOrWhiteSpace(r.Member.Address) ? "—" : r.Member.Address,
+                        LastAttendance = r.ExactLastAttended
+                    })
+                    .ToList();
 
-                // Load last Sunday attendance
-                var lastSundaySummary = _context.ChurchAttendanceSummaries
+                var generator = new ReportGenerator();
+                generator.GenerateAbsentFourteenDaysReport(rows, DateTime.Now, saveFileDialog.FileName);
+                await _dialogService.ShowSuccessAsync(
+                    Window.GetWindow(this),
+                    "PDF saved",
+                    saveFileDialog.FileName);
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine(ex);
+                await _dialogService.ShowErrorAsync(
+                    Window.GetWindow(this),
+                    "Download PDF",
+                    "The Absent 14+ days report could not be saved.");
+            }
+            finally
+            {
+                _isExportingAbsentPdf = false;
+                DownloadAbsentPdfButton.IsEnabled = _absentMemberRows.Count > 0;
+            }
+        }
+
+        private async Task LoadDashboardDataAsync()
+        {
+            LoadingText.Visibility = Visibility.Visible;
+            LoadErrorBanner.Visibility = Visibility.Collapsed;
+            try
+            {
+                var activeMembers = await _context.Members.AsNoTracking().CountAsync(m => m.IsActive);
+                var men = await _context.Members.AsNoTracking().CountAsync(m => m.IsActive && m.Sex == Member.Gender.Male);
+                var women = await _context.Members.AsNoTracking().CountAsync(m => m.IsActive && m.Sex == Member.Gender.Female);
+                ActiveMemberCount = activeMembers.ToString("N0");
+                MenCount = men.ToString("N0");
+                WomenCount = women.ToString("N0");
+                UpdatedText = $"Active roll · updated {DateTime.Now:HH:mm}";
+
+                var lastSunday = await _context.ChurchAttendanceSummaries
+                    .AsNoTracking()
                     .Where(s => s.ServiceType == ServiceType.SundayService)
                     .OrderByDescending(s => s.SummaryDate)
-                    .FirstOrDefault();
-                if (lastSundaySummary != null)
+                    .FirstOrDefaultAsync();
+                if (lastSunday != null)
                 {
-                    LastSundayDate = lastSundaySummary.SummaryDate.ToShortDateString();
-                    LastSundayMen = lastSundaySummary.TotalMalePresent.ToString();
-                    LastSundayWomen = lastSundaySummary.TotalFemalePresent.ToString();
-                    LastSundayTotal = lastSundaySummary.TotalPresent.ToString();
-                    //LastSundayOffering = lastSundaySummary.OfferingAmount.ToString("C");
-                    // Format with Ghanaian Cedi(₵) using en-GH culture
-                    LastSundayOffering = lastSundaySummary.OfferingAmount.ToString("C", CultureInfo.GetCultureInfo("en-GH"));
+                    LastSundayDate = lastSunday.SummaryDate.ToString("ddd, d MMM yyyy");
+                    LastSundaySummary =
+                        $"{lastSunday.TotalPresent:N0} present · {lastSunday.TotalMalePresent:N0} men · {lastSunday.TotalFemalePresent:N0} women · {lastSunday.OfferingAmount.ToString("C", Ghana)}";
                 }
                 else
                 {
-                    LastSundayDate = "N/A";
-                    LastSundayMen = "0";
-                    LastSundayWomen = "0";
-                    LastSundayTotal = "0";
-                    LastSundayOffering = 0m.ToString("C", CultureInfo.GetCultureInfo("en-GH"));
+                    LastSundayDate = "No Sunday saved yet";
+                    LastSundaySummary = "Totals appear after the first Sunday service is saved.";
                 }
 
-                // Load absent members (2+ weeks). New members are excluded until they have been
-                // on the roll for two weeks, and last-attended stays empty when they have never been present.
                 var twoWeeksAgo = DateTime.Today.AddDays(-14);
-                var absentMembers = _context.Members
+                var absent = await _context.Members
+                    .AsNoTracking()
                     .Where(m => m.IsActive)
                     .Select(m => new
                     {
@@ -110,141 +134,122 @@ namespace AccraRoadAttendance.Views.Pages.Dashboard
                         LastAttendanceDate = _context.Attendances
                             .Where(a => a.MemberId == m.Id && a.Status == AttendanceStatus.Present)
                             .Max(a => (DateTime?)a.ServiceDate),
-                        MembershipStartDate = m.MembershipStartDate
+                        m.MembershipStartDate
                     })
                     .Where(m =>
                         (m.LastAttendanceDate.HasValue && m.LastAttendanceDate.Value < twoWeeksAgo) ||
                         (!m.LastAttendanceDate.HasValue && m.MembershipStartDate < twoWeeksAgo))
+                    .ToListAsync();
+
+                var rows = absent
+                    .Select(m => new AbsentMemberRow(m.Member, m.LastAttendanceDate))
+                    .OrderBy(m => m.Name)
                     .ToList();
-                AbsentMembersList.ItemsSource = absentMembers;
+                _absentMemberRows = rows;
+                AbsentMembersList.ItemsSource = rows;
+                AbsentMembersList.Visibility = rows.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+                AbsentEmptyState.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+                DownloadAbsentPdfButton.IsEnabled = rows.Count > 0;
 
-                // Load attendance trends for the past six Sundays
-
-                // 1) Pull down just the latest six, ordered descending
-                var recentSix = _context.ChurchAttendanceSummaries
+                var recentSix = await _context.ChurchAttendanceSummaries
+                    .AsNoTracking()
                     .Where(s => s.ServiceType == ServiceType.SundayService)
                     .OrderByDescending(s => s.SummaryDate)
                     .Take(6)
-                    .ToList();   // <-- execute the SQL here
+                    .ToListAsync();
 
-                // 2) Now reorder ascending in memory
-                var lastSixSundays = recentSix
-                    .OrderBy(s => s.SummaryDate)
-                    .ToList();
-
-                //var lastSixSundays = _context.ChurchAttendanceSummaries
-                //    .Where(s => s.ServiceType == ServiceType.SundayService)
-                //    .OrderByDescending(s => s.SummaryDate)
-                //    .Take(6)
-                //    .OrderBy(s => s.SummaryDate)
-                //    .ToList();
-
-                var dates = lastSixSundays.Select(s => s.SummaryDate.ToString("dd/MM/yyyy")).ToArray();
-                var counts = lastSixSundays.Select(s => (double)s.TotalPresent).ToArray();
-
-                var maxCount = counts.DefaultIfEmpty(0).Max();
-                var scale = maxCount <= 0 ? 1 : 220.0 / maxCount;
-                AttendanceBars = dates.Zip(counts, (date, count) => new AttendanceBarPoint
+                var lastSix = recentSix.OrderBy(s => s.SummaryDate).ToList();
+                var maxCount = lastSix.Count == 0 ? 0 : lastSix.Max(s => s.TotalPresent);
+                var scale = maxCount <= 0 ? 1 : 150.0 / maxCount;
+                AttendanceBars = lastSix.Select(s => new AttendanceBarPoint
                 {
-                    Date = date,
-                    Count = count.ToString("N0"),
-                    BarHeight = Math.Max(4, count * scale)
+                    Date = s.SummaryDate.ToString("d MMM"),
+                    Count = s.TotalPresent.ToString("N0"),
+                    BarHeight = Math.Max(4, s.TotalPresent * scale)
                 }).ToList();
+                ChartScaleLabel = lastSix.Count == 0 ? string.Empty : $"Highest {maxCount:N0}";
+                ChartEmptyState.Visibility = AttendanceBars.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
                 OnPropertyChanged(nameof(AttendanceBars));
             }
             catch (Exception ex)
             {
-                // Basic error handling - you might want to log this or show a message to the user
-                Console.WriteLine($"Error loading dashboard data: {ex.Message}");
+                System.Diagnostics.Debug.WriteLine($"Dashboard load failed: {ex}");
+                LoadErrorBanner.Visibility = Visibility.Visible;
+            }
+            finally
+            {
+                LoadingText.Visibility = Visibility.Collapsed;
             }
         }
 
         public IReadOnlyList<AttendanceBarPoint> AttendanceBars { get; private set; } = [];
 
-        private string _lastSundayDate = "N/A";
+        private string _updatedText = "Active roll";
+        public string UpdatedText
+        {
+            get => _updatedText;
+            private set { _updatedText = value; OnPropertyChanged(nameof(UpdatedText)); }
+        }
+
+        private string _activeMemberCount = "—";
+        public string ActiveMemberCount
+        {
+            get => _activeMemberCount;
+            private set { _activeMemberCount = value; OnPropertyChanged(nameof(ActiveMemberCount)); }
+        }
+
+        private string _menCount = "—";
+        public string MenCount
+        {
+            get => _menCount;
+            private set { _menCount = value; OnPropertyChanged(nameof(MenCount)); }
+        }
+
+        private string _womenCount = "—";
+        public string WomenCount
+        {
+            get => _womenCount;
+            private set { _womenCount = value; OnPropertyChanged(nameof(WomenCount)); }
+        }
+
+        private string _lastSundayDate = "—";
         public string LastSundayDate
         {
             get => _lastSundayDate;
-            set { _lastSundayDate = value; OnPropertyChanged(nameof(LastSundayDate)); }
+            private set { _lastSundayDate = value; OnPropertyChanged(nameof(LastSundayDate)); }
         }
 
-        private string _lastSundayMen = "0";
-        public string LastSundayMen
+        private string _lastSundaySummary = string.Empty;
+        public string LastSundaySummary
         {
-            get => _lastSundayMen;
-            set { _lastSundayMen = value; OnPropertyChanged(nameof(LastSundayMen)); }
+            get => _lastSundaySummary;
+            private set { _lastSundaySummary = value; OnPropertyChanged(nameof(LastSundaySummary)); }
         }
 
-        private string _lastSundayWomen = "0";
-        public string LastSundayWomen
+        private string _chartScaleLabel = string.Empty;
+        public string ChartScaleLabel
         {
-            get => _lastSundayWomen;
-            set { _lastSundayWomen = value; OnPropertyChanged(nameof(LastSundayWomen)); }
+            get => _chartScaleLabel;
+            private set { _chartScaleLabel = value; OnPropertyChanged(nameof(ChartScaleLabel)); }
         }
 
-        private string _lastSundayTotal = "0";
-        public string LastSundayTotal
+        private void AbsentMembersList_OpenMember(object sender, MouseButtonEventArgs e) => OpenSelectedAbsentee();
+
+        private void AbsentMembersList_KeyDown(object sender, KeyEventArgs e)
         {
-            get => _lastSundayTotal;
-            set { _lastSundayTotal = value; OnPropertyChanged(nameof(LastSundayTotal)); }
+            if (e.Key == Key.Enter)
+                OpenSelectedAbsentee();
         }
 
-        private string _lastSundayOffering = string.Empty;
-        public string LastSundayOffering
+        private void OpenSelectedAbsentee()
         {
-            get => _lastSundayOffering;
-            set { _lastSundayOffering = value; OnPropertyChanged(nameof(LastSundayOffering)); }
-        }
-
-        // Displayed values for animation
-        private int _displayTotalMembers;
-        public int DisplayTotalMembers
-        {
-            get => _displayTotalMembers;
-            set
-            {
-                _displayTotalMembers = value;
-                OnPropertyChanged(nameof(DisplayTotalMembers));
-            }
-        }
-
-        private int _displayMen;
-        public int DisplayMen
-        {
-            get => _displayMen;
-            set
-            {
-                _displayMen = value;
-                OnPropertyChanged(nameof(DisplayMen));
-            }
-        }
-
-        private int _displayWomen;
-        public int DisplayWomen
-        {
-            get => _displayWomen;
-            set
-            {
-                _displayWomen = value;
-                OnPropertyChanged(nameof(DisplayWomen));
-            }
-        }
-
-        private void NavigateToMemberDetails_Click(object sender, RoutedEventArgs e)
-        {
-            var button = sender as Button;
-            var memberWrapper = button?.CommandParameter as dynamic;
-            if (memberWrapper?.Member is Member member)
-            {
-                _navigationService.NavigateTo<MemberDetails>(member);
-            }
+            if (AbsentMembersList.SelectedItem is AbsentMemberRow row)
+                _navigationService.NavigateTo<MemberDetails>(row.Member);
         }
 
         public event PropertyChangedEventHandler? PropertyChanged;
-        protected void OnPropertyChanged(string propertyName)
-        {
+        private void OnPropertyChanged(string propertyName) =>
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
-        }
     }
 
     public sealed class AttendanceBarPoint
@@ -252,5 +257,30 @@ namespace AccraRoadAttendance.Views.Pages.Dashboard
         public string Date { get; init; } = string.Empty;
         public string Count { get; init; } = string.Empty;
         public double BarHeight { get; init; }
+    }
+
+    public sealed class AbsentMemberRow
+    {
+        public AbsentMemberRow(Member member, DateTime? lastAttendance)
+        {
+            Member = member;
+            Name = member.FullName;
+            if (lastAttendance is null)
+            {
+                RelativeLastAttended = "Never";
+                ExactLastAttended = "Never";
+            }
+            else
+            {
+                var days = (DateTime.Today - lastAttendance.Value.Date).Days;
+                RelativeLastAttended = days <= 1 ? "1 day ago" : $"{days:N0} days ago";
+                ExactLastAttended = lastAttendance.Value.ToString("d MMM yyyy");
+            }
+        }
+
+        public Member Member { get; }
+        public string Name { get; }
+        public string RelativeLastAttended { get; }
+        public string ExactLastAttended { get; }
     }
 }

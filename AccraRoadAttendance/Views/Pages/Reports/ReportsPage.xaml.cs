@@ -1,5 +1,9 @@
-﻿using System;
+using System;
+using System.Collections;
 using System.Collections.Generic;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Globalization;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -7,7 +11,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using AccraRoadAttendance.Data;
 using AccraRoadAttendance.Models;
-using MaterialDesignThemes.Wpf;
+using AccraRoadAttendance.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Win32;
 
@@ -15,356 +19,201 @@ namespace AccraRoadAttendance.Views.Pages.Reports
 {
     public partial class ReportsPage : UserControl
     {
-        private readonly AttendanceDbContext _context;
+        private const string IndividualReport = "Individual attendance";
+        private const string ChurchSummaryReport = "Church attendance summary";
+        private const string ServiceTypeReport = "Service type report";
+        private const string DemographicReport = "Demographic report";
+        private const string OfferingReport = "Offering report";
+        private const string VisitorReport = "Visitor and newcomer report";
+        private const string AbsenteeReport = "Absentee report";
 
-        public ReportsPage(AttendanceDbContext context)
+        private static readonly CultureInfo DisplayCulture = CultureInfo.GetCultureInfo("en-GH");
+
+        private readonly AttendanceDbContext _context;
+        private readonly IDialogService _dialogService;
+        private ICollectionView? _memberView;
+        private bool _parametersReady;
+        private bool _suppressParameterReset;
+        private bool _filteringMembers;
+
+        private Member? _selectedMemberForReport;
+        private DateTime? _generatedStartDate;
+        private DateTime? _generatedEndDate;
+        private string? _generatedReportType;
+
+        public ReportsPage(AttendanceDbContext context, IDialogService dialogService)
         {
             InitializeComponent();
             _context = context;
+            _dialogService = dialogService;
+
+            ServiceTypeComboBox.ItemsSource = Enum.GetValues(typeof(ServiceType))
+                .Cast<ServiceType>()
+                .Select(st => new { Value = st, DisplayName = st.GetDisplayName() })
+                .ToList();
+
+            AbsenteeServiceTypeComboBox.ItemsSource = BuildServiceTypeFilterOptions();
+            AbsenteeServiceTypeComboBox.SelectedIndex = 0;
+            StartDatePicker.SelectedDate = DateTime.Today.AddMonths(-1);
+            EndDatePicker.SelectedDate = DateTime.Today;
+
+            MemberComboBox.AddHandler(TextBoxBase.TextChangedEvent, new TextChangedEventHandler(MemberComboBox_TextChanged));
+            _parametersReady = true;
+            UpdateResultChrome();
         }
 
-        private DatePicker? _startDatePicker;
-        private DatePicker? _endDatePicker;
-
-
-        private void ReportTypeComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        private async void ReportTypeComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            if (ReportTypeComboBox.SelectedItem == null) return;
+            if (!_parametersReady || ReportTypeComboBox.SelectedItem == null)
+                return;
 
-            var selectedReport = (ReportTypeComboBox.SelectedItem as ComboBoxItem)?.Content.ToString();
-            ParametersPanel.Children.Clear();
-
-            // We'll use a Grid for better alignment
-            var parametersGrid = new Grid
+            var selectedReport = (ReportTypeComboBox.SelectedItem as ComboBoxItem)?.Content?.ToString();
+            _suppressParameterReset = true;
+            try
             {
-                Margin = new Thickness(16) // outer margin around the entire grid
-            };
+                // The grid data belongs to the previously selected report type/parameters;
+                // clear it so Print/Export cannot run a different report over stale rows.
+                ClearGeneratedReport();
 
-            // Define columns (you can adjust widths as needed)
-            parametersGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            parametersGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            parametersGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                StartDatePicker.SelectedDate = DateTime.Today.AddMonths(-1);
+                EndDatePicker.SelectedDate = DateTime.Today;
 
-            // Common date labels/pickers
-            var startDateLabel = new TextBlock
-            {
-                Text = "Start Date:",
-                Margin = new Thickness(0, 0, 0, 4),
-                FontSize = 14,
-                FontWeight = FontWeights.Medium
-            };
-            _startDatePicker = new DatePicker
-            {
-                Name = "StartDatePicker",
-                SelectedDate = DateTime.Today.AddMonths(-1),
-                Margin = new Thickness(0, 0, 20, 0),
-                // Swap to a different MD style here if you like:
-                Style = (Style)Application.Current.FindResource("MaterialDesignOutlinedDatePicker")
-            };
-            HintAssist.SetHint(_startDatePicker, "Enter Date");
+                MemberPanel.Visibility = selectedReport == IndividualReport ? Visibility.Visible : Visibility.Collapsed;
+                ServiceTypePanel.Visibility = selectedReport == ServiceTypeReport ? Visibility.Visible : Visibility.Collapsed;
+                AbsenteePanel.Visibility = selectedReport == AbsenteeReport ? Visibility.Visible : Visibility.Collapsed;
 
-            var endDateLabel = new TextBlock
-            {
-                Text = "End Date:",
-                Margin = new Thickness(0, 0, 0, 4),
-                FontSize = 14,
-                FontWeight = FontWeights.Medium
-            };
-            _endDatePicker = new DatePicker
-            {
-                Name = "EndDatePicker",
-                SelectedDate = DateTime.Today,
-                Margin = new Thickness(0, 0, 20, 0),
-                // Swap to a different MD style here if you like:
-                Style = (Style)Application.Current.FindResource("MaterialDesignOutlinedDatePicker")
-            };
-            HintAssist.SetHint(_endDatePicker, "Enter Date");
-
-            switch (selectedReport)
-            {
-                case "Individual Attendance":
-                    // Column 0: Member label + combo
-                    var memberStack = new StackPanel { Margin = new Thickness(0, 0, 50, 0) };
-
-                    var memberLabel = new TextBlock
-                    {
-                        Text = "Select Member:",
-                        Margin = new Thickness(0, 0, 0, 4),
-                        FontSize = 14,
-                        FontWeight = FontWeights.Medium
-                    };
-
-                    // The search-enabled ComboBox
-                    var memberComboBox = new ComboBox
-                    {
-                        Name = "MemberComboBox",
-                        IsEditable = true,
-                        IsTextSearchEnabled = false,
-                        StaysOpenOnEdit = true,
-                        // Increase the width so full names are visible
-                        Width = 250,
-                        Style = (Style)Application.Current.FindResource("MaterialDesignOutlinedComboBox")
-                    };
-                    HintAssist.SetHint(memberComboBox, "Select Member");
-
-                    // Retrieve and filter members as before
-                    var members = _context.Members.ToList();
-                    var memberView = CollectionViewSource.GetDefaultView(members);
-                    memberComboBox.ItemsSource = memberView;
-                    memberComboBox.DisplayMemberPath = "FullName";
-
-                    // Add text-changed handler for filtering
-                    memberComboBox.AddHandler(TextBoxBase.TextChangedEvent, new TextChangedEventHandler((s2, e2) =>
-                    {
-                        string filter = memberComboBox.Text;
-                        if (string.IsNullOrWhiteSpace(filter))
-                        {
-                            memberView.Filter = null;
-                        }
-                        else
-                        {
-                            memberView.Filter = o =>
-                            {
-                                var m = o as Member;
-                                return m != null && m.FullName.IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0;
-                            };
-                        }
-                        memberView.Refresh();
-                    }));
-
-                    memberStack.Children.Add(memberLabel);
-                    memberStack.Children.Add(memberComboBox);
-
-                    // Place this stack in column 0
-                    Grid.SetColumn(memberStack, 0);
-                    parametersGrid.Children.Add(memberStack);
-
-                    // Column 1: Start Date
-                    var startStack = new StackPanel();
-                    startStack.Children.Add(startDateLabel);
-                    startStack.Children.Add(_startDatePicker);
-                    Grid.SetColumn(startStack, 1);
-                    parametersGrid.Children.Add(startStack);
-
-                    // Column 2: End Date
-                    var endStack = new StackPanel();
-                    endStack.Children.Add(endDateLabel);
-                    endStack.Children.Add(_endDatePicker);
-                    Grid.SetColumn(endStack, 2);
-                    parametersGrid.Children.Add(endStack);
-
-                    break;
-
-                case "Church Attendance Summary":
-                case "Service Type Report":
-                case "Demographic Report":
-                case "Offering Report":
-                case "Visitor and Newcomer Report":
-                    // We only need Start/End Date columns for these
-                    var startStack2 = new StackPanel { Margin = new Thickness(0, 0, 50, 0) };
-                    startStack2.Children.Add(startDateLabel);
-                    startStack2.Children.Add(_startDatePicker);
-                    Grid.SetColumn(startStack2, 0);
-                    parametersGrid.Children.Add(startStack2);
-
-                    var endStack2 = new StackPanel();
-                    endStack2.Children.Add(endDateLabel);
-                    endStack2.Children.Add(_endDatePicker);
-                    Grid.SetColumn(endStack2, 1);
-                    parametersGrid.Children.Add(endStack2);
-
-                    if (selectedReport == "Service Type Report")
-                    {
-                        // Additional service type selection in column 2
-                        var serviceTypeStack = new StackPanel();
-                        var serviceTypeLabel = new TextBlock
-                        {
-                            Text = "Service Type:",
-                            Margin = new Thickness(0, 0, 0, 4),
-                            FontSize = 14,
-                            FontWeight = FontWeights.Medium
-                        };
-                        var serviceTypeComboBox = new ComboBox
-                        {
-                            Name = "ServiceTypeComboBox",
-                            Style = (Style)Application.Current.FindResource("MaterialDesignOutlinedComboBox"),
-                            DisplayMemberPath = "DisplayName", // Show friendly names
-                            SelectedValuePath = "Value", // Store the enum value
-                            ItemsSource = Enum.GetValues(typeof(ServiceType))
-                             .Cast<ServiceType>()
-                             .Select(st => new
-                                 {
-                                    Value = st,
-                                    DisplayName = st.GetDisplayName() // Use your extension method
-                                  })
-                                .ToList(),
-                            Width = 200
-                        };
-                        HintAssist.SetHint(serviceTypeComboBox, "Select Service Type");
-                        serviceTypeStack.Children.Add(serviceTypeLabel);
-                        serviceTypeStack.Children.Add(serviceTypeComboBox);
-                        Grid.SetColumn(serviceTypeStack, 2);
-                        parametersGrid.Children.Add(serviceTypeStack);
-                    }
-                    break;
-
-                case "Absentee Report":
-                    // Column 0: Threshold
-                    var thresholdStack = new StackPanel { Margin = new Thickness(0, 0, 50, 0) };
-                    var thresholdLabel = new TextBlock
-                    {
-                        Text = "Absent Threshold (%):",
-                        Margin = new Thickness(0, 0, 0, 4),
-                        FontSize = 14,
-                        FontWeight = FontWeights.Medium
-                    };
-                    var thresholdTextBox = new TextBox
-                    {
-                        Name = "ThresholdTextBox",
-                        Text = "50",
-                        Width = 60,
-                        Style = (Style)Application.Current.FindResource("MaterialDesignTextBox")
-                    };
-                    HintAssist.SetHint(thresholdTextBox, "Absent Threshold (%)");
-
-                    thresholdStack.Children.Add(thresholdLabel);
-                    thresholdStack.Children.Add(thresholdTextBox);
-                    Grid.SetColumn(thresholdStack, 0);
-                    parametersGrid.Children.Add(thresholdStack);
-
-                    // Column 1: Start date
-                    var startStack3 = new StackPanel { Margin = new Thickness(0, 0, 50, 0) };
-                    startStack3.Children.Add(startDateLabel);
-                    startStack3.Children.Add(_startDatePicker);
-                    Grid.SetColumn(startStack3, 1);
-                    parametersGrid.Children.Add(startStack3);
-
-                    // Column 2: End date
-                    var endStack3 = new StackPanel();
-                    endStack3.Children.Add(endDateLabel);
-                    endStack3.Children.Add(_endDatePicker);
-                    Grid.SetColumn(endStack3, 2);
-                    parametersGrid.Children.Add(endStack3);
-                    break;
+                if (selectedReport == IndividualReport)
+                    LoadMembersForReport();
+                else if (selectedReport == ServiceTypeReport)
+                    ServiceTypeComboBox.SelectedIndex = -1;
+                else if (selectedReport == AbsenteeReport)
+                {
+                    ThresholdTextBox.Text = "50";
+                    if (AbsenteeServiceTypeComboBox.Items.Count > 0)
+                        AbsenteeServiceTypeComboBox.SelectedIndex = 0;
+                }
             }
-
-            // Finally, add the parametersGrid to your panel
-            ParametersPanel.Children.Add(parametersGrid);
+            catch (Exception ex)
+            {
+                Debug.WriteLine(ex);
+                await _dialogService.ShowErrorAsync(Window.GetWindow(this), "Reports", "The report could not be generated.");
+            }
+            finally
+            {
+                _suppressParameterReset = false;
+            }
         }
 
-
-
-
-
-
-        //private void ReportTypeComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
-        //{
-        //    if (ReportTypeComboBox.SelectedItem == null) return;
-
-        //    var selectedReport = (ReportTypeComboBox.SelectedItem as ComboBoxItem)?.Content.ToString();
-        //    ParametersPanel.Children.Clear();
-
-        //    // Common parameters
-        //    var startDateLabel = new TextBlock { Text = "Start Date:", Margin = new Thickness(0, 0, 10, 0) };
-        //    var startDatePicker = new DatePicker { Name = "StartDatePicker", SelectedDate = DateTime.Today.AddMonths(-1) };
-        //    var endDateLabel = new TextBlock { Text = "End Date:", Margin = new Thickness(20, 0, 10, 0) };
-        //    var endDatePicker = new DatePicker { Name = "EndDatePicker", SelectedDate = DateTime.Today };
-
-        //    switch (selectedReport)
-        //    {
-        //        case "Individual Attendance":
-        //            var memberLabel = new TextBlock { Text = "Select Member:", Margin = new Thickness(0, 0, 10, 0) };
-        //            var memberComboBox = new ComboBox { Name = "MemberComboBox", ItemsSource = _context.Members.ToList(), DisplayMemberPath = "FullName" };
-        //            ParametersPanel.Children.Add(memberLabel);
-        //            ParametersPanel.Children.Add(memberComboBox);
-        //            ParametersPanel.Children.Add(startDateLabel);
-        //            ParametersPanel.Children.Add(startDatePicker);
-        //            ParametersPanel.Children.Add(endDateLabel);
-        //            ParametersPanel.Children.Add(endDatePicker);
-        //            break;
-
-        //        case "Church Attendance Summary":
-        //        case "Service Type Report":
-        //        case "Demographic Report":
-        //        case "Offering Report":
-        //        case "Visitor and Newcomer Report":
-        //            ParametersPanel.Children.Add(startDateLabel);
-        //            ParametersPanel.Children.Add(startDatePicker);
-        //            ParametersPanel.Children.Add(endDateLabel);
-        //            ParametersPanel.Children.Add(endDatePicker);
-        //            if (selectedReport == "Service Type Report")
-        //            {
-        //                var serviceTypeLabel = new TextBlock { Text = "Service Type:", Margin = new Thickness(20, 0, 10, 0) };
-        //                var serviceTypeComboBox = new ComboBox { Name = "ServiceTypeComboBox", ItemsSource = Enum.GetValues(typeof(ServiceType)) };
-        //                ParametersPanel.Children.Add(serviceTypeLabel);
-        //                ParametersPanel.Children.Add(serviceTypeComboBox);
-        //            }
-        //            break;
-
-        //        case "Absentee Report":
-        //            var thresholdLabel = new TextBlock { Text = "Absent Threshold (%):", Margin = new Thickness(0, 0, 10, 0) };
-        //            var thresholdTextBox = new TextBox { Name = "ThresholdTextBox", Text = "50", Width = 50 };
-        //            ParametersPanel.Children.Add(thresholdLabel);
-        //            ParametersPanel.Children.Add(thresholdTextBox);
-        //            ParametersPanel.Children.Add(startDateLabel);
-        //            ParametersPanel.Children.Add(startDatePicker);
-        //            ParametersPanel.Children.Add(endDateLabel);
-        //            ParametersPanel.Children.Add(endDatePicker);
-        //            break;
-        //    }
-        //}
-
-        private Member? _selectedMemberForReport;
-
-        private void GenerateReport_Click(object sender, RoutedEventArgs e)
+        private void LoadMembersForReport()
         {
-            // Use the stored DatePicker references.
-            if (_startDatePicker == null || _endDatePicker == null)
-            {
-                MessageBox.Show("Date pickers not found.", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            var members = _context.Members.AsNoTracking().ToList();
+            _memberView = CollectionViewSource.GetDefaultView(members);
+            _memberView.Filter = null;
+            MemberComboBox.ItemsSource = _memberView;
+            MemberComboBox.SelectedItem = null;
+            MemberComboBox.Text = string.Empty;
+        }
+
+        private void MemberComboBox_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            if (!_parametersReady || _suppressParameterReset || _filteringMembers || _memberView == null)
                 return;
+
+            _filteringMembers = true;
+            try
+            {
+                var filter = MemberComboBox.Text;
+                if (string.IsNullOrWhiteSpace(filter))
+                {
+                    _memberView.Filter = null;
+                }
+                else
+                {
+                    _memberView.Filter = o =>
+                    {
+                        var member = o as Member;
+                        return member != null && member.FullName.IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0;
+                    };
+                }
+
+                _memberView.Refresh();
+            }
+            finally
+            {
+                _filteringMembers = false;
             }
 
-            if (!_startDatePicker.SelectedDate.HasValue || !_endDatePicker.SelectedDate.HasValue)
-            {
-                MessageBox.Show("Please specify a valid date range.", "Error", MessageBoxButton.OK, MessageBoxImage.Warning);
+            ClearGeneratedReport();
+        }
+
+        private void Parameter_Changed(object sender, SelectionChangedEventArgs e) => OnParameterChanged();
+
+        private void ThresholdTextBox_TextChanged(object sender, TextChangedEventArgs e) => OnParameterChanged();
+
+        private void OnParameterChanged()
+        {
+            if (!_parametersReady || _suppressParameterReset)
                 return;
+
+            ClearGeneratedReport();
+        }
+
+        private void ClearGeneratedReport()
+        {
+            if (ReportDataGrid != null)
+                ReportDataGrid.ItemsSource = null;
+            _selectedMemberForReport = null;
+            _generatedStartDate = null;
+            _generatedEndDate = null;
+            _generatedReportType = null;
+            if (ResultCaption != null)
+            {
+                ResultCaption.Text = string.Empty;
+                ResultCaption.Visibility = Visibility.Collapsed;
             }
 
-            var startDate = _startDatePicker.SelectedDate.Value;
-            var endDate = _endDatePicker.SelectedDate.Value;
+            ClearStatus();
+            UpdateResultChrome();
+        }
 
-            var selectedReport = (ReportTypeComboBox.SelectedItem as ComboBoxItem)?.Content.ToString();
+        private async void GenerateReport_Click(object sender, RoutedEventArgs e)
+        {
+            // Never leave a previous report on screen if this generation attempt fails validation.
+            ClearGeneratedReport();
+
+            var selectedReport = (ReportTypeComboBox.SelectedItem as ComboBoxItem)?.Content?.ToString();
             if (string.IsNullOrEmpty(selectedReport))
             {
-                MessageBox.Show("Please select a report type.", "Error", MessageBoxButton.OK, MessageBoxImage.Warning);
+                ShowDanger("Please select a report type.");
+                return;
+            }
+
+            if (!StartDatePicker.SelectedDate.HasValue || !EndDatePicker.SelectedDate.HasValue)
+            {
+                ShowDanger("Please specify a valid date range.");
+                return;
+            }
+
+            var startDate = StartDatePicker.SelectedDate.Value;
+            var endDate = EndDatePicker.SelectedDate.Value;
+            if (endDate.Date < startDate.Date)
+            {
+                ShowDanger("End date cannot be earlier than start date.");
                 return;
             }
 
             try
             {
+                string? emptyMessage = null;
                 switch (selectedReport)
                 {
-                    case "Individual Attendance":
-                        // Retrieve the Member ComboBox from the grid.
-                        var memberComboBox = ParametersPanel.Children
-                            .OfType<Grid>()
-                            .SelectMany(g => g.Children.OfType<StackPanel>())
-                            .SelectMany(sp => sp.Children.OfType<ComboBox>())
-                            .FirstOrDefault(c => c.Name == "MemberComboBox");
-
-                        if (memberComboBox == null || memberComboBox.SelectedItem == null)
+                    case IndividualReport:
+                        if (MemberComboBox.SelectedItem is not Member selectedMember)
                         {
-                            MessageBox.Show("Please select a member.", "Error", MessageBoxButton.OK, MessageBoxImage.Warning);
+                            ShowDanger("Please select a member.");
                             return;
                         }
 
-                        var selectedMember = memberComboBox.SelectedItem as Member;
-                        if (selectedMember is null)
-                        {
-                            MessageBox.Show("Please select a member.", "Error", MessageBoxButton.OK, MessageBoxImage.Warning);
-                            return;
-                        }
                         _selectedMemberForReport = selectedMember;
                         var individualRecords = _context.Attendances
                          .Where(a => a.MemberId == selectedMember.Id &&
@@ -382,9 +231,39 @@ namespace AccraRoadAttendance.Views.Pages.Reports
                         ReportDataGrid.ItemsSource = individualRecords;
                         break;
 
-                    case "Church Attendance Summary":
-                        var summaries = _context.ChurchAttendanceSummaries
+                    case ChurchSummaryReport:
+                        var summaryRows = _context.ChurchAttendanceSummaries
+                            .AsNoTracking()
                             .Where(s => s.SummaryDate >= startDate && s.SummaryDate <= endDate)
+                            .OrderBy(s => s.SummaryDate)
+                            .Select(s => new
+                            {
+                                s.SummaryDate,
+                                s.ServiceType,
+                                s.TotalPresent,
+                                s.TotalMalePresent,
+                                s.TotalFemalePresent,
+                                s.Visitors,
+                                s.Children,
+                                s.OfferingAmount,
+                                s.RecordedByUserId,
+                                s.LastModifiedByUserId
+                            })
+                            .ToList();
+
+                        var auditUserIds = summaryRows
+                            .SelectMany(s => new[] { s.RecordedByUserId, s.LastModifiedByUserId })
+                            .Where(id => !string.IsNullOrWhiteSpace(id))
+                            .Select(id => id!)
+                            .Distinct()
+                            .ToList();
+                        var auditEmails = _context.Users
+                            .AsNoTracking()
+                            .Where(u => auditUserIds.Contains(u.Id))
+                            .Select(u => new { u.Id, u.Email })
+                            .ToDictionary(u => u.Id, u => u.Email ?? string.Empty);
+
+                        var summaries = summaryRows
                             .Select(s => new
                             {
                                 s.SummaryDate,
@@ -394,54 +273,44 @@ namespace AccraRoadAttendance.Views.Pages.Reports
                                 s.TotalFemalePresent,
                                 s.Visitors,
                                 s.Children,
-                                s.OfferingAmount
+                                s.OfferingAmount,
+                                RecordedByEmail = ResolveAuditEmail(auditEmails, s.RecordedByUserId),
+                                LastModifiedByEmail = ResolveAuditEmail(auditEmails, s.LastModifiedByUserId)
                             })
-                            .OrderBy(s => s.SummaryDate)
                             .ToList();
                         ReportDataGrid.ItemsSource = summaries;
                         break;
 
-                    case "Service Type Report":
-                        var serviceTypeComboBox = ParametersPanel.Children
-                            .OfType<Grid>()
-                            .SelectMany(g => g.Children.OfType<StackPanel>())
-                            .SelectMany(sp => sp.Children.OfType<ComboBox>())
-                            .FirstOrDefault(c => c.Name == "ServiceTypeComboBox");
-
-                        // Get the selected value directly from the anonymous object
-                        var selectedItem = serviceTypeComboBox?.SelectedItem as dynamic;
-                        ServiceType? selectedServiceType = selectedItem?.Value;
-                        if (!selectedServiceType.HasValue)
+                    case ServiceTypeReport:
+                        if (ServiceTypeComboBox.SelectedValue is not ServiceType selectedServiceType)
                         {
-                            MessageBox.Show("Please select a service type.", "Error", MessageBoxButton.OK, MessageBoxImage.Warning);
+                            ShowDanger("Please select a service type.");
                             return;
                         }
 
                         var serviceRecords = _context.ChurchAttendanceSummaries
                             .Where(s => s.SummaryDate >= startDate && s.SummaryDate <= endDate &&
-                                        s.ServiceType == selectedServiceType.Value)
+                                        s.ServiceType == selectedServiceType)
                             .Select(s => new
                             {
                                 s.SummaryDate,
                                 ServiceType = s.ServiceType.GetDisplayName(), // Convert to display name
                                 MalePresent = s.TotalMalePresent,
                                 FemalePresent = s.TotalFemalePresent,
+                                MembersPresent = s.TotalMalePresent + s.TotalFemalePresent,
                                 s.Children,
                                 s.Visitors,
-                                TotalPresent = s.TotalMalePresent + s.TotalFemalePresent + s.Children
+                                TotalAttendance = s.TotalMalePresent + s.TotalFemalePresent + s.Children + s.Visitors
                             })
                             .OrderBy(s => s.SummaryDate)
                             .ToList();
 
                         if (serviceRecords.Count == 0)
-                        {
-                            MessageBox.Show("No records found for the selected service type and date range.",
-                                "Info", MessageBoxButton.OK, MessageBoxImage.Information);
-                        }
+                            emptyMessage = "No records found for the selected service type and date range.";
                         ReportDataGrid.ItemsSource = serviceRecords;
                         break;
 
-                    case "Demographic Report":
+                    case DemographicReport:
                         var demographicRecords = _context.Attendances
                             .Where(a => a.ServiceDate >= startDate && a.ServiceDate <= endDate && a.Status == AttendanceStatus.Present)
                             .Select(a => new { a.MemberId, a.Member.Sex })
@@ -456,7 +325,7 @@ namespace AccraRoadAttendance.Views.Pages.Reports
                         ReportDataGrid.ItemsSource = demographicRecords;
                         break;
 
-                    case "Offering Report":
+                    case OfferingReport:
                         var offeringRecords = _context.ChurchAttendanceSummaries
                             .Where(s => s.SummaryDate >= startDate && s.SummaryDate <= endDate)
                             .OrderBy(s => s.SummaryDate)
@@ -467,16 +336,19 @@ namespace AccraRoadAttendance.Views.Pages.Reports
                                 OfferingAmount = s.OfferingAmount
                             })
                             .ToList();
-                        offeringRecords.Add(new
+                        if (offeringRecords.Count > 0)
                         {
-                            Date = string.Empty,
-                            Service = "Period total",
-                            OfferingAmount = offeringRecords.Sum(r => r.OfferingAmount)
-                        });
+                            offeringRecords.Add(new
+                            {
+                                Date = string.Empty,
+                                Service = "Period total",
+                                OfferingAmount = offeringRecords.Sum(r => r.OfferingAmount)
+                            });
+                        }
                         ReportDataGrid.ItemsSource = offeringRecords;
                         break;
 
-                    case "Visitor and Newcomer Report":
+                    case VisitorReport:
                         var visitorRecords = _context.ChurchAttendanceSummaries
                             .Where(s => s.SummaryDate >= startDate && s.SummaryDate <= endDate)
                             .OrderBy(s => s.SummaryDate)
@@ -503,104 +375,147 @@ namespace AccraRoadAttendance.Views.Pages.Reports
                         ReportDataGrid.ItemsSource = visitorRecords.Concat(newcomerRecords).ToList();
                         break;
 
-                    case "Absentee Report":
-                        var thresholdTextBox = ParametersPanel.Children
-                            .OfType<Grid>()
-                            .SelectMany(g => g.Children.OfType<StackPanel>())
-                            .SelectMany(sp => sp.Children.OfType<TextBox>())
-                            .FirstOrDefault(t => t.Name == "ThresholdTextBox");
-                        if (!double.TryParse(thresholdTextBox?.Text, out double threshold) || threshold < 0 || threshold > 100)
+                    case AbsenteeReport:
+                        if (!double.TryParse(ThresholdTextBox.Text, out double threshold) || !double.IsFinite(threshold) || threshold < 0 || threshold > 100)
                         {
-                            MessageBox.Show("Please enter a valid threshold percentage (0-100).", "Error", MessageBoxButton.OK, MessageBoxImage.Warning);
+                            ShowDanger("Please enter a valid threshold percentage (0-100).");
                             return;
                         }
-                        var totalServices = _context.ChurchAttendanceSummaries
-                            .Count(s => s.SummaryDate >= startDate && s.SummaryDate <= endDate);
-                        var absenteeRecords = _context.Members
-                            .Select(m => new
-                            {
-                                m.FullName,
-                                AttendedCount = _context.Attendances.Count(a =>
-                                    a.MemberId == m.Id &&
-                                    a.ServiceDate >= startDate &&
-                                    a.ServiceDate <= endDate &&
-                                    a.Status == AttendanceStatus.Present),
-                                TotalServices = totalServices
-                            })
-                            .Where(x => totalServices > 0 && ((double)x.AttendedCount / totalServices) * 100 < threshold)
-                            .Select(x => new
-                            {
-                                x.FullName,
-                                AttendancePercentage = totalServices > 0 ? ((double)x.AttendedCount / totalServices) * 100 : 0
-                            })
+
+                        ServiceType? absenteeServiceTypeFilter =
+                            (AbsenteeServiceTypeComboBox.SelectedItem as ServiceTypeFilterOption)?.Value;
+
+                        var rangeStart = startDate.Date;
+                        var rangeEnd = endDate.Date;
+
+                        var servicesQuery = _context.ChurchAttendanceSummaries
+                            .AsNoTracking()
+                            .Where(s => s.SummaryDate >= rangeStart && s.SummaryDate <= rangeEnd);
+                        if (absenteeServiceTypeFilter.HasValue)
+                            servicesQuery = servicesQuery.Where(s => s.ServiceType == absenteeServiceTypeFilter.Value);
+
+                        var servicesInScope = servicesQuery
+                            .Select(s => new { s.SummaryDate, s.ServiceType })
+                            .ToList()
+                            .Select(s => new AbsenteeServiceInstance(s.SummaryDate, s.ServiceType))
                             .ToList();
+
+                        if (servicesInScope.Count == 0)
+                        {
+                            ReportDataGrid.ItemsSource = new List<AbsenteeReportRow>();
+                            emptyMessage =
+                                "No services found in the selected date range" +
+                                (absenteeServiceTypeFilter.HasValue ? " for the selected service type." : ".");
+                            break;
+                        }
+
+                        var memberInfos = _context.Members
+                            .AsNoTracking()
+                            .Where(m => m.IsActive)
+                            .Select(m => new { m.Id, m.FirstName, m.OtherNames, m.LastName, m.MembershipStartDate, m.IsActive })
+                            .ToList()
+                            .Select(m => new AbsenteeMemberInfo(
+                                m.Id,
+                                $"{m.FirstName} {m.OtherNames} {m.LastName}".Trim(),
+                                m.MembershipStartDate,
+                                m.IsActive))
+                            .ToList();
+
+                        var attendanceQuery = _context.Attendances
+                            .AsNoTracking()
+                            .Where(a => a.ServiceDate >= rangeStart && a.ServiceDate <= rangeEnd && a.MemberId != null);
+                        if (absenteeServiceTypeFilter.HasValue)
+                            attendanceQuery = attendanceQuery.Where(a => a.ServiceType == absenteeServiceTypeFilter.Value);
+
+                        var attendanceFacts = attendanceQuery
+                            .Select(a => new { a.MemberId, a.ServiceDate, a.ServiceType, a.Status })
+                            .ToList()
+                            .Select(a => new AbsenteeAttendanceFact(a.MemberId!, a.ServiceDate, a.ServiceType, a.Status))
+                            .ToList();
+
+                        var absenteeRecords = AbsenteeReportCalculator.Calculate(
+                            servicesInScope,
+                            memberInfos,
+                            attendanceFacts,
+                            threshold);
+
                         ReportDataGrid.ItemsSource = absenteeRecords;
                         break;
                 }
+
+                _generatedStartDate = startDate;
+                _generatedEndDate = endDate;
+                _generatedReportType = selectedReport;
+
+                var rowCount = CountRows(ReportDataGrid.ItemsSource);
+                ShowResultCaption(selectedReport, startDate, endDate, rowCount);
+                if (rowCount == 0)
+                    ShowDanger(emptyMessage ?? "No records found for the selected date range.");
+                UpdateResultChrome();
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"Error generating report: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                ClearGeneratedReport();
+                Debug.WriteLine(ex);
+                await _dialogService.ShowErrorAsync(Window.GetWindow(this), "Reports", "The report could not be generated.");
             }
         }
-        private void PrintToPdf_Click(object sender, RoutedEventArgs e)
+
+        private async void PrintToPdf_Click(object sender, RoutedEventArgs e)
         {
-            // Check if there is data to print
-            if (ReportDataGrid.ItemsSource == null)
+            if (ReportDataGrid.ItemsSource == null ||
+                CountRows(ReportDataGrid.ItemsSource) == 0 ||
+                _generatedReportType is not string selectedReport ||
+                string.IsNullOrEmpty(selectedReport) ||
+                _generatedStartDate is not DateTime startDate ||
+                _generatedEndDate is not DateTime endDate)
             {
-                MessageBox.Show("No report data to print. Please generate a report first.", "Error", MessageBoxButton.OK, MessageBoxImage.Warning);
+                ShowDanger("No report data to print. Please generate a report first.");
                 return;
             }
 
-            var selectedReport = (ReportTypeComboBox.SelectedItem as ComboBoxItem)?.Content.ToString();
-            if (string.IsNullOrEmpty(selectedReport))
-            {
-                MessageBox.Show("Please select a report type.", "Error", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
-            }
-
-            if (_startDatePicker?.SelectedDate is not DateTime startDate ||
-                _endDatePicker?.SelectedDate is not DateTime endDate)
-            {
-                MessageBox.Show("Please select a start and end date.", "Error", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
-            }
             var reportData = ReportDataGrid.ItemsSource.Cast<object>().ToList();
 
             string? memberName = null;
-            if (selectedReport == "Individual Attendance")
-            {
+            if (selectedReport == IndividualReport)
                 memberName = _selectedMemberForReport?.FullName;
-            }
 
-
-            // Open a save file dialog for the user to choose the PDF location
+            var generatorReportType = ToGeneratorReportType(selectedReport);
             var saveFileDialog = new SaveFileDialog
             {
                 Filter = "PDF files (*.pdf)|*.pdf",
-                FileName = $"{selectedReport.Replace(" ", "_")}_{DateTime.Now:yyyyMMdd}.pdf"
+                FileName = $"{generatorReportType.Replace(" ", "_")}_{DateTime.Now:yyyyMMdd}.pdf"
             };
             if (saveFileDialog.ShowDialog() == true)
             {
-                var generator = new ReportGenerator();
-                generator.GenerateReport(selectedReport, reportData, startDate, endDate, saveFileDialog.FileName, memberName);
-                MessageBox.Show($"Report saved to {saveFileDialog.FileName}", "Success", MessageBoxButton.OK, MessageBoxImage.Information);
+                try
+                {
+                    var generator = new ReportGenerator();
+                    generator.GenerateReport(generatorReportType, reportData, startDate, endDate, saveFileDialog.FileName, memberName);
+                    ShowSuccess($"Saved to {saveFileDialog.FileName}");
+                }
+                catch (Exception ex)
+                {
+                    Debug.WriteLine(ex);
+                    await _dialogService.ShowErrorAsync(Window.GetWindow(this), "Reports", "The file could not be saved.");
+                }
             }
         }
 
-        private void ExportToExcel_Click(object sender, RoutedEventArgs e)
+        private async void ExportToExcel_Click(object sender, RoutedEventArgs e)
         {
-            if (ReportDataGrid.ItemsSource == null)
+            if (ReportDataGrid.ItemsSource == null || CountRows(ReportDataGrid.ItemsSource) == 0)
             {
-                MessageBox.Show("No report data to export. Please generate a report first.", "Error", MessageBoxButton.OK, MessageBoxImage.Warning);
+                ShowDanger("No report data to export. Please generate a report first.");
                 return;
             }
 
-            var selectedReport = (ReportTypeComboBox.SelectedItem as ComboBoxItem)?.Content.ToString() ?? "Report";
+            var selectedReport = _generatedReportType ?? (ReportTypeComboBox.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "Report";
+            var generatorReportType = ToGeneratorReportType(selectedReport);
             var saveFileDialog = new SaveFileDialog
             {
                 Filter = "Excel files (*.xlsx)|*.xlsx",
-                FileName = $"{selectedReport.Replace(" ", "_")}_{DateTime.Now:yyyyMMdd}.xlsx"
+                FileName = $"{generatorReportType.Replace(" ", "_")}_{DateTime.Now:yyyyMMdd}.xlsx"
             };
 
             if (saveFileDialog.ShowDialog() != true)
@@ -633,11 +548,12 @@ namespace AccraRoadAttendance.Views.Pages.Reports
                 }
 
                 workbook.SaveAs(saveFileDialog.FileName);
-                MessageBox.Show($"Report saved to {saveFileDialog.FileName}", "Success", MessageBoxButton.OK, MessageBoxImage.Information);
+                ShowSuccess($"Saved to {saveFileDialog.FileName}");
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"Error exporting report: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                Debug.WriteLine(ex);
+                await _dialogService.ShowErrorAsync(Window.GetWindow(this), "Reports", "The file could not be saved.");
             }
         }
 
@@ -649,9 +565,44 @@ namespace AccraRoadAttendance.Views.Pages.Reports
             return text;
         }
 
-        private void PrintLetterhead_Click(object sender, RoutedEventArgs e)
+        private static string? ResolveAuditEmail(Dictionary<string, string> emailsById, string? userId)
         {
-            // Open a save file dialog for the user to choose the PDF location
+            if (string.IsNullOrWhiteSpace(userId))
+                return null;
+            return emailsById.TryGetValue(userId, out var email) && !string.IsNullOrWhiteSpace(email)
+                ? email
+                : userId;
+        }
+
+        private static List<ServiceTypeFilterOption> BuildServiceTypeFilterOptions()
+        {
+            var options = new List<ServiceTypeFilterOption>
+            {
+                new(null, "All services")
+            };
+            options.AddRange(Enum.GetValues(typeof(ServiceType))
+                .Cast<ServiceType>()
+                .Select(st => new ServiceTypeFilterOption(st, st.GetDisplayName())));
+            return options;
+        }
+
+        // ReportGenerator still switches on the previous title-case names.
+        private static string ToGeneratorReportType(string reportType) => reportType switch
+        {
+            IndividualReport => "Individual Attendance",
+            ChurchSummaryReport => "Church Attendance Summary",
+            ServiceTypeReport => "Service Type Report",
+            DemographicReport => "Demographic Report",
+            OfferingReport => "Offering Report",
+            VisitorReport => "Visitor and Newcomer Report",
+            AbsenteeReport => "Absentee Report",
+            _ => reportType
+        };
+
+        private sealed record ServiceTypeFilterOption(ServiceType? Value, string DisplayName);
+
+        private async void PrintLetterhead_Click(object sender, RoutedEventArgs e)
+        {
             var saveFileDialog = new SaveFileDialog
             {
                 Filter = "PDF files (*.pdf)|*.pdf",
@@ -664,14 +615,147 @@ namespace AccraRoadAttendance.Views.Pages.Reports
                 {
                     var generator = new ReportGenerator();
                     generator.GenerateLetterheadOnly(saveFileDialog.FileName);
-                    MessageBox.Show($"Letterhead saved to {saveFileDialog.FileName}", "Success", MessageBoxButton.OK, MessageBoxImage.Information);
+                    ShowSuccess($"Saved to {saveFileDialog.FileName}");
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show($"Error generating letterhead: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                    Debug.WriteLine(ex);
+                    await _dialogService.ShowErrorAsync(Window.GetWindow(this), "Reports", "The file could not be saved.");
                 }
             }
         }
-    }
 
+        private void ReportDataGrid_AutoGeneratingColumn(object sender, DataGridAutoGeneratingColumnEventArgs e)
+        {
+            if (e.Column is not DataGridTextColumn column || string.IsNullOrEmpty(e.PropertyName))
+                return;
+
+            e.Column.Header = ToSentenceHeader(e.PropertyName);
+
+            if (e.PropertyType == typeof(DateTime) || e.PropertyType == typeof(DateTime?))
+            {
+                column.Binding = new Binding(e.PropertyName)
+                {
+                    Mode = BindingMode.OneWay,
+                    StringFormat = "{0:d MMM yyyy}",
+                    ConverterCulture = DisplayCulture
+                };
+            }
+            else if (e.PropertyName == "Date" && e.PropertyType == typeof(string))
+            {
+                column.Binding = new Binding(e.PropertyName)
+                {
+                    Mode = BindingMode.OneWay,
+                    Converter = ReportDateDisplayConverter.Instance,
+                    ConverterCulture = DisplayCulture
+                };
+            }
+            else if (e.PropertyName == "OfferingAmount" &&
+                     (e.PropertyType == typeof(decimal) || e.PropertyType == typeof(decimal?)))
+            {
+                column.Binding = new Binding(e.PropertyName)
+                {
+                    Mode = BindingMode.OneWay,
+                    StringFormat = "₵{0:N2}",
+                    ConverterCulture = DisplayCulture
+                };
+            }
+            else if (e.PropertyType == typeof(int) || e.PropertyType == typeof(int?) ||
+                     e.PropertyType == typeof(long) || e.PropertyType == typeof(long?))
+            {
+                column.Binding = new Binding(e.PropertyName)
+                {
+                    Mode = BindingMode.OneWay,
+                    StringFormat = "{0:N0}",
+                    ConverterCulture = DisplayCulture
+                };
+            }
+        }
+
+        private static string ToSentenceHeader(string propertyName)
+        {
+            var builder = new System.Text.StringBuilder(propertyName.Length + 8);
+            builder.Append(char.ToUpper(propertyName[0], DisplayCulture));
+            for (var i = 1; i < propertyName.Length; i++)
+            {
+                var current = propertyName[i];
+                if (char.IsUpper(current) && !char.IsUpper(propertyName[i - 1]))
+                    builder.Append(' ');
+                builder.Append(char.ToLower(current, DisplayCulture));
+            }
+
+            return builder.ToString();
+        }
+
+        private void ShowResultCaption(string reportName, DateTime startDate, DateTime endDate, int count)
+        {
+            var noun = count == 1 ? "row" : "rows";
+            ResultCaption.Text =
+                $"{count.ToString("N0", DisplayCulture)} {noun} · {reportName} · {startDate.ToString("d MMM yyyy", DisplayCulture)} – {endDate.ToString("d MMM yyyy", DisplayCulture)}";
+            ResultCaption.Visibility = Visibility.Visible;
+        }
+
+        private void ShowDanger(string message) => ShowStatus("DangerBanner", message);
+
+        private void ShowSuccess(string message) => ShowStatus("SuccessBanner", message);
+
+        private void ShowStatus(string styleKey, string message)
+        {
+            StatusBanner.Style = (Style)FindResource(styleKey);
+            StatusText.Text = message;
+            StatusBanner.Visibility = Visibility.Visible;
+        }
+
+        private void ClearStatus()
+        {
+            if (StatusText != null)
+                StatusText.Text = string.Empty;
+            if (StatusBanner != null)
+                StatusBanner.Visibility = Visibility.Collapsed;
+        }
+
+        private void UpdateResultChrome()
+        {
+            if (ReportDataGrid == null || ReportEmptyState == null || ExportToExcelButton == null || PrintToPdfButton == null)
+                return;
+
+            var hasRows = CountRows(ReportDataGrid.ItemsSource) > 0;
+            ExportToExcelButton.IsEnabled = hasRows;
+            PrintToPdfButton.IsEnabled = hasRows;
+            ReportDataGrid.Visibility = hasRows ? Visibility.Visible : Visibility.Collapsed;
+            ReportEmptyState.Visibility = hasRows ? Visibility.Collapsed : Visibility.Visible;
+        }
+
+        private static int CountRows(object? source)
+        {
+            if (source is null or string)
+                return 0;
+            if (source is ICollection collection)
+                return collection.Count;
+            if (source is IEnumerable enumerable)
+                return enumerable.Cast<object>().Count();
+            return 0;
+        }
+
+        private sealed class ReportDateDisplayConverter : IValueConverter
+        {
+            public static readonly ReportDateDisplayConverter Instance = new();
+
+            public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+            {
+                if (value is DateTime date)
+                    return date.ToString("d MMM yyyy", culture);
+                if (value is string text && TryParseReportDate(text, out var parsed))
+                    return parsed.ToString("d MMM yyyy", culture);
+                return value ?? string.Empty;
+            }
+
+            public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) =>
+                Binding.DoNothing;
+
+            private static bool TryParseReportDate(string text, out DateTime parsed) =>
+                DateTime.TryParseExact(text, "dd/MM/yyyy", CultureInfo.CurrentCulture, DateTimeStyles.None, out parsed)
+                || DateTime.TryParseExact(text, "dd/MM/yyyy", CultureInfo.InvariantCulture, DateTimeStyles.None, out parsed);
+        }
+    }
 }

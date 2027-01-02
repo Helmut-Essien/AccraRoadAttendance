@@ -1,0 +1,583 @@
+<Window
+    x:Class="AccraRoadAttendance.Views.Pages.Members.ResolveImportIssueWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
+    xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+    Title="Resolve import issue"
+    Width="900"
+    Height="820"
+    MinWidth="760"
+    MinHeight="600"
+    Background="{DynamicResource MaterialDesignPaper}"
+    WindowStartupLocation="CenterOwner"
+    WindowStyle="None">
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome
+            CaptionHeight="0"
+            CornerRadius="0"
+            GlassFrameThickness="0"
+            ResizeBorderThickness="6"
+            UseAeroCaptionButtons="False" />
+    </shell:WindowChrome.WindowChrome>
+
+    <Border
+        BorderBrush="{DynamicResource AppOutlineBrush}"
+        BorderThickness="1"
+        Background="{DynamicResource MaterialDesignPaper}">
+        <Grid Margin="16">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <Grid Grid.Row="0" Margin="0,0,0,12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel>
+                    <TextBlock
+                        VerticalAlignment="Center"
+                        MouseLeftButtonDown="Title_MouseLeftButtonDown"
+                        Style="{StaticResource DialogTitle}"
+                        Text="Resolve import issue" />
+                    <TextBlock
+                        x:Name="SourceText"
+                        Margin="0,4,0,0"
+                        Style="{StaticResource Caption}"
+                        TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+                <Button
+                    Grid.Column="1"
+                    Width="32"
+                    Height="32"
+                    AutomationProperties.Name="Close resolve issue"
+                    Click="Cancel_Click"
+                    Style="{StaticResource WindowChromeButton}"
+                    ToolTip="Close">
+                    <materialDesign:PackIcon Kind="WindowClose" />
+                </Button>
+            </Grid>
+
+            <StackPanel Grid.Row="1" Margin="0,0,0,12">
+                <Border
+                    x:Name="ErrorBanner"
+                    Margin="0,0,0,12"
+                    Style="{StaticResource DangerBanner}"
+                    Visibility="Collapsed">
+                    <TextBlock
+                        x:Name="ErrorText"
+                        TextWrapping="Wrap" />
+                </Border>
+                <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap">
+                    <Run Style="{StaticResource RequiredMark}" Text="*" />
+                    <Run Text=" Required. Fields marked with an asterisk match the required database fields; all other fields are optional." />
+                </TextBlock>
+            </StackPanel>
+
+            <ScrollViewer
+                x:Name="FormScroll"
+                Grid.Row="2"
+                HorizontalScrollBarVisibility="Disabled"
+                VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                    <Border Margin="0,0,0,16" Style="{StaticResource AppCard}">
+                        <StackPanel>
+                            <TextBlock
+                                Margin="0,0,0,16"
+                                Style="{StaticResource SectionTitle}"
+                                Text="Personal" />
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="16" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+
+                                <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,0,16">
+                                    <TextBlock Margin="0,0,0,6" Style="{StaticResource FieldLabel}">
+                                        <Run Text="First name" />
+                                        <Run Style="{StaticResource RequiredMark}" Text=" *" />
+                                    </TextBlock>
+                                    <TextBox
+                                        x:Name="FirstNameTextBox"
+                                        materialDesign:HintAssist.Hint="e.g. Kofi"
+                                        Style="{StaticResource FieldTextBox}"
+                                        Text="{Binding FirstName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </StackPanel>
+
+                                <StackPanel Grid.Row="0" Grid.Column="2" Margin="0,0,0,16">
+                                    <TextBlock Margin="0,0,0,6" Style="{StaticResource FieldLabel}">
+                                        <Run Text="Last name" />
+                                        <Run Style="{StaticResource RequiredMark}" Text=" *" />
+                                    </TextBlock>
+                                    <TextBox
+                                        materialDesign:HintAssist.Hint="e.g. Mensah"
+                                        Style="{StaticResource FieldTextBox}"
+                                        Text="{Binding LastName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </StackPanel>
+
+                                <StackPanel Grid.Row="1" Grid.Column="0" Margin="0,0,0,16">
+                                    <TextBlock
+                                        Margin="0,0,0,6"
+                                        Style="{StaticResource FieldLabel}"
+                                        Text="Other names" />
+                                    <TextBox
+                                        materialDesign:HintAssist.Hint="Optional"
+                                        Style="{StaticResource FieldTextBox}"
+                                        Text="{Binding OtherNames, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </StackPanel>
+
+                                <StackPanel Grid.Row="1" Grid.Column="2" Margin="0,0,0,16">
+                                    <TextBlock Margin="0,0,0,6" Style="{StaticResource FieldLabel}">
+                                        <Run Text="Gender" />
+                                        <Run Style="{StaticResource RequiredMark}" Text=" *" />
+                                    </TextBlock>
+                                    <ComboBox
+                                        x:Name="GenderComboBox"
+                                        PreviewMouseWheel="ComboBox_PreviewMouseWheel"
+                                        SelectedValue="{Binding Gender, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                        Style="{StaticResource FieldComboBox}" />
+                                </StackPanel>
+
+                                <StackPanel Grid.Row="2" Grid.Column="0" Margin="0,0,0,16">
+                                    <TextBlock
+                                        Margin="0,0,0,6"
+                                        Style="{StaticResource FieldLabel}"
+                                        Text="Date of birth" />
+                                    <DatePicker
+                                        SelectedDate="{Binding DateOfBirth, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                        Style="{StaticResource FieldDatePicker}" />
+                                </StackPanel>
+
+                                <StackPanel Grid.Row="2" Grid.Column="2" Margin="0,0,0,16">
+                                    <TextBlock
+                                        Margin="0,0,0,6"
+                                        Style="{StaticResource FieldLabel}"
+                                        Text="Nationality" />
+                                    <TextBox
+                                        materialDesign:HintAssist.Hint="e.g. Ghanaian"
+                                        Style="{StaticResource FieldTextBox}"
+                                        Text="{Binding Nationality, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </StackPanel>
+
+                                <StackPanel Grid.Row="3" Grid.Column="0" Margin="0,0,0,16">
+                                    <TextBlock Margin="0,0,0,6" Style="{StaticResource FieldLabel}">
+                                        <Run Text="Marital status" />
+                                        <Run Style="{StaticResource RequiredMark}" Text=" *" />
+                                    </TextBlock>
+                                    <ComboBox
+                                        x:Name="MaritalStatusComboBox"
+                                        PreviewMouseWheel="ComboBox_PreviewMouseWheel"
+                                        SelectedValue="{Binding MaritalStatus, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                        Style="{StaticResource FieldComboBox}" />
+                                </StackPanel>
+
+                                <StackPanel Grid.Row="3" Grid.Column="2" Margin="0,0,0,16">
+                                    <TextBlock
+                                        Margin="0,0,0,6"
+                                        Style="{StaticResource FieldLabel}"
+                                        Text="Spouse name (if married)" />
+                                    <TextBox
+                                        materialDesign:HintAssist.Hint="Full name"
+                                        Style="{StaticResource FieldTextBox}"
+                                        Text="{Binding SpouseName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </StackPanel>
+
+                                <StackPanel Grid.Row="4" Grid.Column="0" Margin="0,0,0,16">
+                                    <TextBlock
+                                        Margin="0,0,0,6"
+                                        Style="{StaticResource FieldLabel}"
+                                        Text="Spouse contact (if married)" />
+                                    <TextBox
+                                        materialDesign:HintAssist.Hint="10 digits"
+                                        Style="{StaticResource FieldTextBox}"
+                                        Text="{Binding SpouseContact, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </StackPanel>
+
+                                <StackPanel Grid.Row="4" Grid.Column="2" Margin="0,0,0,16">
+                                    <TextBlock
+                                        Margin="0,0,0,6"
+                                        Style="{StaticResource FieldLabel}"
+                                        Text="Occupation" />
+                                    <ComboBox
+                                        x:Name="OccupationTypeComboBox"
+                                        PreviewMouseWheel="ComboBox_PreviewMouseWheel"
+                                        SelectedValue="{Binding Occupation, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                        Style="{StaticResource FieldComboBox}" />
+                                </StackPanel>
+
+                                <StackPanel Grid.Row="5" Grid.Column="0" Margin="0,0,0,16">
+                                    <TextBlock
+                                        Margin="0,0,0,6"
+                                        Style="{StaticResource FieldLabel}"
+                                        Text="Occupation description" />
+                                    <TextBox
+                                        materialDesign:HintAssist.Hint="What you do"
+                                        Style="{StaticResource FieldTextBox}"
+                                        Text="{Binding OccupationDescription, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </StackPanel>
+
+                                <StackPanel Grid.Row="5" Grid.Column="2" Margin="0,0,0,16">
+                                    <TextBlock
+                                        Margin="0,0,0,6"
+                                        Style="{StaticResource FieldLabel}"
+                                        Text="Education" />
+                                    <ComboBox
+                                        x:Name="EducationComboBox"
+                                        PreviewMouseWheel="ComboBox_PreviewMouseWheel"
+                                        SelectedValue="{Binding EducationLevel, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                        Style="{StaticResource FieldComboBox}" />
+                                </StackPanel>
+
+                                <StackPanel Grid.Row="6" Grid.Column="0" Margin="0,0,0,16">
+                                    <TextBlock
+                                        Margin="0,0,0,6"
+                                        Style="{StaticResource FieldLabel}"
+                                        Text="Membership start date" />
+                                    <DatePicker
+                                        SelectedDate="{Binding MembershipStartDate, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                        Style="{StaticResource FieldDatePicker}" />
+                                </StackPanel>
+
+                                <CheckBox
+                                    Grid.Row="6"
+                                    Grid.Column="2"
+                                    Margin="0,0,0,16"
+                                    VerticalAlignment="Center"
+                                    Content="Active member"
+                                    IsChecked="{Binding IsActive, Mode=TwoWay}" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Margin="0,0,0,16" Style="{StaticResource AppCard}">
+                        <StackPanel>
+                            <TextBlock
+                                Margin="0,0,0,16"
+                                Style="{StaticResource SectionTitle}"
+                                Text="Contact and address" />
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="16" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+
+                                <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,0,16">
+                                    <TextBlock
+                                        Margin="0,0,0,6"
+                                        Style="{StaticResource FieldLabel}"
+                                        Text="Phone number" />
+                                    <TextBox
+                                        materialDesign:HintAssist.Hint="10 digits"
+                                        Style="{StaticResource FieldTextBox}"
+                                        Text="{Binding PhoneNumber, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </StackPanel>
+
+                                <StackPanel Grid.Row="0" Grid.Column="2" Margin="0,0,0,16">
+                                    <TextBlock
+                                        Margin="0,0,0,6"
+                                        Style="{StaticResource FieldLabel}"
+                                        Text="Email" />
+                                    <TextBox
+                                        materialDesign:HintAssist.Hint="name@example.com"
+                                        Style="{StaticResource FieldTextBox}"
+                                        Text="{Binding Email, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </StackPanel>
+
+                                <StackPanel Grid.Row="1" Grid.Column="0" Margin="0,0,0,16">
+                                    <TextBlock
+                                        Margin="0,0,0,6"
+                                        Style="{StaticResource FieldLabel}"
+                                        Text="Address" />
+                                    <TextBox
+                                        materialDesign:HintAssist.Hint="House and street"
+                                        Style="{StaticResource FieldTextBox}"
+                                        Text="{Binding Address, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </StackPanel>
+
+                                <StackPanel Grid.Row="1" Grid.Column="2" Margin="0,0,0,16">
+                                    <TextBlock
+                                        Margin="0,0,0,6"
+                                        Style="{StaticResource FieldLabel}"
+                                        Text="Location" />
+                                    <TextBox
+                                        materialDesign:HintAssist.Hint="Area or town"
+                                        Style="{StaticResource FieldTextBox}"
+                                        Text="{Binding Location, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </StackPanel>
+
+                                <StackPanel Grid.Row="2" Grid.Column="0">
+                                    <TextBlock
+                                        Margin="0,0,0,6"
+                                        Style="{StaticResource FieldLabel}"
+                                        Text="Hometown" />
+                                    <TextBox
+                                        materialDesign:HintAssist.Hint="e.g. Kumasi"
+                                        Style="{StaticResource FieldTextBox}"
+                                        Text="{Binding Hometown, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </StackPanel>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Margin="0,0,0,16" Style="{StaticResource AppCard}">
+                        <StackPanel>
+                            <TextBlock
+                                Margin="0,0,0,16"
+                                Style="{StaticResource SectionTitle}"
+                                Text="Church and baptism" />
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="16" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+
+                                <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,0,16">
+                                    <TextBlock
+                                        Margin="0,0,0,6"
+                                        Style="{StaticResource FieldLabel}"
+                                        Text="Zone" />
+                                    <ComboBox
+                                        x:Name="ZoneComboBox"
+                                        PreviewMouseWheel="ComboBox_PreviewMouseWheel"
+                                        SelectedValue="{Binding Zone, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                        Style="{StaticResource FieldComboBox}" />
+                                </StackPanel>
+
+                                <StackPanel Grid.Row="0" Grid.Column="2" Margin="0,0,0,16">
+                                    <TextBlock
+                                        Margin="0,0,0,6"
+                                        Style="{StaticResource FieldLabel}"
+                                        Text="Previous congregation" />
+                                    <TextBox
+                                        materialDesign:HintAssist.Hint="Previous church"
+                                        Style="{StaticResource FieldTextBox}"
+                                        Text="{Binding PreviousCongregation, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </StackPanel>
+
+                                <StackPanel Grid.Row="1" Grid.Column="0" Margin="0,0,0,16">
+                                    <TextBlock
+                                        Margin="0,0,0,6"
+                                        Style="{StaticResource FieldLabel}"
+                                        Text="Role in church" />
+                                    <TextBox
+                                        materialDesign:HintAssist.Hint="e.g. Usher"
+                                        Style="{StaticResource FieldTextBox}"
+                                        Text="{Binding MemberRole, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </StackPanel>
+
+                                <StackPanel Grid.Row="1" Grid.Column="2" Margin="0,0,0,16">
+                                    <TextBlock
+                                        Margin="0,0,0,6"
+                                        Style="{StaticResource FieldLabel}"
+                                        Text="Skills" />
+                                    <TextBox
+                                        materialDesign:HintAssist.Hint="What you can do"
+                                        Style="{StaticResource FieldTextBox}"
+                                        Text="{Binding Skills, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </StackPanel>
+
+                                <CheckBox
+                                    Grid.Row="2"
+                                    Grid.Column="0"
+                                    Grid.ColumnSpan="3"
+                                    Margin="0,0,0,16"
+                                    Content="Baptized"
+                                    IsChecked="{Binding IsBaptized, Mode=TwoWay}" />
+
+                                <StackPanel Grid.Row="3" Grid.Column="0">
+                                    <TextBlock
+                                        Margin="0,0,0,6"
+                                        Style="{StaticResource FieldLabel}"
+                                        Text="Baptism date (if baptized)" />
+                                    <DatePicker
+                                        SelectedDate="{Binding BaptismDate, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                        Style="{StaticResource FieldDatePicker}" />
+                                </StackPanel>
+
+                                <StackPanel Grid.Row="3" Grid.Column="2">
+                                    <TextBlock
+                                        Margin="0,0,0,6"
+                                        Style="{StaticResource FieldLabel}"
+                                        Text="Place of baptism (if baptized)" />
+                                    <TextBox
+                                        materialDesign:HintAssist.Hint="Church name"
+                                        Style="{StaticResource FieldTextBox}"
+                                        Text="{Binding PlaceOfBaptism, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </StackPanel>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource AppCard}">
+                        <StackPanel>
+                            <TextBlock
+                                Margin="0,0,0,16"
+                                Style="{StaticResource SectionTitle}"
+                                Text="Family" />
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="16" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+
+                                <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,0,16">
+                                    <TextBlock
+                                        Margin="0,0,0,6"
+                                        Style="{StaticResource FieldLabel}"
+                                        Text="Next of kin name" />
+                                    <TextBox
+                                        materialDesign:HintAssist.Hint="Full name"
+                                        Style="{StaticResource FieldTextBox}"
+                                        Text="{Binding NextOfKinName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </StackPanel>
+
+                                <StackPanel Grid.Row="0" Grid.Column="2" Margin="0,0,0,16">
+                                    <TextBlock
+                                        Margin="0,0,0,6"
+                                        Style="{StaticResource FieldLabel}"
+                                        Text="Next of kin contact" />
+                                    <TextBox
+                                        materialDesign:HintAssist.Hint="10 digits"
+                                        Style="{StaticResource FieldTextBox}"
+                                        Text="{Binding NextOfKinContact, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </StackPanel>
+
+                                <StackPanel Grid.Row="1" Grid.Column="0" Margin="0,0,0,16">
+                                    <TextBlock
+                                        Margin="0,0,0,6"
+                                        Style="{StaticResource FieldLabel}"
+                                        Text="Mother's name" />
+                                    <TextBox
+                                        materialDesign:HintAssist.Hint="Full name"
+                                        Style="{StaticResource FieldTextBox}"
+                                        Text="{Binding MotherName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </StackPanel>
+
+                                <StackPanel Grid.Row="1" Grid.Column="2" Margin="0,0,0,16">
+                                    <TextBlock
+                                        Margin="0,0,0,6"
+                                        Style="{StaticResource FieldLabel}"
+                                        Text="Mother's contact" />
+                                    <TextBox
+                                        materialDesign:HintAssist.Hint="10 digits"
+                                        Style="{StaticResource FieldTextBox}"
+                                        Text="{Binding MotherContact, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </StackPanel>
+
+                                <StackPanel Grid.Row="2" Grid.Column="0" Margin="0,0,0,16">
+                                    <TextBlock
+                                        Margin="0,0,0,6"
+                                        Style="{StaticResource FieldLabel}"
+                                        Text="Father's name" />
+                                    <TextBox
+                                        materialDesign:HintAssist.Hint="Full name"
+                                        Style="{StaticResource FieldTextBox}"
+                                        Text="{Binding FatherName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </StackPanel>
+
+                                <StackPanel Grid.Row="2" Grid.Column="2" Margin="0,0,0,16">
+                                    <TextBlock
+                                        Margin="0,0,0,6"
+                                        Style="{StaticResource FieldLabel}"
+                                        Text="Father's contact" />
+                                    <TextBox
+                                        materialDesign:HintAssist.Hint="10 digits"
+                                        Style="{StaticResource FieldTextBox}"
+                                        Text="{Binding FatherContact, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </StackPanel>
+
+                                <CheckBox
+                                    Grid.Row="3"
+                                    Grid.Column="0"
+                                    Grid.ColumnSpan="3"
+                                    Margin="0,0,0,16"
+                                    Content="Family in church"
+                                    IsChecked="{Binding HasFamilyMemberInChurch, Mode=TwoWay}" />
+
+                                <StackPanel Grid.Row="4" Grid.Column="0" Margin="0,0,0,16">
+                                    <TextBlock
+                                        Margin="0,0,0,6"
+                                        Style="{StaticResource FieldLabel}"
+                                        Text="Family member name" />
+                                    <TextBox
+                                        materialDesign:HintAssist.Hint="Full name"
+                                        Style="{StaticResource FieldTextBox}"
+                                        Text="{Binding FamilyMemberName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </StackPanel>
+
+                                <StackPanel Grid.Row="4" Grid.Column="2" Margin="0,0,0,16">
+                                    <TextBlock
+                                        Margin="0,0,0,6"
+                                        Style="{StaticResource FieldLabel}"
+                                        Text="Family member contact" />
+                                    <TextBox
+                                        materialDesign:HintAssist.Hint="10 digits"
+                                        Style="{StaticResource FieldTextBox}"
+                                        Text="{Binding FamilyMemberContact, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </StackPanel>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <Border
+                Grid.Row="3"
+                Margin="0,16,0,0"
+                Padding="0,16,0,0"
+                BorderBrush="{DynamicResource AppOutlineBrush}"
+                BorderThickness="0,1,0,0">
+                <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
+                    <Button
+                        Margin="0,0,8,0"
+                        Click="Cancel_Click"
+                        Content="Cancel"
+                        IsCancel="True"
+                        Style="{StaticResource OutlinedButton}" />
+                    <Button
+                        x:Name="SaveButton"
+                        Click="Save_Click"
+                        Content="Add to Members"
+                        IsDefault="True"
+                        Style="{StaticResource PrimaryButton}" />
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Border>
+</Window>

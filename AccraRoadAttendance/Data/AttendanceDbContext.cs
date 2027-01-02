@@ -12,6 +12,10 @@ namespace AccraRoadAttendance.Data
         public DbSet<Attendance> Attendances { get; set; }
         public DbSet<ChurchAttendanceSummary> ChurchAttendanceSummaries { get; set; }
         public DbSet<SyncMetadata> SyncMetadata { get; set; }
+        public DbSet<MemberImportStaging> MemberImportStaging { get; set; }
+        public DbSet<Visitor> Visitors { get; set; }
+        public DbSet<AttendanceDraft> AttendanceDrafts { get; set; }
+        public DbSet<AttendanceDraftMember> AttendanceDraftMembers { get; set; }
 
         public AttendanceDbContext(DbContextOptions<AttendanceDbContext> options)
             : base(options)
@@ -87,6 +91,12 @@ namespace AccraRoadAttendance.Data
 
                 entity.Property(a => a.Status)
                       .HasConversion<string>();
+
+                entity.Property(a => a.RecordedByUserId)
+                      .HasMaxLength(450);
+
+                entity.Property(a => a.LastModifiedByUserId)
+                      .HasMaxLength(450);
             });
 
             // Configure ChurchAttendanceSummary entity
@@ -102,6 +112,12 @@ namespace AccraRoadAttendance.Data
 
                 entity.HasIndex(c => c.ServiceType)
                     .HasDatabaseName("IX_Summary_ServiceType");
+
+                entity.Property(c => c.RecordedByUserId)
+                    .HasMaxLength(450);
+
+                entity.Property(c => c.LastModifiedByUserId)
+                    .HasMaxLength(450);
             });
 
             //Configure SyncMetadata entity
@@ -109,6 +125,64 @@ namespace AccraRoadAttendance.Data
             {
                 entity.HasKey(sm => sm.Key);
                 entity.Property(sm => sm.Value).IsRequired();
+            });
+
+            // Configure MemberImportStaging entity
+            builder.Entity<MemberImportStaging>(entity =>
+            {
+                entity.HasIndex(s => s.Status);
+            });
+
+            // Per-service visitor details (local + online sync).
+            builder.Entity<Visitor>(entity =>
+            {
+                entity.Property(v => v.Id)
+                      .ValueGeneratedOnAdd();
+
+                entity.Property(v => v.ServiceType)
+                      .HasConversion<string>();
+
+                entity.Property(v => v.Purpose)
+                      .HasConversion<string>();
+
+                entity.HasIndex(v => new { v.ServiceDate, v.ServiceType })
+                      .HasDatabaseName("IX_Visitors_ServiceDate_ServiceType");
+
+                entity.Property(v => v.RecordedByUserId)
+                      .HasMaxLength(450);
+
+                entity.Property(v => v.LastModifiedByUserId)
+                      .HasMaxLength(450);
+            });
+
+            // Local-only attendance drafts (never synced to the online database).
+            builder.Entity<AttendanceDraft>(entity =>
+            {
+                entity.HasIndex(d => new { d.ServiceDate, d.ServiceType })
+                      .IsUnique()
+                      .HasDatabaseName("IX_AttendanceDrafts_ServiceDate_ServiceType");
+
+                entity.Property(d => d.ServiceType)
+                      .HasConversion<string>();
+
+                entity.Property(d => d.CreatedByUserId)
+                      .HasMaxLength(450);
+
+                entity.Property(d => d.LastModifiedByUserId)
+                      .HasMaxLength(450);
+
+                entity.HasMany(d => d.Members)
+                      .WithOne(m => m.Draft)
+                      .HasForeignKey(m => m.DraftId)
+                      .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            builder.Entity<AttendanceDraftMember>(entity =>
+            {
+                entity.HasKey(m => new { m.DraftId, m.MemberId });
+
+                entity.Property(m => m.Status)
+                      .HasConversion<string>();
             });
         }
     }

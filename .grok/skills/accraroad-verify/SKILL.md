@@ -15,7 +15,7 @@ Detect the current OS before choosing a verification path.
 - Build with `dotnet build AccraRoadAttendance.sln -c Release --nologo` from the repo root, or Rebuild Solution in Visual Studio.
 - A finished change leaves the Release build at 0 warnings and 0 errors.
 - Keep `EnableWindowsTargeting` so the project can still compile on Linux.
-- Do not invent a lint, test, or benchmark command. The repo has no test project.
+- Run the xUnit tests with `dotnet test AccraRoadAttendance.Tests/AccraRoadAttendance.Tests.csproj -c Release --nologo`. Do not invent a lint or benchmark command; the repo has no lint script or benchmark harness.
 - A successful compile is not proof that a screen works.
 
 ## Windows

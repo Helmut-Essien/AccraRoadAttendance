@@ -1,698 +1,408 @@
-﻿<UserControl
+<UserControl
     x:Class="AccraRoadAttendance.Views.Pages.Members.MemberDetails"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:converters="clr-namespace:AccraRoadAttendance.Converters"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:local="clr-namespace:AccraRoadAttendance.Views.Pages.Members"
     xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-    d:DesignHeight="600"
+    d:DesignHeight="700"
     d:DesignWidth="800"
     mc:Ignorable="d">
 
     <UserControl.Resources>
+        <local:NotProvidedConverter x:Key="NotProvidedConverter" />
         <converters:EnumDisplayConverter x:Key="EnumDisplayConverter" />
         <converters:BooleanToStringConverter x:Key="BooleanToStringConverter" />
         <BooleanToVisibilityConverter x:Key="BoolToVisConverter" />
 
         <Style
             x:Key="DetailLabel"
-            BasedOn="{StaticResource MaterialDesignBody1TextBlock}"
+            BasedOn="{StaticResource BodyText}"
             TargetType="TextBlock">
-            <Setter Property="Foreground" Value="{DynamicResource MaterialDesignBodyLight}" />
-            <Setter Property="Margin" Value="0,0,0,4" />
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+            <Setter Property="Margin" Value="0,0,16,12" />
+            <Setter Property="VerticalAlignment" Value="Top" />
         </Style>
 
         <Style
             x:Key="DetailValue"
-            BasedOn="{StaticResource MaterialDesignBody1TextBlock}"
+            BasedOn="{StaticResource BodyStrong}"
             TargetType="TextBlock">
-            <Setter Property="FontWeight" Value="Medium" />
-            <Setter Property="Margin" Value="0,0,0,4" />
+            <Setter Property="Margin" Value="0,0,0,12" />
+            <Setter Property="VerticalAlignment" Value="Top" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Style.Triggers>
+                <Trigger Property="Text" Value="Not provided">
+                    <Setter Property="Foreground" Value="{DynamicResource TextDisabledBrush}" />
+                    <Setter Property="FontWeight" Value="Normal" />
+                </Trigger>
+            </Style.Triggers>
         </Style>
     </UserControl.Resources>
 
-    <materialDesign:Card Margin="16" Padding="16">
-        <Grid>
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" />
-                <RowDefinition Height="Auto" />
-            </Grid.RowDefinitions>
+    <Grid Margin="0">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
 
-            <!--  Profile Header  -->
-            <Grid Grid.Row="0" Margin="0,0,24,24">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-                <Button
-                    Grid.Column="0"
-                    Margin="0,0,16,0"
-                    VerticalAlignment="Top"
-                    Click="Back_Click"
-                    Style="{StaticResource MaterialDesignFlatButton}"
-                    ToolTip="Back">
-                    <StackPanel Orientation="Horizontal">
-                        <materialDesign:PackIcon
-                            Width="20"
-                            Height="20"
-                            VerticalAlignment="Center"
-                            Kind="ArrowLeft" />
-                        <TextBlock
-                            Margin="6,0,0,0"
-                            VerticalAlignment="Center"
-                            Text="Back" />
-                    </StackPanel>
-                </Button>
+        <Grid Grid.Row="0" Margin="0,0,0,16">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
 
-                <!--  Profile Picture Section  -->
-                <!--<Border
-                    Grid.Column="0"
-                    Width="120"
-                    Height="120"
-                    Background="{DynamicResource MaterialDesignPaper}"
-                    BorderBrush="{DynamicResource MaterialDesignDivider}"
-                    BorderThickness="1"
-                    CornerRadius="60">
-                    <Grid>
-                        <Viewbox
-                            Width="120"
-                            Height="120"
-                            Stretch="UniformToFill">
-                            <Image Source="{Binding Member.PicturePath}" Stretch="UniformToFill">
-                                <Image.Clip>
-                                    <EllipseGeometry
-                                        Center="60,60"
-                                        RadiusX="60"
-                                        RadiusY="60" />
-                                </Image.Clip>
-                                <Image.Style>
-                                    <Style TargetType="Image">
-                                        <Setter Property="Visibility" Value="Visible" />
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding Member.PicturePath}" Value="{x:Null}">
-                                                <Setter Property="Visibility" Value="Collapsed" />
-                                            </DataTrigger>
-                                            <DataTrigger Binding="{Binding Member.PicturePath}" Value="">
-                                                <Setter Property="Visibility" Value="Collapsed" />
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </Image.Style>
-                            </Image>
-                        </Viewbox>
-                        <materialDesign:PackIcon
-                            Width="120"
-                            Height="120"
-                            Foreground="{DynamicResource MaterialDesignBodyLight}"
-                            Kind="AccountCircle">
-                            <materialDesign:PackIcon.Style>
-                                <Style TargetType="materialDesign:PackIcon">
-                                    <Setter Property="Visibility" Value="Collapsed" />
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding Member.PicturePath}" Value="{x:Null}">
-                                            <Setter Property="Visibility" Value="Visible" />
-                                        </DataTrigger>
-                                        <DataTrigger Binding="{Binding Member.PicturePath}" Value="">
-                                            <Setter Property="Visibility" Value="Visible" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </materialDesign:PackIcon.Style>
-                        </materialDesign:PackIcon>
-                    </Grid>
-                </Border>-->
-
-                <Border
-    Grid.Column="1"
-    Width="120"
-    Height="120"
-    Background="{DynamicResource MaterialDesignPaper}"
-    BorderBrush="{DynamicResource MaterialDesignDivider}"
-    BorderThickness="1"
-    CornerRadius="60"
-    ClipToBounds="True">
-
-                    <Grid>
-                        <!-- Ellipse with ImageBrush -->
-                        <Ellipse Width="120" Height="120" StrokeThickness="0">
-                            <Ellipse.Fill>
-                                <ImageBrush 
-                    ImageSource="{Binding Member.PicturePath}"
-                    Stretch="UniformToFill"
-                    AlignmentX="Center"
-                    AlignmentY="Center" />
-                            </Ellipse.Fill>
-                            <Ellipse.Style>
-                                <Style TargetType="Ellipse">
-                                    <Setter Property="Visibility" Value="Visible" />
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding Member.PicturePath}" Value="{x:Null}">
-                                            <Setter Property="Visibility" Value="Collapsed" />
-                                        </DataTrigger>
-                                        <DataTrigger Binding="{Binding Member.PicturePath}" Value="">
-                                            <Setter Property="Visibility" Value="Collapsed" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Ellipse.Style>
-                        </Ellipse>
-
-                        <!-- Placeholder Icon when no image -->
-                        <materialDesign:PackIcon
-            Width="120"
-            Height="120"
-            Foreground="{DynamicResource MaterialDesignBodyLight}"
-            Kind="AccountCircle">
-                            <materialDesign:PackIcon.Style>
-                                <Style TargetType="materialDesign:PackIcon">
-                                    <Setter Property="Visibility" Value="Collapsed" />
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding Member.PicturePath}" Value="{x:Null}">
-                                            <Setter Property="Visibility" Value="Visible" />
-                                        </DataTrigger>
-                                        <DataTrigger Binding="{Binding Member.PicturePath}" Value="">
-                                            <Setter Property="Visibility" Value="Visible" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </materialDesign:PackIcon.Style>
-                        </materialDesign:PackIcon>
-                    </Grid>
-                </Border>
-
-
-                <!--  Profile Info  -->
-                <StackPanel
-                    Grid.Column="2"
-                    Margin="24,0,0,0"
-                    VerticalAlignment="Center">
-                    <TextBlock Style="{StaticResource MaterialDesignHeadline4TextBlock}" Text="{Binding Member.FullName}" />
+            <Button
+                Margin="0,0,16,0"
+                VerticalAlignment="Top"
+                Click="Back_Click"
+                Style="{StaticResource GhostButton}"
+                ToolTip="Back">
+                <StackPanel Orientation="Horizontal">
+                    <materialDesign:PackIcon
+                        Width="20"
+                        Height="20"
+                        VerticalAlignment="Center"
+                        Kind="ArrowLeft" />
                     <TextBlock
-                        Foreground="{DynamicResource MaterialDesignBodyLight}"
-                        Style="{StaticResource MaterialDesignSubtitle1TextBlock}"
-                        Text="{Binding Member.occupationType, Converter={StaticResource EnumDisplayConverter}}" />
-                    <TextBlock
-                        Foreground="{DynamicResource MaterialDesignBodyLight}"
-                        Style="{StaticResource MaterialDesignBody1TextBlock}"
-                        Text="{Binding Member.Email}" />
+                        Margin="6,0,0,0"
+                        VerticalAlignment="Center"
+                        Text="Back" />
                 </StackPanel>
+            </Button>
+
+            <Grid
+                Grid.Column="1"
+                Width="96"
+                Height="96"
+                VerticalAlignment="Center">
+                <Ellipse Fill="{Binding Member.AvatarColorIndex, Converter={StaticResource AvatarColorIndexToBrushConverter}}" />
+                <TextBlock
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    FontSize="32"
+                    FontWeight="SemiBold"
+                    Foreground="{DynamicResource OnAvatarBrush}"
+                    Text="{Binding Member.Initials}" />
+                <Ellipse>
+                    <Ellipse.Fill>
+                        <ImageBrush
+                            ImageSource="{Binding Member.PicturePath}"
+                            Stretch="UniformToFill" />
+                    </Ellipse.Fill>
+                    <Ellipse.Style>
+                        <Style TargetType="Ellipse">
+                            <Setter Property="Visibility" Value="Visible" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Member.PicturePath}" Value="{x:Null}">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Member.PicturePath}" Value="">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Ellipse.Style>
+                </Ellipse>
             </Grid>
 
-            <!--  Details Section  -->
-            <ScrollViewer Grid.Row="1" Margin="10">
-                <StackPanel>
-                    <!--  Personal Information  -->
-                    <Expander Margin="0,0,0,10" IsExpanded="True">
-                        <Expander.Header>
-                            <StackPanel Orientation="Horizontal">
-                                <materialDesign:PackIcon VerticalAlignment="Center" Kind="Account" />
-                                <TextBlock
-                                    Margin="5,0,0,0"
-                                    VerticalAlignment="Center"
-                                    Style="{StaticResource MaterialDesignHeadline6TextBlock}"
-                                    Text="Personal Information" />
-                            </StackPanel>
-                        </Expander.Header>
-                        <Grid Margin="20,10,0,20">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                            </Grid.RowDefinitions>
-                            <TextBlock
-                                Grid.Row="0"
-                                Grid.Column="0"
-                                Style="{StaticResource DetailLabel}"
-                                Text="First Name:" />
-                            <TextBlock
-                                Grid.Row="0"
-                                Grid.Column="1"
-                                Margin="10,0,0,0"
-                                Style="{StaticResource DetailValue}"
-                                Text="{Binding Member.FirstName}" />
-                            <TextBlock
-                                Grid.Row="1"
-                                Grid.Column="0"
-                                Style="{StaticResource DetailLabel}"
-                                Text="Last Name:" />
-                            <TextBlock
-                                Grid.Row="1"
-                                Grid.Column="1"
-                                Margin="10,0,0,0"
-                                Style="{StaticResource DetailValue}"
-                                Text="{Binding Member.LastName}" />
-                            <TextBlock
-                                Grid.Row="2"
-                                Grid.Column="0"
-                                Style="{StaticResource DetailLabel}"
-                                Text="Other Names:" />
-                            <TextBlock
-                                Grid.Row="2"
-                                Grid.Column="1"
-                                Margin="10,0,0,0"
-                                Style="{StaticResource DetailValue}"
-                                Text="{Binding Member.OtherNames}" />
-                            <TextBlock
-                                Grid.Row="3"
-                                Grid.Column="0"
-                                Style="{StaticResource DetailLabel}"
-                                Text="Gender:" />
-                            <TextBlock
-                                Grid.Row="3"
-                                Grid.Column="1"
-                                Margin="10,0,0,0"
-                                Style="{StaticResource DetailValue}"
-                                Text="{Binding Member.Sex, Converter={StaticResource EnumDisplayConverter}}" />
-                            <TextBlock
-                                Grid.Row="4"
-                                Grid.Column="0"
-                                Style="{StaticResource DetailLabel}"
-                                Text="Date of Birth:" />
-                            <TextBlock
-                                Grid.Row="4"
-                                Grid.Column="1"
-                                Margin="10,0,0,0"
-                                Style="{StaticResource DetailValue}"
-                                Text="{Binding Member.DateOfBirth, StringFormat=d}" />
-                            <TextBlock
-                                Grid.Row="5"
-                                Grid.Column="0"
-                                Style="{StaticResource DetailLabel}"
-                                Text="Nationality:" />
-                            <TextBlock
-                                Grid.Row="5"
-                                Grid.Column="1"
-                                Margin="10,0,0,0"
-                                Style="{StaticResource DetailValue}"
-                                Text="{Binding Member.Nationality}" />
-                        </Grid>
-                    </Expander>
+            <StackPanel
+                Grid.Column="2"
+                Margin="16,0,0,0"
+                VerticalAlignment="Center">
+                <TextBlock Style="{StaticResource PageTitle}" Text="{Binding Member.FullName}" />
+                <TextBlock Text="{Binding Member.occupationType, Converter={StaticResource EnumDisplayConverter}, TargetNullValue='Not provided'}">
+                    <TextBlock.Style>
+                        <Style BasedOn="{StaticResource Caption}" TargetType="TextBlock">
+                            <Setter Property="Margin" Value="0,4,0,0" />
+                            <Style.Triggers>
+                                <Trigger Property="Text" Value="Not provided">
+                                    <Setter Property="Foreground" Value="{DynamicResource TextDisabledBrush}" />
+                                </Trigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+                <TextBlock Text="{Binding Member.Email, Converter={StaticResource NotProvidedConverter}}">
+                    <TextBlock.Style>
+                        <Style BasedOn="{StaticResource BodyText}" TargetType="TextBlock">
+                            <Setter Property="Margin" Value="0,2,0,0" />
+                            <Style.Triggers>
+                                <Trigger Property="Text" Value="Not provided">
+                                    <Setter Property="Foreground" Value="{DynamicResource TextDisabledBrush}" />
+                                </Trigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+            </StackPanel>
+        </Grid>
 
-                    <!--  Contact Information  -->
-                    <Expander Margin="0,0,0,10" IsExpanded="False">
-                        <Expander.Header>
-                            <StackPanel Orientation="Horizontal">
-                                <materialDesign:PackIcon VerticalAlignment="Center" Kind="Phone" />
-                                <TextBlock
-                                    Margin="5,0,0,0"
-                                    VerticalAlignment="Center"
-                                    Style="{StaticResource MaterialDesignHeadline6TextBlock}"
-                                    Text="Contact Information" />
-                            </StackPanel>
-                        </Expander.Header>
-                        <Grid Margin="20,10,0,20">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                            </Grid.RowDefinitions>
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+            <StackPanel>
+                <Expander Margin="0,0,0,12" IsExpanded="True">
+                    <Expander.Header>
+                        <StackPanel Orientation="Horizontal">
+                            <materialDesign:PackIcon VerticalAlignment="Center" Kind="Account" />
                             <TextBlock
-                                Grid.Row="0"
-                                Grid.Column="0"
-                                Style="{StaticResource DetailLabel}"
-                                Text="Phone Number:" />
-                            <TextBlock
-                                Grid.Row="0"
-                                Grid.Column="1"
-                                Margin="10,0,0,0"
-                                Style="{StaticResource DetailValue}"
-                                Text="{Binding Member.PhoneNumber}" />
-                            <TextBlock
-                                Grid.Row="1"
-                                Grid.Column="0"
-                                Style="{StaticResource DetailLabel}"
-                                Text="Email:" />
-                            <TextBlock
-                                Grid.Row="1"
-                                Grid.Column="1"
-                                Margin="10,0,0,0"
-                                Style="{StaticResource DetailValue}"
-                                Text="{Binding Member.Email}" />
-                            <TextBlock
-                                Grid.Row="2"
-                                Grid.Column="0"
-                                Style="{StaticResource DetailLabel}"
-                                Text="Address:" />
-                            <TextBlock
-                                Grid.Row="2"
-                                Grid.Column="1"
-                                Margin="10,0,0,0"
-                                Style="{StaticResource DetailValue}"
-                                Text="{Binding Member.Address}"
-                                TextWrapping="Wrap" />
-                            <TextBlock
-                                Grid.Row="3"
-                                Grid.Column="0"
-                                Style="{StaticResource DetailLabel}"
-                                Text="Location:" />
-                            <TextBlock
-                                Grid.Row="3"
-                                Grid.Column="1"
-                                Margin="10,0,0,0"
-                                Style="{StaticResource DetailValue}"
-                                Text="{Binding Member.Location}"
-                                TextWrapping="Wrap" />
-                        </Grid>
-                    </Expander>
+                                Margin="8,0,0,0"
+                                VerticalAlignment="Center"
+                                Style="{StaticResource SectionTitle}"
+                                Text="Personal information" />
+                        </StackPanel>
+                    </Expander.Header>
+                    <Grid Margin="0,12,0,4">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="200" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <TextBlock Grid.Row="0" Style="{StaticResource DetailLabel}" Text="First name" />
+                        <TextBlock Grid.Row="0" Grid.Column="1" Style="{StaticResource DetailValue}" Text="{Binding Member.FirstName, Converter={StaticResource NotProvidedConverter}}" />
+                        <TextBlock Grid.Row="1" Style="{StaticResource DetailLabel}" Text="Last name" />
+                        <TextBlock Grid.Row="1" Grid.Column="1" Style="{StaticResource DetailValue}" Text="{Binding Member.LastName, Converter={StaticResource NotProvidedConverter}}" />
+                        <TextBlock Grid.Row="2" Style="{StaticResource DetailLabel}" Text="Other names" />
+                        <TextBlock Grid.Row="2" Grid.Column="1" Style="{StaticResource DetailValue}" Text="{Binding Member.OtherNames, Converter={StaticResource NotProvidedConverter}}" />
+                        <TextBlock Grid.Row="3" Style="{StaticResource DetailLabel}" Text="Gender" />
+                        <TextBlock Grid.Row="3" Grid.Column="1" Style="{StaticResource DetailValue}" Text="{Binding Member.Sex, Converter={StaticResource EnumDisplayConverter}, TargetNullValue='Not provided'}" />
+                        <TextBlock Grid.Row="4" Style="{StaticResource DetailLabel}" Text="Date of birth" />
+                        <TextBlock Grid.Row="4" Grid.Column="1" Style="{StaticResource DetailValue}" Text="{Binding Member.DateOfBirth, StringFormat='{}{0:d MMM yyyy}', TargetNullValue='Not provided'}" />
+                        <TextBlock Grid.Row="5" Style="{StaticResource DetailLabel}" Text="Nationality" />
+                        <TextBlock Grid.Row="5" Grid.Column="1" Style="{StaticResource DetailValue}" Text="{Binding Member.Nationality, Converter={StaticResource NotProvidedConverter}}" />
+                    </Grid>
+                </Expander>
 
-                    <!--  Family Details  -->
-                    <Expander Margin="0,0,0,10" IsExpanded="False">
-                        <Expander.Header>
-                            <StackPanel Orientation="Horizontal">
-                                <materialDesign:PackIcon VerticalAlignment="Center" Kind="AccountGroup" />
-                                <TextBlock
-                                    Margin="5,0,0,0"
-                                    VerticalAlignment="Center"
-                                    Style="{StaticResource MaterialDesignHeadline6TextBlock}"
-                                    Text="Family Details" />
-                            </StackPanel>
-                        </Expander.Header>
-                        <Grid Margin="20,10,0,20">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                            </Grid.RowDefinitions>
+                <Expander Margin="0,0,0,12" IsExpanded="False">
+                    <Expander.Header>
+                        <StackPanel Orientation="Horizontal">
+                            <materialDesign:PackIcon VerticalAlignment="Center" Kind="Phone" />
                             <TextBlock
-                                Grid.Row="0"
-                                Grid.Column="0"
-                                Style="{StaticResource DetailLabel}"
-                                Text="Marital Status:" />
-                            <TextBlock
-                                Grid.Row="0"
-                                Grid.Column="1"
-                                Margin="10,0,0,0"
-                                Style="{StaticResource DetailValue}"
-                                Text="{Binding Member.maritalStatus, Converter={StaticResource EnumDisplayConverter}}" />
-                            <TextBlock
-                                Grid.Row="1"
-                                Grid.Column="0"
-                                Style="{StaticResource DetailLabel}"
-                                Text="Name of spouse:" />
-                            <TextBlock
-                                Grid.Row="1"
-                                Grid.Column="1"
-                                Margin="10,0,0,0"
-                                Style="{StaticResource DetailValue}"
-                                Text="{Binding Member.SpouseName}" />
-                            <TextBlock
-                                Grid.Row="2"
-                                Grid.Column="0"
-                                Style="{StaticResource DetailLabel}"
-                                Text="Contact of spouse:" />
-                            <TextBlock
-                                Grid.Row="2"
-                                Grid.Column="1"
-                                Margin="10,0,0,0"
-                                Style="{StaticResource DetailValue}"
-                                Text="{Binding Member.SpouseContact}" />
-                            <TextBlock
-                                Grid.Row="3"
-                                Grid.Column="0"
-                                Style="{StaticResource DetailLabel}"
-                                Text="Family Member in Church:" />
-                            <TextBlock
-                                Grid.Row="3"
-                                Grid.Column="1"
-                                Margin="10,0,0,0"
-                                Style="{StaticResource DetailValue}"
-                                Text="{Binding Member.HasFamilyMemberInChurch, Converter={StaticResource BooleanToStringConverter}}" />
-                            <TextBlock
-                                Grid.Row="4"
-                                Grid.Column="0"
-                                Style="{StaticResource DetailLabel}"
-                                Text="Family Member Name:"
-                                Visibility="{Binding Member.HasFamilyMemberInChurch, Converter={StaticResource BoolToVisConverter}}" />
-                            <TextBlock
-                                Grid.Row="4"
-                                Grid.Column="1"
-                                Margin="10,0,0,0"
-                                Style="{StaticResource DetailValue}"
-                                Text="{Binding Member.FamilyMemberName}"
-                                Visibility="{Binding Member.HasFamilyMemberInChurch, Converter={StaticResource BoolToVisConverter}}" />
-                            <TextBlock
-                                Grid.Row="5"
-                                Grid.Column="0"
-                                Style="{StaticResource DetailLabel}"
-                                Text="Family Member Contact:"
-                                Visibility="{Binding Member.HasFamilyMemberInChurch, Converter={StaticResource BoolToVisConverter}}" />
-                            <TextBlock
-                                Grid.Row="5"
-                                Grid.Column="1"
-                                Margin="10,0,0,0"
-                                Style="{StaticResource DetailValue}"
-                                Text="{Binding Member.FamilyMemberContact}"
-                                Visibility="{Binding Member.HasFamilyMemberInChurch, Converter={StaticResource BoolToVisConverter}}" />
-                            <TextBlock
-                                Grid.Row="6"
-                                Grid.Column="0"
-                                Style="{StaticResource DetailLabel}"
-                                Text="Father's name:" />
-                            <TextBlock
-                                Grid.Row="6"
-                                Grid.Column="1"
-                                Margin="10,0,0,0"
-                                Style="{StaticResource DetailValue}"
-                                Text="{Binding Member.FatherName}" />
-                            <TextBlock
-                                Grid.Row="7"
-                                Grid.Column="0"
-                                Style="{StaticResource DetailLabel}"
-                                Text="Father's contact:" />
-                            <TextBlock
-                                Grid.Row="7"
-                                Grid.Column="1"
-                                Margin="10,0,0,0"
-                                Style="{StaticResource DetailValue}"
-                                Text="{Binding Member.FatherContact}" />
-                            <TextBlock
-                                Grid.Row="8"
-                                Grid.Column="0"
-                                Style="{StaticResource DetailLabel}"
-                                Text="Mother's name:" />
-                            <TextBlock
-                                Grid.Row="8"
-                                Grid.Column="1"
-                                Margin="10,0,0,0"
-                                Style="{StaticResource DetailValue}"
-                                Text="{Binding Member.MotherName}" />
-                            <TextBlock
-                                Grid.Row="9"
-                                Grid.Column="0"
-                                Style="{StaticResource DetailLabel}"
-                                Text="Mother's contact:" />
-                            <TextBlock
-                                Grid.Row="9"
-                                Grid.Column="1"
-                                Margin="10,0,0,0"
-                                Style="{StaticResource DetailValue}"
-                                Text="{Binding Member.MotherContact}" />
+                                Margin="8,0,0,0"
+                                VerticalAlignment="Center"
+                                Style="{StaticResource SectionTitle}"
+                                Text="Contact" />
+                        </StackPanel>
+                    </Expander.Header>
+                    <Grid Margin="0,12,0,4">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="200" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <TextBlock Grid.Row="0" Style="{StaticResource DetailLabel}" Text="Phone number" />
+                        <TextBlock Grid.Row="0" Grid.Column="1" Style="{StaticResource DetailValue}" Text="{Binding Member.PhoneNumber, Converter={StaticResource NotProvidedConverter}}" />
+                        <TextBlock Grid.Row="1" Style="{StaticResource DetailLabel}" Text="Email" />
+                        <TextBlock Grid.Row="1" Grid.Column="1" Style="{StaticResource DetailValue}" Text="{Binding Member.Email, Converter={StaticResource NotProvidedConverter}}" />
+                        <TextBlock Grid.Row="2" Style="{StaticResource DetailLabel}" Text="Address" />
+                        <TextBlock Grid.Row="2" Grid.Column="1" Style="{StaticResource DetailValue}" Text="{Binding Member.Address, Converter={StaticResource NotProvidedConverter}}" />
+                        <TextBlock Grid.Row="3" Style="{StaticResource DetailLabel}" Text="Location" />
+                        <TextBlock Grid.Row="3" Grid.Column="1" Style="{StaticResource DetailValue}" Text="{Binding Member.Location, Converter={StaticResource NotProvidedConverter}}" />
+                    </Grid>
+                </Expander>
 
-                        </Grid>
-                    </Expander>
+                <Expander Margin="0,0,0,12" IsExpanded="False">
+                    <Expander.Header>
+                        <StackPanel Orientation="Horizontal">
+                            <materialDesign:PackIcon VerticalAlignment="Center" Kind="AccountGroup" />
+                            <TextBlock
+                                Margin="8,0,0,0"
+                                VerticalAlignment="Center"
+                                Style="{StaticResource SectionTitle}"
+                                Text="Family" />
+                        </StackPanel>
+                    </Expander.Header>
+                    <Grid Margin="0,12,0,4">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="200" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <TextBlock Grid.Row="0" Style="{StaticResource DetailLabel}" Text="Marital status" />
+                        <TextBlock Grid.Row="0" Grid.Column="1" Style="{StaticResource DetailValue}" Text="{Binding Member.maritalStatus, Converter={StaticResource EnumDisplayConverter}, TargetNullValue='Not provided'}" />
+                        <TextBlock Grid.Row="1" Style="{StaticResource DetailLabel}" Text="Spouse name" />
+                        <TextBlock Grid.Row="1" Grid.Column="1" Style="{StaticResource DetailValue}" Text="{Binding Member.SpouseName, Converter={StaticResource NotProvidedConverter}}" />
+                        <TextBlock Grid.Row="2" Style="{StaticResource DetailLabel}" Text="Spouse contact" />
+                        <TextBlock Grid.Row="2" Grid.Column="1" Style="{StaticResource DetailValue}" Text="{Binding Member.SpouseContact, Converter={StaticResource NotProvidedConverter}}" />
+                        <TextBlock Grid.Row="3" Style="{StaticResource DetailLabel}" Text="Family in church" />
+                        <TextBlock Grid.Row="3" Grid.Column="1" Style="{StaticResource DetailValue}" Text="{Binding Member.HasFamilyMemberInChurch, Converter={StaticResource BooleanToStringConverter}}" />
+                        <TextBlock
+                            Grid.Row="4"
+                            Style="{StaticResource DetailLabel}"
+                            Text="Family member name"
+                            Visibility="{Binding Member.HasFamilyMemberInChurch, Converter={StaticResource BoolToVisConverter}}" />
+                        <TextBlock
+                            Grid.Row="4"
+                            Grid.Column="1"
+                            Style="{StaticResource DetailValue}"
+                            Text="{Binding Member.FamilyMemberName, Converter={StaticResource NotProvidedConverter}}"
+                            Visibility="{Binding Member.HasFamilyMemberInChurch, Converter={StaticResource BoolToVisConverter}}" />
+                        <TextBlock
+                            Grid.Row="5"
+                            Style="{StaticResource DetailLabel}"
+                            Text="Family member contact"
+                            Visibility="{Binding Member.HasFamilyMemberInChurch, Converter={StaticResource BoolToVisConverter}}" />
+                        <TextBlock
+                            Grid.Row="5"
+                            Grid.Column="1"
+                            Style="{StaticResource DetailValue}"
+                            Text="{Binding Member.FamilyMemberContact, Converter={StaticResource NotProvidedConverter}}"
+                            Visibility="{Binding Member.HasFamilyMemberInChurch, Converter={StaticResource BoolToVisConverter}}" />
+                        <TextBlock Grid.Row="6" Style="{StaticResource DetailLabel}" Text="Father's name" />
+                        <TextBlock Grid.Row="6" Grid.Column="1" Style="{StaticResource DetailValue}" Text="{Binding Member.FatherName, Converter={StaticResource NotProvidedConverter}}" />
+                        <TextBlock Grid.Row="7" Style="{StaticResource DetailLabel}" Text="Father's contact" />
+                        <TextBlock Grid.Row="7" Grid.Column="1" Style="{StaticResource DetailValue}" Text="{Binding Member.FatherContact, Converter={StaticResource NotProvidedConverter}}" />
+                        <TextBlock Grid.Row="8" Style="{StaticResource DetailLabel}" Text="Mother's name" />
+                        <TextBlock Grid.Row="8" Grid.Column="1" Style="{StaticResource DetailValue}" Text="{Binding Member.MotherName, Converter={StaticResource NotProvidedConverter}}" />
+                        <TextBlock Grid.Row="9" Style="{StaticResource DetailLabel}" Text="Mother's contact" />
+                        <TextBlock Grid.Row="9" Grid.Column="1" Style="{StaticResource DetailValue}" Text="{Binding Member.MotherContact, Converter={StaticResource NotProvidedConverter}}" />
+                    </Grid>
+                </Expander>
 
-                    <!--  Next of Kin  -->
-                    <Expander Margin="0,0,0,10" IsExpanded="False">
-                        <Expander.Header>
-                            <StackPanel Orientation="Horizontal">
-                                <materialDesign:PackIcon VerticalAlignment="Center" Kind="AccountAlert" />
-                                <TextBlock
-                                    Margin="5,0,0,0"
-                                    VerticalAlignment="Center"
-                                    Style="{StaticResource MaterialDesignHeadline6TextBlock}"
-                                    Text="Next of Kin" />
-                            </StackPanel>
-                        </Expander.Header>
-                        <Grid Margin="20,10,0,20">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                            </Grid.RowDefinitions>
+                <Expander Margin="0,0,0,12" IsExpanded="False">
+                    <Expander.Header>
+                        <StackPanel Orientation="Horizontal">
+                            <materialDesign:PackIcon VerticalAlignment="Center" Kind="AccountAlert" />
                             <TextBlock
-                                Grid.Row="0"
-                                Grid.Column="0"
-                                Style="{StaticResource DetailLabel}"
-                                Text="Name:" />
-                            <TextBlock
-                                Grid.Row="0"
-                                Grid.Column="1"
-                                Margin="10,0,0,0"
-                                Style="{StaticResource DetailValue}"
-                                Text="{Binding Member.NextOfKinName}" />
-                            <TextBlock
-                                Grid.Row="1"
-                                Grid.Column="0"
-                                Style="{StaticResource DetailLabel}"
-                                Text="Contact:" />
-                            <TextBlock
-                                Grid.Row="1"
-                                Grid.Column="1"
-                                Margin="10,0,0,0"
-                                Style="{StaticResource DetailValue}"
-                                Text="{Binding Member.NextOfKinContact}" />
-                        </Grid>
-                    </Expander>
+                                Margin="8,0,0,0"
+                                VerticalAlignment="Center"
+                                Style="{StaticResource SectionTitle}"
+                                Text="Next of kin" />
+                        </StackPanel>
+                    </Expander.Header>
+                    <Grid Margin="0,12,0,4">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="200" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <TextBlock Grid.Row="0" Style="{StaticResource DetailLabel}" Text="Next of kin name" />
+                        <TextBlock Grid.Row="0" Grid.Column="1" Style="{StaticResource DetailValue}" Text="{Binding Member.NextOfKinName, Converter={StaticResource NotProvidedConverter}}" />
+                        <TextBlock Grid.Row="1" Style="{StaticResource DetailLabel}" Text="Next of kin contact" />
+                        <TextBlock Grid.Row="1" Grid.Column="1" Style="{StaticResource DetailValue}" Text="{Binding Member.NextOfKinContact, Converter={StaticResource NotProvidedConverter}}" />
+                    </Grid>
+                </Expander>
 
-                    <!--  Other Details  -->
-                    <Expander Margin="0,0,0,10" IsExpanded="False">
-                        <Expander.Header>
-                            <StackPanel Orientation="Horizontal">
-                                <materialDesign:PackIcon VerticalAlignment="Center" Kind="Information" />
-                                <TextBlock
-                                    Margin="5,0,0,0"
-                                    VerticalAlignment="Center"
-                                    Style="{StaticResource MaterialDesignHeadline6TextBlock}"
-                                    Text="Other Details" />
-                            </StackPanel>
-                        </Expander.Header>
-                        <Grid Margin="20,10,0,20">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                            </Grid.RowDefinitions>
+                <Expander Margin="0,0,0,12" IsExpanded="False">
+                    <Expander.Header>
+                        <StackPanel Orientation="Horizontal">
+                            <materialDesign:PackIcon VerticalAlignment="Center" Kind="Information" />
                             <TextBlock
-                                Grid.Row="0"
-                                Grid.Column="0"
-                                Style="{StaticResource DetailLabel}"
-                                Text="Education Level:" />
-                            <TextBlock
-                                Grid.Row="0"
-                                Grid.Column="1"
-                                Margin="10,0,0,0"
-                                Style="{StaticResource DetailValue}"
-                                Text="{Binding Member.educationalLevel, Converter={StaticResource EnumDisplayConverter}}" />
-                            <TextBlock
-                                Grid.Row="1"
-                                Grid.Column="0"
-                                Style="{StaticResource DetailLabel}"
-                                Text="Skills:" />
-                            <TextBlock
-                                Grid.Row="1"
-                                Grid.Column="1"
-                                Margin="10,0,0,0"
-                                Style="{StaticResource DetailValue}"
-                                Text="{Binding Member.Skills}"
-                                TextWrapping="Wrap" />
-                            <TextBlock
-                                Grid.Row="2"
-                                Grid.Column="0"
-                                Style="{StaticResource DetailLabel}"
-                                Text="Hometown:" />
-                            <TextBlock
-                                Grid.Row="2"
-                                Grid.Column="1"
-                                Margin="10,0,0,0"
-                                Style="{StaticResource DetailValue}"
-                                Text="{Binding Member.Hometown}" />
-                        </Grid>
-                    </Expander>
+                                Margin="8,0,0,0"
+                                VerticalAlignment="Center"
+                                Style="{StaticResource SectionTitle}"
+                                Text="Other" />
+                        </StackPanel>
+                    </Expander.Header>
+                    <Grid Margin="0,12,0,4">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="200" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <TextBlock Grid.Row="0" Style="{StaticResource DetailLabel}" Text="Education" />
+                        <TextBlock Grid.Row="0" Grid.Column="1" Style="{StaticResource DetailValue}" Text="{Binding Member.educationalLevel, Converter={StaticResource EnumDisplayConverter}, TargetNullValue='Not provided'}" />
+                        <TextBlock Grid.Row="1" Style="{StaticResource DetailLabel}" Text="Skills" />
+                        <TextBlock Grid.Row="1" Grid.Column="1" Style="{StaticResource DetailValue}" Text="{Binding Member.Skills, Converter={StaticResource NotProvidedConverter}}" />
+                        <TextBlock Grid.Row="2" Style="{StaticResource DetailLabel}" Text="Hometown" />
+                        <TextBlock Grid.Row="2" Grid.Column="1" Style="{StaticResource DetailValue}" Text="{Binding Member.Hometown, Converter={StaticResource NotProvidedConverter}}" />
+                    </Grid>
+                </Expander>
 
-                    <!--  Baptism Details  -->
-                    <Expander Margin="0,0,0,10" IsExpanded="False">
-                        <Expander.Header>
-                            <StackPanel Orientation="Horizontal">
-                                <materialDesign:PackIcon VerticalAlignment="Center" Kind="Water" />
-                                <TextBlock
-                                    Margin="5,0,0,0"
-                                    VerticalAlignment="Center"
-                                    Style="{StaticResource MaterialDesignHeadline6TextBlock}"
-                                    Text="Baptism Details" />
-                            </StackPanel>
-                        </Expander.Header>
-                        <Grid Margin="20,10,0,20">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                            </Grid.RowDefinitions>
+                <Expander Margin="0,0,0,12" IsExpanded="False">
+                    <Expander.Header>
+                        <StackPanel Orientation="Horizontal">
+                            <materialDesign:PackIcon VerticalAlignment="Center" Kind="Water" />
                             <TextBlock
-                                Grid.Row="0"
-                                Grid.Column="0"
-                                Style="{StaticResource DetailLabel}"
-                                Text="Is Baptized:" />
-                            <TextBlock
-                                Grid.Row="0"
-                                Grid.Column="1"
-                                Margin="10,0,0,0"
-                                Style="{StaticResource DetailValue}"
-                                Text="{Binding Member.IsBaptized, Converter={StaticResource BooleanToStringConverter}}" />
-                            <TextBlock
-                                Grid.Row="1"
-                                Grid.Column="0"
-                                Style="{StaticResource DetailLabel}"
-                                Text="Baptism Date:"
-                                Visibility="{Binding Member.IsBaptized, Converter={StaticResource BoolToVisConverter}}" />
-                            <TextBlock
-                                Grid.Row="1"
-                                Grid.Column="1"
-                                Margin="10,0,0,0"
-                                Style="{StaticResource DetailValue}"
-                                Text="{Binding Member.BaptismDate, StringFormat=d}"
-                                Visibility="{Binding Member.IsBaptized, Converter={StaticResource BoolToVisConverter}}" />
-                            <TextBlock
-                                Grid.Row="2"
-                                Grid.Column="0"
-                                Style="{StaticResource DetailLabel}"
-                                Text="Place of Baptism:"
-                                Visibility="{Binding Member.IsBaptized, Converter={StaticResource BoolToVisConverter}}" />
-                            <TextBlock
-                                Grid.Row="2"
-                                Grid.Column="1"
-                                Margin="10,0,0,0"
-                                Style="{StaticResource DetailValue}"
-                                Text="{Binding Member.PlaceOfBaptism}"
-                                Visibility="{Binding Member.IsBaptized, Converter={StaticResource BoolToVisConverter}}" />
-                        </Grid>
-                    </Expander>
-                </StackPanel>
-            </ScrollViewer>
+                                Margin="8,0,0,0"
+                                VerticalAlignment="Center"
+                                Style="{StaticResource SectionTitle}"
+                                Text="Baptism" />
+                        </StackPanel>
+                    </Expander.Header>
+                    <Grid Margin="0,12,0,4">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="200" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <TextBlock Grid.Row="0" Style="{StaticResource DetailLabel}" Text="Baptized" />
+                        <TextBlock Grid.Row="0" Grid.Column="1" Style="{StaticResource DetailValue}" Text="{Binding Member.IsBaptized, Converter={StaticResource BooleanToStringConverter}}" />
+                        <TextBlock
+                            Grid.Row="1"
+                            Style="{StaticResource DetailLabel}"
+                            Text="Baptism date"
+                            Visibility="{Binding Member.IsBaptized, Converter={StaticResource BoolToVisConverter}}" />
+                        <TextBlock
+                            Grid.Row="1"
+                            Grid.Column="1"
+                            Style="{StaticResource DetailValue}"
+                            Text="{Binding Member.BaptismDate, StringFormat='{}{0:d MMM yyyy}', TargetNullValue='Not provided'}"
+                            Visibility="{Binding Member.IsBaptized, Converter={StaticResource BoolToVisConverter}}" />
+                        <TextBlock
+                            Grid.Row="2"
+                            Style="{StaticResource DetailLabel}"
+                            Text="Place of baptism"
+                            Visibility="{Binding Member.IsBaptized, Converter={StaticResource BoolToVisConverter}}" />
+                        <TextBlock
+                            Grid.Row="2"
+                            Grid.Column="1"
+                            Style="{StaticResource DetailValue}"
+                            Text="{Binding Member.PlaceOfBaptism, Converter={StaticResource NotProvidedConverter}}"
+                            Visibility="{Binding Member.IsBaptized, Converter={StaticResource BoolToVisConverter}}" />
+                    </Grid>
+                </Expander>
+            </StackPanel>
+        </ScrollViewer>
+
+        <Border
+            Grid.Row="2"
+            Margin="0,16,0,0"
+            Padding="0,16,0,0"
+            BorderBrush="{DynamicResource AppOutlineBrush}"
+            BorderThickness="0,1,0,0">
             <Button
-                Grid.Row="2"
-                Margin="16"
                 HorizontalAlignment="Right"
                 Click="PrintToPdf_Click"
-                Content="Print to PDF"
-                Foreground="White"
-                Style="{StaticResource MaterialDesignRaisedButton}" />
-        </Grid>
-    </materialDesign:Card>
+                Content="Print profile PDF"
+                Style="{StaticResource PrimaryButton}" />
+        </Border>
+    </Grid>
 </UserControl>

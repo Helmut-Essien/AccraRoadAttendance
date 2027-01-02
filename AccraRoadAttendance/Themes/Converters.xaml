@@ -1,0 +1,18 @@
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:converters="clr-namespace:AccraRoadAttendance.Converters">
+
+    <!--
+        App-wide converter instances. Merged before the style dictionaries so styles
+        (for example pagingButton in Buttons.xaml) can resolve them via StaticResource.
+    -->
+    <converters:BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
+    <converters:PageNumberVisibilityConverter x:Key="PageNumberVisibilityConverter" />
+    <converters:EllipsisVisibilityConverter x:Key="EllipsisVisibilityConverter" />
+    <converters:EqualityConverter x:Key="EqualityConverter" />
+    <converters:BooleanToActiveStatusConverter x:Key="BooleanToActiveStatusConverter" />
+    <converters:AvatarColorIndexToBrushConverter x:Key="AvatarColorIndexToBrushConverter" />
+    <converters:StringToVisibilityConverter x:Key="StringToVisibilityConverter" />
+
+</ResourceDictionary>

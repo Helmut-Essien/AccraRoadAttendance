@@ -1,0 +1,68 @@
+<Window
+    x:Class="AccraRoadAttendance.Views.Dialogs.AppDialogWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
+    Title="Accra Road Attendance"
+    Width="460"
+    MaxWidth="480"
+    Background="{DynamicResource MaterialDesignPaper}"
+    ResizeMode="NoResize"
+    ShowInTaskbar="False"
+    SizeToContent="Height"
+    TextElement.Foreground="{DynamicResource MaterialDesignBody}"
+    WindowStartupLocation="CenterOwner"
+    WindowStyle="None">
+    <materialDesign:Card
+        Margin="16"
+        Padding="24"
+        materialDesign:ElevationAssist.Elevation="Dp6"
+        Background="{DynamicResource MaterialDesignPaper}"
+        UniformCornerRadius="12">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <TextBlock
+                x:Name="TitleText"
+                Grid.Row="0"
+                FontSize="18"
+                Style="{StaticResource SectionTitle}" />
+
+            <TextBlock
+                x:Name="MessageText"
+                Grid.Row="1"
+                Margin="0,8,0,0"
+                Style="{StaticResource BodyText}" />
+
+            <StackPanel
+                Grid.Row="2"
+                Margin="0,24,0,0"
+                HorizontalAlignment="Right"
+                Orientation="Horizontal">
+                <Button
+                    x:Name="SecondaryButton"
+                    MinWidth="88"
+                    Margin="8,0,0,0"
+                    Click="SecondaryButton_Click"
+                    Style="{StaticResource OutlinedButton}"
+                    Visibility="Collapsed" />
+                <Button
+                    x:Name="CancelButton"
+                    MinWidth="88"
+                    Margin="8,0,0,0"
+                    Click="CancelButton_Click"
+                    Style="{StaticResource OutlinedButton}" />
+                <Button
+                    x:Name="ConfirmButton"
+                    MinWidth="88"
+                    Margin="8,0,0,0"
+                    Click="ConfirmButton_Click"
+                    Style="{StaticResource PrimaryButton}" />
+            </StackPanel>
+        </Grid>
+    </materialDesign:Card>
+</Window>
