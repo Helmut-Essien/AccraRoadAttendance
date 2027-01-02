@@ -156,6 +156,38 @@ public class WpfViewTests
     }
 
     [Fact]
+    public void VisitorsInputWindow_PrefilledOfferingRoundTripsUnderCommaDecimalCulture()
+    {
+        WpfTestHost.Run(() =>
+        {
+            var previousCulture = System.Globalization.CultureInfo.CurrentCulture;
+            var previousUiCulture = System.Globalization.CultureInfo.CurrentUICulture;
+            try
+            {
+                var german = System.Globalization.CultureInfo.GetCultureInfo("de-DE");
+                System.Globalization.CultureInfo.CurrentCulture = german;
+                System.Globalization.CultureInfo.CurrentUICulture = german;
+
+                var input = new VisitorsInputWindow { OfferingAmount = 120.50m };
+
+                Assert.Equal("120,5", input.OfferingText);
+                Assert.Equal(string.Empty, input[nameof(VisitorsInputWindow.OfferingText)]);
+                Assert.Equal(
+                    120.50m,
+                    decimal.Parse(
+                        input.OfferingText,
+                        System.Globalization.NumberStyles.Currency,
+                        System.Globalization.CultureInfo.CurrentCulture));
+            }
+            finally
+            {
+                System.Globalization.CultureInfo.CurrentCulture = previousCulture;
+                System.Globalization.CultureInfo.CurrentUICulture = previousUiCulture;
+            }
+        });
+    }
+
+    [Fact]
     public async Task Dashboard_AbsentCardHasPdfButton_AndAbsenteeListReportWritesPdf()
     {
         await using var host = await TestHost.CreateAsync();

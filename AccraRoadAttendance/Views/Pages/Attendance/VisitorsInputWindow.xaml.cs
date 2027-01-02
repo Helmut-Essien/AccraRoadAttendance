@@ -16,7 +16,7 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
         private string _serviceTheme = string.Empty;
         private string _visitorsText = "0";
         private string _childrenText = "0";
-        private string _offeringText = "0.00";
+        private string _offeringText = "0";
 
         public VisitorsInputWindow()
         {
@@ -110,7 +110,9 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
                 if (value < 0)
                     throw new ArgumentException("Offering amount cannot be negative");
                 _offeringAmount = value;
-                var formatted = value.ToString("0.##", CultureInfo.InvariantCulture);
+                // Match the culture used by validation and SaveButton_Click parsing so a
+                // pre-filled amount round-trips instead of being read with swapped separators.
+                var formatted = value.ToString("0.##", CultureInfo.CurrentCulture);
                 if (_offeringText != formatted)
                 {
                     _offeringText = formatted;
