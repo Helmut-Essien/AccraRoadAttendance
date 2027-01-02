@@ -14,6 +14,7 @@ using System.Windows.Threading;
 using AccraRoadAttendance.Data;
 using AccraRoadAttendance.Models;
 using AccraRoadAttendance.Services;
+using AccraRoadAttendance.Views.Dialogs;
 using MaterialDesignThemes.Wpf;
 using static AccraRoadAttendance.Models.Member;
 
@@ -30,16 +31,33 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
         private string _searchQuery = string.Empty;
         private string _zoneFilter = "ALL";
         private bool _isLoadingAttendance;
+        private bool _isReloading;
         private bool _isPageLoaded;
         private bool _hasUnsavedChanges;
         private bool _isSaving;
         private DateTime? _loadedDate;
         private ServiceType? _loadedServiceType;
         private int _savedVisitors;
+        private bool _hasVisitorRecords;
         private int _savedChildren;
         private decimal _savedOffering;
         private string? _loadError;
         private string _cleanSaveStatusText = "Not saved yet";
+
+        // Draft state: drafts are local-only and auto-saved after edits.
+        private readonly DispatcherTimer _draftAutoSaveTimer = new()
+        {
+            Interval = TimeSpan.FromSeconds(1.5)
+        };
+        private bool _isSavingDraft;
+        private bool _hasDraft;
+        private DateTime? _draftSavedUtc;
+        private string? _draftSavedByEmail;
+        private bool _hasStoredSummaryValues;
+        private bool _draftSaveError;
+        private long _editVersion;
+        private bool _leaving;
+        private Task<bool>? _saveDraftFlowTask;
 
         public MarkAttendance(AttendanceService attendanceService, IDialogService dialogService)
         {
@@ -48,12 +66,14 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
             _dialogService = dialogService;
             DataContext = this;
             InitializeSelectors();
+            _draftAutoSaveTimer.Tick += DraftAutoSaveTimer_Tick;
 
             // Subscribe to DataGrid events
             AttachGridEvents();
 
             // Subscribe to UserControl events
             this.Loaded += MarkAttendance_Loaded;
+            this.Unloaded += (_, _) => _draftAutoSaveTimer.Stop();
             this.PreviewKeyDown += MarkAttendance_PreviewKeyDown;
             UpdateActionAvailability();
         }
@@ -76,9 +96,6 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
             DataContext = this;
             InitializeSelectors();
             AttachGridEvents();
-
-            if (Environment.GetEnvironmentVariable("ATT_DEBUG_LAYOUT") == "1")
-                System.IO.File.WriteAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "att-layout.txt"), "preview ctor\n");
 
             // Keep selection changes from loading a roll. This constructor has no services.
             _isLoadingAttendance = true;
@@ -104,31 +121,6 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
                     RefreshDataGrid();
                     UpdatePagination();
                     UpdateActionAvailability();
-
-                    // TEMP layout diagnostic
-                    if (Environment.GetEnvironmentVariable("ATT_DEBUG_LAYOUT") == "1")
-                    {
-                        var lines = new List<string> { $"pageSize={pageSize}" };
-                        lines.Add($"sv={_gridScrollViewer?.ActualHeight:0.##} svVp={_gridScrollViewer?.ViewportHeight:0.##} svExt={_gridScrollViewer?.ExtentHeight:0.##} svScrollH={_gridScrollViewer?.ScrollableHeight:0.##} svViewH={_gridScrollViewer?.ViewportHeight:0.##} dg={AttendanceDataGrid.ActualHeight:0.##} pageSize={pageSize} rowsVisible={FindCells<DataGridRow>(AttendanceDataGrid).Count()} items={AttendanceDataGrid.Items.Count}");
-                        lines.Add($"gridCellStyle={(AttendanceDataGrid.CellStyle as Style)?.GetHashCode()} col0CellStyle={(AttendanceDataGrid.Columns[0].CellStyle as Style)?.GetHashCode() ?? -1} implicitCellStyle={(Application.Current.TryFindResource(typeof(DataGridCell)) as Style)?.GetHashCode() ?? -1}");
-                        lines.Add($"col0type={AttendanceDataGrid.Columns[0].GetType().Name} col2type={AttendanceDataGrid.Columns[2].GetType().Name} col2Style={(AttendanceDataGrid.Columns[2].CellStyle as Style)?.GetHashCode() ?? -1}");
-                        lines.Add($"gridStyleIsApp={ReferenceEquals(AttendanceDataGrid.Style, Application.Current.TryFindResource("AppDataGrid"))} implicitCell={(Application.Current.TryFindResource(typeof(DataGridCell)) as Style)?.GetHashCode()} appResCell={(Application.Current.TryFindResource("AppDataGridCell") as Style)?.GetHashCode()}");
-                        var probeCell = FindCells<DataGridCell>(AttendanceDataGrid).FirstOrDefault();
-                        if (probeCell != null)
-                            lines.Add($"probeCellStyle={probeCell.Style?.GetHashCode()} local={probeCell.ReadLocalValue(FrameworkElement.StyleProperty)} isImplicit={ReferenceEquals(probeCell.Style, Application.Current.TryFindResource(typeof(DataGridCell)))} isGrid={ReferenceEquals(probeCell.Style, AttendanceDataGrid.CellStyle)}");
-                        AttendanceDataGrid.UpdateLayout();
-                        foreach (var row in FindCells<DataGridRow>(AttendanceDataGrid))
-                        {
-                            lines.Add($"row={row.ActualHeight:0.##} desired={row.DesiredSize.Height:0.##} min={row.MinHeight:0.##}");
-                            foreach (var cell in FindCells<DataGridCell>(row))
-                            {
-                                lines.Add($"  cell={cell.ActualHeight:0.##} content={cell.Content?.GetType().Name} desired={cell.DesiredSize.Height:0.##} styleIsApp={ReferenceEquals(cell.Style, AttendanceDataGrid.CellStyle)} styleHash={cell.Style?.GetHashCode()} implicit={ReferenceEquals(cell.Style, Application.Current.TryFindResource(typeof(DataGridCell)))} padding={cell.Padding}");
-                                foreach (var el in FindCells<FrameworkElement>(cell).Where(e => e.ActualHeight > 26))
-                                    lines.Add($"    {el.GetType().Name} h={el.ActualHeight:0.##} min={el.MinHeight:0.##} margin={el.Margin}");
-                            }
-                        }
-                        System.IO.File.AppendAllLines(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "att-layout.txt"), lines);
-                    }
                 }, DispatcherPriority.ApplicationIdle);
             };
         }
@@ -480,16 +472,270 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
             if (_isSaving)
                 return false;
 
+            // Let an in-flight auto-save finish (pumping the dispatcher so its UI
+            // continuation can run) before deciding whether anything is still unsaved.
+            WaitForPendingDraftSave();
+
             if (!_hasUnsavedChanges)
                 return true;
 
-            return _dialogService.ConfirmAsync(
+            var choice = _dialogService.ConfirmThreeWayAsync(
                 OwnerWindow,
-                "Unsaved changes",
-                "You have unsaved attendance changes. Leave without saving?",
-                confirmText: "Leave without saving",
+                "Unsaved attendance marks",
+                "You have attendance changes that have not been saved as a draft yet. Save the draft before leaving?",
+                primaryText: "Save draft & continue",
+                secondaryText: "Discard changes",
                 cancelText: "Stay",
-                destructive: true).GetAwaiter().GetResult();
+                destructiveSecondary: true).GetAwaiter().GetResult();
+
+            if (choice == DialogChoice.Cancel)
+                return false;
+
+            if (choice == DialogChoice.Secondary)
+            {
+                // Keep any previously saved draft; only the in-memory edits are discarded.
+                _leaving = true;
+                _draftAutoSaveTimer.Stop();
+                _hasUnsavedChanges = false;
+                return true;
+            }
+
+            // Primary: Save draft & continue.
+            if (_attendanceService is null || _isLoadingAttendance || _isSaving)
+                return false;
+
+            AttendanceDataGrid.CommitEdit(DataGridEditingUnit.Cell, true);
+            AttendanceDataGrid.CommitEdit(DataGridEditingUnit.Row, true);
+
+            if (!TryBuildDraftRequest(out var request, out var error))
+            {
+                _dialogService.ShowMessageAsync(
+                    OwnerWindow,
+                    "Draft not saved",
+                    error ?? "The draft could not be saved.").GetAwaiter().GetResult();
+                return false;
+            }
+
+            _leaving = true;
+            _draftAutoSaveTimer.Stop();
+            try
+            {
+                // Task.Run keeps the database work off the UI thread so blocking here
+                // (navigation guards are synchronous) cannot deadlock the dispatcher.
+                var result = Task.Run(() => _attendanceService.SaveDraftAsync(request!)).GetAwaiter().GetResult();
+                _hasDraft = true;
+                _draftSavedUtc = DateTime.SpecifyKind(result.SavedAtUtc, DateTimeKind.Utc);
+                _draftSavedByEmail = result.LastModifiedByEmail;
+                _draftSaveError = false;
+                _hasUnsavedChanges = false;
+                return true;
+            }
+            catch (Exception ex)
+            {
+                _leaving = false;
+                Debug.WriteLine(ex);
+                _dialogService.ShowErrorAsync(
+                    OwnerWindow,
+                    "Draft not saved",
+                    "The draft could not be saved. Stay on this page and try again.").GetAwaiter().GetResult();
+                if (_hasUnsavedChanges)
+                    ScheduleDraftAutoSave();
+                return false;
+            }
+        }
+
+        private void WaitForPendingDraftSave()
+        {
+            var task = _saveDraftFlowTask;
+            if (task == null || task.IsCompleted)
+                return;
+
+            var frame = new DispatcherFrame();
+            _ = task.ContinueWith(
+                _ => Dispatcher.BeginInvoke(new Action(() => frame.Continue = false)),
+                TaskScheduler.Default);
+            Dispatcher.PushFrame(frame);
+        }
+
+        private void RevertServiceSelection()
+        {
+            _isLoadingAttendance = true;
+            ServiceDatePicker.SelectedDate = _loadedDate;
+            if (_loadedServiceType.HasValue)
+                ServiceTypeComboBox.SelectedValue = _loadedServiceType.Value;
+            else
+                ServiceTypeComboBox.SelectedIndex = -1;
+            _isLoadingAttendance = false;
+            UpdateActionAvailability();
+        }
+
+        private void MarkDirty()
+        {
+            _editVersion++;
+            _hasUnsavedChanges = true;
+            _draftSaveError = false;
+            UpdateSaveStatusIndicator();
+            ScheduleDraftAutoSave();
+        }
+
+        private void ScheduleDraftAutoSave()
+        {
+            if (_attendanceService is null || _dialogService is null || _leaving || _isSaving || _isLoadingAttendance)
+                return;
+            _draftAutoSaveTimer.Stop();
+            _draftAutoSaveTimer.Start();
+        }
+
+        private async void DraftAutoSaveTimer_Tick(object? sender, EventArgs e)
+        {
+            _draftAutoSaveTimer.Stop();
+            if (_leaving || _isLoadingAttendance || _isSaving || !_hasUnsavedChanges)
+                return;
+            await SaveDraftAsync(userInitiated: false);
+        }
+
+        private bool TryBuildDraftRequest(out AttendanceDraftSaveRequest? request, out string? error)
+        {
+            request = null;
+            error = null;
+
+            if (_loadedDate is not DateTime serviceDate || _loadedServiceType is not ServiceType serviceType)
+            {
+                error = "Select a service date and type before saving a draft.";
+                return false;
+            }
+
+            if (serviceDate.Date > DateTime.Today)
+            {
+                error = "Attendance cannot be saved for a future date.";
+                return false;
+            }
+
+            var notesTooLong = attendanceRecords.FirstOrDefault(
+                r => (r.Notes?.Trim().Length ?? 0) > AttendanceService.MaxNotesLength);
+            if (notesTooLong != null)
+            {
+                error = $"Notes for {notesTooLong.Member.FullName} cannot exceed {AttendanceService.MaxNotesLength} characters.";
+                return false;
+            }
+
+            if ((ServiceThemeTextBox.Text?.Trim().Length ?? 0) > AttendanceService.MaxThemeLength)
+            {
+                error = $"Service theme cannot exceed {AttendanceService.MaxThemeLength} characters.";
+                return false;
+            }
+
+            request = new AttendanceDraftSaveRequest
+            {
+                ServiceDate = serviceDate.Date,
+                ServiceType = serviceType,
+                Entries = attendanceRecords
+                    .Select(r => new AttendanceEntry(r.MemberId ?? string.Empty, r.Status, r.Notes))
+                    .ToList(),
+                ServiceTheme = ServiceThemeTextBox.Text,
+                Visitors = _hasVisitorRecords || _hasStoredSummaryValues ? _savedVisitors : null,
+                Children = _hasStoredSummaryValues ? _savedChildren : null,
+                OfferingAmount = _hasStoredSummaryValues ? _savedOffering : null
+            };
+            return true;
+        }
+
+        private Task<bool> SaveDraftAsync(bool userInitiated)
+        {
+            var previous = _saveDraftFlowTask;
+            var task = SaveDraftFlowAsync(previous, userInitiated);
+            _saveDraftFlowTask = task;
+            return task;
+        }
+
+        private async Task<bool> SaveDraftFlowAsync(Task<bool>? previous, bool userInitiated)
+        {
+            if (previous != null)
+            {
+                try { await previous; }
+                catch { /* the previous flow reports its own errors */ }
+            }
+
+            if (_leaving)
+                return false;
+            if (_attendanceService is null || _dialogService is null)
+                return false;
+            if (_isLoadingAttendance || _isSaving)
+                return false;
+            if (!_hasUnsavedChanges && !userInitiated)
+                return true;
+
+            // Commit in-progress cell edits so notes/status are included.
+            AttendanceDataGrid.CommitEdit(DataGridEditingUnit.Cell, true);
+            AttendanceDataGrid.CommitEdit(DataGridEditingUnit.Row, true);
+
+            if (!TryBuildDraftRequest(out var request, out var error))
+            {
+                _draftSaveError = true;
+                UpdateSaveStatusIndicator();
+                if (userInitiated && error != null)
+                    await _dialogService.ShowMessageAsync(OwnerWindow, "Draft not saved", error);
+                return false;
+            }
+
+            long savedVersion = _editVersion;
+            _isSavingDraft = true;
+            UpdateSaveStatusIndicator();
+            UpdateActionAvailability();
+            try
+            {
+                var result = await Task.Run(() => _attendanceService.SaveDraftAsync(request!));
+                // A service switch or reload can finish while this write is in flight.
+                // Do not paint the previous service's draft caption onto the new roll.
+                if (_leaving || _isLoadingAttendance)
+                    return true;
+                if (_loadedDate != request!.ServiceDate.Date || _loadedServiceType != request.ServiceType)
+                    return true;
+
+                _hasDraft = true;
+                _draftSavedUtc = DateTime.SpecifyKind(result.SavedAtUtc, DateTimeKind.Utc);
+                _draftSavedByEmail = result.LastModifiedByEmail;
+                _draftSaveError = false;
+                if (_editVersion == savedVersion)
+                    _hasUnsavedChanges = false;
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine(ex);
+                if (!_leaving)
+                {
+                    _draftSaveError = true;
+                    if (userInitiated)
+                    {
+                        await _dialogService.ShowErrorAsync(
+                            OwnerWindow,
+                            "Draft not saved",
+                            "The draft could not be saved. Your changes are still on screen; try again.");
+                    }
+                }
+                return false;
+            }
+            finally
+            {
+                _isSavingDraft = false;
+                if (!_leaving)
+                {
+                    UpdateSaveStatusIndicator();
+                    UpdateActionAvailability();
+                    if (_hasUnsavedChanges && !_isSaving)
+                        ScheduleDraftAutoSave();
+                }
+            }
+        }
+
+        private async void SaveDraft_Click(object sender, RoutedEventArgs e)
+        {
+            if (_attendanceService is null || _dialogService is null)
+                return;
+            if (_isSaving || _isLoadingAttendance || _isSavingDraft)
+                return;
+            await SaveDraftAsync(userInitiated: true);
         }
 
         private void RefreshDataGrid()
@@ -676,11 +922,15 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
             // This prevents saving a stale roll under a different service after a failed or
             // interrupted reload.
             bool selectionIsLoaded = hasSelection && _loadedDate == selectedDate && _loadedServiceType == selectedType;
-            bool interactionEnabled = !_isLoadingAttendance && !_isSaving;
+            // Draft auto-save uses the scoped context off the UI thread. Keep the
+            // pickers disabled so a service switch cannot start a load beside that write.
+            bool interactionEnabled = !_isLoadingAttendance && !_isSaving && !_isReloading && !_isSavingDraft;
             bool ready = hasSelection && selectionIsLoaded && interactionEnabled;
 
             AttendanceDataGrid.IsEnabled = ready;
-            SaveAttendanceButton.IsEnabled = ready;
+            SaveAttendanceButton.IsEnabled = ready && !_isSavingDraft;
+            SaveDraftButton.IsEnabled = ready && !_isSavingDraft;
+            ManageVisitorsButton.IsEnabled = ready && !_isSavingDraft;
             MarkAllPresentButton.IsEnabled = ready && attendanceRecords.Count > 0;
             ResetAbsentButton.IsEnabled = ready && attendanceRecords.Count > 0;
 
@@ -698,6 +948,8 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
             if (_attendanceService is null)
                 return;
 
+            _draftAutoSaveTimer.Stop();
+            _editVersion++;
             _isLoadingAttendance = true;
             UpdateActionAvailability();
             try
@@ -708,6 +960,7 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
                 {
                     attendanceRecords = [];
                     _savedVisitors = 0;
+                    _hasVisitorRecords = false;
                     _savedChildren = 0;
                     _savedOffering = 0;
                     ServiceThemeTextBox.Text = string.Empty;
@@ -715,6 +968,11 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
                     _loadedServiceType = null;
                     _loadError = null;
                     _hasUnsavedChanges = false;
+                    _hasDraft = false;
+                    _draftSavedUtc = null;
+                    _draftSavedByEmail = null;
+                    _hasStoredSummaryValues = false;
+                    _draftSaveError = false;
                     _cleanSaveStatusText = "Not saved yet";
                     UpdateSaveStatusIndicator();
                     CurrentPage = 1;
@@ -724,12 +982,18 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
                 var roll = await _attendanceService.LoadRollAsync(serviceDate.Value, selectedType);
                 attendanceRecords = roll.Records;
                 _savedVisitors = roll.SavedVisitors;
+                _hasVisitorRecords = roll.HasVisitorRecords;
                 _savedChildren = roll.SavedChildren;
                 _savedOffering = roll.SavedOffering;
                 ServiceThemeTextBox.Text = roll.SavedTheme;
                 _loadedDate = roll.ServiceDate;
                 _loadedServiceType = selectedType;
                 _hasUnsavedChanges = false;
+                _hasDraft = roll.HasDraft;
+                _draftSavedUtc = roll.DraftLastModifiedUtc;
+                _draftSavedByEmail = roll.DraftLastModifiedByEmail;
+                _hasStoredSummaryValues = roll.HasSummaryValues;
+                _draftSaveError = false;
                 _loadError = null;
                 CurrentPage = 1;
                 UpdateSaveStatusText(roll);
@@ -739,12 +1003,18 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
                 // Never leave a previous service's roll active under the newly selected service.
                 attendanceRecords = [];
                 _savedVisitors = 0;
+                _hasVisitorRecords = false;
                 _savedChildren = 0;
                 _savedOffering = 0;
                 ServiceThemeTextBox.Text = string.Empty;
                 _loadedDate = null;
                 _loadedServiceType = null;
                 _hasUnsavedChanges = false;
+                _hasDraft = false;
+                _draftSavedUtc = null;
+                _draftSavedByEmail = null;
+                _hasStoredSummaryValues = false;
+                _draftSaveError = false;
                 _loadError = "The roll could not be loaded. Check the database and try again.";
                 _cleanSaveStatusText = "Not saved yet";
                 UpdateSaveStatusIndicator();
@@ -763,10 +1033,30 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
 
         private void UpdateSaveStatusIndicator()
         {
-            if (_hasUnsavedChanges)
+            if (SaveStatusText is null)
+                return;
+
+            if (_isSavingDraft)
             {
-                SaveStatusText.Text = "Unsaved changes";
+                SaveStatusText.Text = "Saving draft…";
+                SaveStatusText.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
+            }
+            else if (_hasUnsavedChanges)
+            {
+                SaveStatusText.Text = _draftSaveError
+                    ? "Unsaved changes — draft not saved"
+                    : "Unsaved changes";
                 SaveStatusText.SetResourceReference(TextBlock.ForegroundProperty, "WarningBrush");
+            }
+            else if (_hasDraft)
+            {
+                var text = _draftSavedUtc == null
+                    ? "Draft saved"
+                    : $"Draft saved {_draftSavedUtc.Value.ToLocalTime().ToString("dd MMM yyyy, HH:mm", CultureInfo.CurrentCulture)}";
+                if (!string.IsNullOrWhiteSpace(_draftSavedByEmail))
+                    text += $" by {_draftSavedByEmail}";
+                SaveStatusText.Text = text;
+                SaveStatusText.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
             }
             else
             {
@@ -797,7 +1087,7 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
             if (_attendanceService is null || _dialogService is null)
                 return;
 
-            if (!_isPageLoaded || _isLoadingAttendance)
+            if (!_isPageLoaded || _isLoadingAttendance || _isReloading)
                 return;
 
             var serviceDate = ServiceDatePicker.SelectedDate;
@@ -805,33 +1095,48 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
             if (serviceDate == _loadedDate && selectedType == _loadedServiceType)
                 return;
 
-            if (_hasUnsavedChanges)
+            _isReloading = true;
+            UpdateActionAvailability();
+            try
             {
-                var discard = await _dialogService.ConfirmAsync(
-                    OwnerWindow,
-                    "Unsaved changes",
-                    "You have unsaved attendance changes. Reload this service and discard them?",
-                    confirmText: "Discard and reload",
-                    cancelText: "Keep editing",
-                    destructive: true);
-                if (!discard)
+                if (_hasUnsavedChanges)
                 {
-                    _isLoadingAttendance = true;
-                    ServiceDatePicker.SelectedDate = _loadedDate;
-                    if (_loadedServiceType.HasValue)
-                        ServiceTypeComboBox.SelectedValue = _loadedServiceType.Value;
-                    else
-                        ServiceTypeComboBox.SelectedIndex = -1;
-                    _isLoadingAttendance = false;
-                    UpdateActionAvailability();
-                    return;
-                }
-            }
+                    // Saving the current service's draft is automatic when switching services;
+                    // only ask if the draft write itself failed (for example DB unavailable).
+                    var savedDraft = await SaveDraftAsync(userInitiated: false);
+                    if (!savedDraft)
+                    {
+                        var discard = await _dialogService.ConfirmAsync(
+                            OwnerWindow,
+                            "Draft not saved",
+                            "Your changes for the current service could not be saved as a draft. Reload and discard them?",
+                            confirmText: "Discard and reload",
+                            cancelText: "Keep editing",
+                            destructive: true);
+                        if (!discard)
+                        {
+                            RevertServiceSelection();
+                            return;
+                        }
 
-            await LoadAttendanceAsync();
-            AdjustCurrentPage();
-            RefreshDataGrid();
-            UpdatePagination();
+                        _draftAutoSaveTimer.Stop();
+                        _editVersion++;
+                        _hasUnsavedChanges = false;
+                        _draftSaveError = false;
+                        UpdateSaveStatusIndicator();
+                    }
+                }
+
+                await LoadAttendanceAsync();
+                AdjustCurrentPage();
+                RefreshDataGrid();
+                UpdatePagination();
+            }
+            finally
+            {
+                _isReloading = false;
+                UpdateActionAvailability();
+            }
         }
 
         private void UpdateTotals()
@@ -846,6 +1151,7 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
             TotalAbsentText.Text = totalAbsent.ToString();
             TotalExcusedText.Text = totalExcused.ToString();
             TotalVisitorsText.Text = _savedVisitors.ToString();
+            ManageVisitorsCountText.Text = $"({_savedVisitors})";
             TotalChildrenText.Text = _savedChildren.ToString();
             TotalOfferingText.Text = "₵" + _savedOffering.ToString("N2", CultureInfo.InvariantCulture);
             PresentStatChip.ToolTip = $"Men: {totalMalePresent} · Women: {totalFemalePresent}";
@@ -855,7 +1161,7 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
         {
             if (ServiceTypeComboBox == null || ServiceDatePicker == null || AttendanceDataGrid == null || ServiceThemeTextBox == null)
                 return;
-            if (_isLoadingAttendance)
+            if (_isLoadingAttendance || _isReloading)
                 return;
 
             UpdateActionAvailability();
@@ -869,7 +1175,7 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
         {
             if (ServiceTypeComboBox == null || ServiceDatePicker == null || AttendanceDataGrid == null)
                 return;
-            if (_isLoadingAttendance)
+            if (_isLoadingAttendance || _isReloading)
                 return;
 
             UpdateActionAvailability();
@@ -917,8 +1223,7 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
             if (_isLoadingAttendance || !_isPageLoaded)
                 return;
 
-            _hasUnsavedChanges = true;
-            UpdateSaveStatusIndicator();
+            MarkDirty();
         }
 
         private void ComboBox_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
@@ -940,9 +1245,11 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
 
         private void AttendanceDataGrid_CellEditEnding(object sender, DataGridCellEditEndingEventArgs e)
         {
-            _hasUnsavedChanges = true;
+            if (_isLoadingAttendance)
+                return;
+
             UpdateTotals();
-            UpdateSaveStatusIndicator();
+            MarkDirty();
         }
 
         private void StatusSelector_StatusChanged(object? sender, EventArgs e)
@@ -950,9 +1257,8 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
             if (_isLoadingAttendance)
                 return;
 
-            _hasUnsavedChanges = true;
             UpdateTotals();
-            UpdateSaveStatusIndicator();
+            MarkDirty();
         }
 
         private async void MarkAllPresent_Click(object sender, RoutedEventArgs e) => await ApplyBulkStatusAsync(AttendanceStatus.Present);
@@ -995,10 +1301,9 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
             if (!changed)
                 return;
 
-            _hasUnsavedChanges = true;
             AttendanceDataGrid.Items.Refresh();
             UpdateTotals();
-            UpdateSaveStatusIndicator();
+            MarkDirty();
         }
 
         private void MarkAttendance_PreviewKeyDown(object sender, KeyEventArgs e)
@@ -1008,10 +1313,10 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
 
             if (e.Key == Key.S && Keyboard.Modifiers == ModifierKeys.Control)
             {
-                if (SaveAttendanceButton.IsEnabled)
+                if (SaveDraftButton.IsEnabled)
                 {
                     e.Handled = true;
-                    SaveAttendance_Click(SaveAttendanceButton, new RoutedEventArgs());
+                    SaveDraft_Click(SaveDraftButton, new RoutedEventArgs());
                 }
                 return;
             }
@@ -1053,10 +1358,56 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
             if (!changed)
                 return;
 
-            _hasUnsavedChanges = true;
             AttendanceDataGrid.Items.Refresh();
             UpdateTotals();
-            UpdateSaveStatusIndicator();
+            MarkDirty();
+        }
+
+        private void ManageVisitors_Click(object sender, RoutedEventArgs e)
+        {
+            if (_attendanceService is null || _dialogService is null)
+                return;
+            if (_isSaving || _isLoadingAttendance || _isSavingDraft || _isReloading)
+                return;
+            if (_loadedDate is not DateTime serviceDate || _loadedServiceType is not ServiceType serviceType)
+                return;
+            if (ServiceDatePicker.SelectedDate?.Date != serviceDate ||
+                ServiceTypeComboBox.SelectedValue is not ServiceType selectedType ||
+                selectedType != serviceType)
+            {
+                return;
+            }
+
+            AttendanceDataGrid.CommitEdit(DataGridEditingUnit.Cell, true);
+            AttendanceDataGrid.CommitEdit(DataGridEditingUnit.Row, true);
+
+            var previousCount = _savedVisitors;
+            var previousHasVisitorRecords = _hasVisitorRecords;
+            // ShowDialog pumps the dispatcher, so stop auto-save until the dialog returns.
+            _draftAutoSaveTimer.Stop();
+            var window = new VisitorRecordsWindow(
+                _attendanceService,
+                _dialogService,
+                serviceDate,
+                serviceType,
+                _hasVisitorRecords)
+            {
+                Owner = OwnerWindow
+            };
+            window.ShowDialog();
+
+            // A failed load leaves ActiveVisitorCount at 0. Do not replace a real count with that.
+            if (window.VisitorsLoaded && window.HasVisitorRecords)
+            {
+                _hasVisitorRecords = true;
+                _savedVisitors = window.ActiveVisitorCount;
+            }
+
+            UpdateTotals();
+            if (_hasVisitorRecords != previousHasVisitorRecords || _savedVisitors != previousCount)
+                MarkDirty();
+            else if (_hasUnsavedChanges && !_isSaving && !_leaving)
+                ScheduleDraftAutoSave();
         }
 
         private async void SaveAttendance_Click(object sender, RoutedEventArgs e)
@@ -1064,7 +1415,7 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
             if (_attendanceService is null || _dialogService is null)
                 return;
 
-            if (_isSaving || _isLoadingAttendance)
+            if (_isSaving || _isLoadingAttendance || _isSavingDraft)
                 return;
 
             var owner = OwnerWindow;
@@ -1119,9 +1470,19 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
             // Set the guard before the first await so rapid double-clicks / Ctrl+S cannot start
             // a second dialog or save while this flow is checking the DB or showing the dialog.
             _isSaving = true;
+            _draftAutoSaveTimer.Stop();
             UpdateActionAvailability();
             try
             {
+                // Wait for any in-flight auto-save so a late draft write can never land
+                // after the finalise transaction and leave a stale draft behind.
+                var pendingDraftSave = _saveDraftFlowTask;
+                if (pendingDraftSave != null)
+                {
+                    try { await pendingDraftSave; }
+                    catch (Exception ex) { Debug.WriteLine(ex); }
+                }
+
                 bool hasExistingRecords;
                 try
                 {
@@ -1158,6 +1519,8 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
                     Children = _savedChildren,
                     OfferingAmount = _savedOffering
                 };
+                if (_hasVisitorRecords)
+                    visitorsWindow.UseRecordedVisitors(_savedVisitors);
                 visitorsWindow.SetRollSummary(presentCount, absentCount, excusedCount, attendanceRecords.Count);
 
                 if (visitorsWindow.ShowDialog() != true)
@@ -1208,6 +1571,8 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
             {
                 _isSaving = false;
                 UpdateActionAvailability();
+                if (_hasUnsavedChanges)
+                    ScheduleDraftAutoSave();
             }
         }
     }

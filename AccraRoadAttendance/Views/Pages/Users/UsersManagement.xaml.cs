@@ -19,6 +19,7 @@ namespace AccraRoadAttendance.Views.Pages.Users
         private readonly AttendanceDbContext _context;
         private readonly UserManager<User> _userManager;
         private readonly RoleManager<IdentityRole> _roleManager;
+        private readonly UserRoleService _userRoleService;
         private readonly System.Windows.Threading.DispatcherTimer _searchTimer;
         private CancellationTokenSource? _searchCts;
         private readonly ILogger<UsersManagement> _logger;
@@ -31,6 +32,7 @@ namespace AccraRoadAttendance.Views.Pages.Users
             AttendanceDbContext context,
             UserManager<User> userManager,
             RoleManager<IdentityRole> roleManager,
+            UserRoleService userRoleService,
             ILogger<UsersManagement> logger,
             IDialogService dialogService,
             CurrentUserService currentUserService)
@@ -39,6 +41,7 @@ namespace AccraRoadAttendance.Views.Pages.Users
             _context = context;
             _userManager = userManager;
             _roleManager = roleManager;
+            _userRoleService = userRoleService ?? throw new ArgumentNullException(nameof(userRoleService));
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
             _dialogService = dialogService ?? throw new ArgumentNullException(nameof(dialogService));
             _currentUserService = currentUserService ?? throw new ArgumentNullException(nameof(currentUserService));
@@ -327,70 +330,17 @@ namespace AccraRoadAttendance.Views.Pages.Users
                     return;
                 }
 
-                var currentRoles = await _userManager.GetRolesAsync(user);
-                _logger.LogInformation("Current roles for user {UserId}: {Roles}",
-                    user.Id, string.Join(", ", currentRoles));
-
-                if (string.IsNullOrEmpty(viewModel.SelectedRole.Name))
+                var result = await _userRoleService.UpdateRoleAsync(user, viewModel.SelectedRole.Name);
+                if (!result.Succeeded)
                 {
-                    ShowUsersError("The selected role is invalid.");
+                    ShowUsersError(result.ErrorMessage ?? "The role could not be updated.");
                     return;
                 }
 
-                var leavingAdmin = currentRoles.Any(role => string.Equals(role, "Admin", StringComparison.OrdinalIgnoreCase))
-                    && !string.Equals(viewModel.SelectedRole.Name, "Admin", StringComparison.OrdinalIgnoreCase);
-                if (leavingAdmin)
-                {
-                    var admins = await _userManager.GetUsersInRoleAsync("Admin");
-                    if (admins.Count <= 1)
-                    {
-                        ShowUsersError("This is the last administrator. Assign another administrator before changing this role.");
-                        return;
-                    }
-                }
-
-                var removeResult = await _userManager.RemoveFromRolesAsync(user, currentRoles);
-                if (!removeResult.Succeeded)
-                {
-                    _logger.LogError("Failed to remove roles for user {UserId}. Errors: {Errors}",
-                        user.Id, string.Join(", ", removeResult.Errors.Select(error => error.Description)));
-                    ShowUsersError(FormatIdentityErrors(removeResult.Errors));
-                    return;
-                }
-
-                _logger.LogInformation("Successfully removed all roles for user {UserId}", user.Id);
-
-                var addResult = await _userManager.AddToRoleAsync(user, viewModel.SelectedRole.Name);
-                if (!addResult.Succeeded)
-                {
-                    _logger.LogError("Failed to add role {Role} to user {UserId}. Errors: {Errors}",
-                        viewModel.SelectedRole.Name, user.Id,
-                        string.Join(", ", addResult.Errors.Select(error => error.Description)));
-                    ShowUsersError(FormatIdentityErrors(addResult.Errors));
-                    return;
-                }
-
-                _logger.LogInformation("Successfully added role {Role} to user {UserId}",
-                    viewModel.SelectedRole.Name, user.Id);
-
-                var updatedRoles = await _userManager.GetRolesAsync(user);
-                _logger.LogInformation("Roles after update for user {UserId}: {Roles}",
-                    user.Id, string.Join(", ", updatedRoles));
-
-                if (updatedRoles.Count == 1 && updatedRoles[0] == viewModel.SelectedRole.Name)
-                {
-                    _logger.LogInformation("Role update successful for user {UserId}", user.Id);
-                    viewModel.SavedRoleName = viewModel.SelectedRole.Name;
-                    ShowSuccess("Role updated successfully");
-                    await LoadData();
-                }
-                else
-                {
-                    _logger.LogWarning("Role update verification failed for user {UserId}. " +
-                        "Expected: {ExpectedRole}, Actual: {ActualRoles}",
-                        user.Id, viewModel.SelectedRole.Name, string.Join(", ", updatedRoles));
-                    ShowUsersError("The role change could not be verified.");
-                }
+                _logger.LogInformation("Role update successful for user {UserId}", user.Id);
+                viewModel.SavedRoleName = viewModel.SelectedRole.Name;
+                ShowSuccess("Role updated successfully");
+                await LoadData();
             }
             catch (Exception ex)
             {

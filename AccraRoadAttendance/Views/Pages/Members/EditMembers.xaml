@@ -143,10 +143,10 @@
                             </StackPanel>
 
                             <StackPanel Grid.Row="2" Grid.Column="0" Margin="0,0,0,16">
-                                <TextBlock Margin="0,0,0,6" Style="{StaticResource FieldLabel}">
-                                    <Run Text="Date of birth" />
-                                    <Run Style="{StaticResource RequiredMark}" Text=" *" />
-                                </TextBlock>
+                                <TextBlock
+                                    Margin="0,0,0,6"
+                                    Style="{StaticResource FieldLabel}"
+                                    Text="Date of birth" />
                                 <DatePicker
                                     x:Name="DateOfBirthPicker"
                                     SelectedDate="{Binding DateOfBirth, UpdateSourceTrigger=LostFocus, ValidatesOnDataErrors=True, NotifyOnValidationError=True}"
@@ -154,10 +154,10 @@
                             </StackPanel>
 
                             <StackPanel Grid.Row="2" Grid.Column="2" Margin="0,0,0,16">
-                                <TextBlock Margin="0,0,0,6" Style="{StaticResource FieldLabel}">
-                                    <Run Text="Nationality" />
-                                    <Run Style="{StaticResource RequiredMark}" Text=" *" />
-                                </TextBlock>
+                                <TextBlock
+                                    Margin="0,0,0,6"
+                                    Style="{StaticResource FieldLabel}"
+                                    Text="Nationality" />
                                 <TextBox
                                     materialDesign:HintAssist.Hint="e.g. Ghanaian"
                                     Style="{StaticResource FieldTextBox}"
@@ -178,10 +178,10 @@
                             </StackPanel>
 
                             <StackPanel Grid.Row="3" Grid.Column="2" Margin="0,0,0,16">
-                                <TextBlock Margin="0,0,0,6" Style="{StaticResource FieldLabel}">
-                                    <Run Text="Occupation" />
-                                    <Run Style="{StaticResource RequiredMark}" Text=" *" />
-                                </TextBlock>
+                                <TextBlock
+                                    Margin="0,0,0,6"
+                                    Style="{StaticResource FieldLabel}"
+                                    Text="Occupation" />
                                 <ComboBox
                                     x:Name="OccupationTypeComboBox"
                                     PreviewMouseWheel="ComboBox_PreviewMouseWheel"
@@ -201,10 +201,10 @@
                             </StackPanel>
 
                             <StackPanel Grid.Row="4" Grid.Column="2">
-                                <TextBlock Margin="0,0,0,6" Style="{StaticResource FieldLabel}">
-                                    <Run Text="Education" />
-                                    <Run Style="{StaticResource RequiredMark}" Text=" *" />
-                                </TextBlock>
+                                <TextBlock
+                                    Margin="0,0,0,6"
+                                    Style="{StaticResource FieldLabel}"
+                                    Text="Education" />
                                 <ComboBox
                                     x:Name="EducationComboBox"
                                     PreviewMouseWheel="ComboBox_PreviewMouseWheel"
@@ -233,10 +233,10 @@
                             </Grid.RowDefinitions>
 
                             <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,0,16">
-                                <TextBlock Margin="0,0,0,6" Style="{StaticResource FieldLabel}">
-                                    <Run Text="Phone number" />
-                                    <Run Style="{StaticResource RequiredMark}" Text=" *" />
-                                </TextBlock>
+                                <TextBlock
+                                    Margin="0,0,0,6"
+                                    Style="{StaticResource FieldLabel}"
+                                    Text="Phone number" />
                                 <TextBox
                                     materialDesign:HintAssist.Hint="10 digits"
                                     Style="{StaticResource FieldTextBox}"
@@ -255,10 +255,10 @@
                             </StackPanel>
 
                             <StackPanel Grid.Row="1" Grid.Column="0">
-                                <TextBlock Margin="0,0,0,6" Style="{StaticResource FieldLabel}">
-                                    <Run Text="Address" />
-                                    <Run Style="{StaticResource RequiredMark}" Text=" *" />
-                                </TextBlock>
+                                <TextBlock
+                                    Margin="0,0,0,6"
+                                    Style="{StaticResource FieldLabel}"
+                                    Text="Address" />
                                 <TextBox
                                     materialDesign:HintAssist.Hint="House and street"
                                     Style="{StaticResource FieldTextBox}"
@@ -465,10 +465,10 @@
                             </StackPanel>
 
                             <StackPanel Grid.Row="3" Grid.Column="0" Margin="0,0,0,16">
-                                <TextBlock Margin="0,0,0,6" Style="{StaticResource FieldLabel}">
-                                    <Run Text="Next of kin name" />
-                                    <Run Style="{StaticResource RequiredMark}" Text=" *" />
-                                </TextBlock>
+                                <TextBlock
+                                    Margin="0,0,0,6"
+                                    Style="{StaticResource FieldLabel}"
+                                    Text="Next of kin name" />
                                 <TextBox
                                     materialDesign:HintAssist.Hint="Full name"
                                     Style="{StaticResource FieldTextBox}"
@@ -476,10 +476,10 @@
                             </StackPanel>
 
                             <StackPanel Grid.Row="3" Grid.Column="2" Margin="0,0,0,16">
-                                <TextBlock Margin="0,0,0,6" Style="{StaticResource FieldLabel}">
-                                    <Run Text="Next of kin contact" />
-                                    <Run Style="{StaticResource RequiredMark}" Text=" *" />
-                                </TextBlock>
+                                <TextBlock
+                                    Margin="0,0,0,6"
+                                    Style="{StaticResource FieldLabel}"
+                                    Text="Next of kin contact" />
                                 <TextBox
                                     materialDesign:HintAssist.Hint="10 digits"
                                     Style="{StaticResource FieldTextBox}"

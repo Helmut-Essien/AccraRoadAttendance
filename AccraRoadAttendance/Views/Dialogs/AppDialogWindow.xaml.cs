@@ -3,18 +3,29 @@ using System.Windows.Input;
 
 namespace AccraRoadAttendance.Views.Dialogs
 {
+    public enum DialogChoice
+    {
+        Primary,
+        Secondary,
+        Cancel
+    }
+
     /// <summary>
     /// Themed modal dialog used by DialogService for confirmations and messages.
     /// </summary>
     public partial class AppDialogWindow : Window
     {
+        public DialogChoice Choice { get; private set; } = DialogChoice.Cancel;
+
         public AppDialogWindow(
             string title,
             string message,
             string confirmText,
             string cancelText,
             bool destructive,
-            bool showCancel)
+            bool showCancel,
+            string? secondaryText = null,
+            bool destructiveSecondary = false)
         {
             InitializeComponent();
 
@@ -28,12 +39,24 @@ namespace AccraRoadAttendance.Views.Dialogs
             if (destructive)
                 ConfirmButton.Style = (Style)FindResource("DangerButton");
 
+            bool hasSecondary = !string.IsNullOrEmpty(secondaryText);
+            if (hasSecondary)
+            {
+                SecondaryButton.Content = secondaryText;
+                SecondaryButton.Visibility = Visibility.Visible;
+                if (destructiveSecondary)
+                    SecondaryButton.Style = (Style)FindResource("DangerButton");
+            }
+
+            bool focusSafeCancel = showCancel && destructive && !hasSecondary;
+
             if (showCancel)
             {
-                // For destructive prompts the safe action (Cancel) receives initial focus and Enter.
+                // For destructive prompts the safe action (Cancel) receives initial focus and Enter,
+                // unless a recommended primary action exists alongside a destructive secondary one.
                 CancelButton.IsCancel = true;
-                CancelButton.IsDefault = destructive;
-                ConfirmButton.IsDefault = !destructive;
+                CancelButton.IsDefault = focusSafeCancel;
+                ConfirmButton.IsDefault = !focusSafeCancel;
             }
             else
             {
@@ -43,7 +66,7 @@ namespace AccraRoadAttendance.Views.Dialogs
 
             Loaded += (_, _) =>
             {
-                if (showCancel && destructive)
+                if (focusSafeCancel)
                     CancelButton.Focus();
                 else
                     ConfirmButton.Focus();
@@ -53,6 +76,7 @@ namespace AccraRoadAttendance.Views.Dialogs
             {
                 if (e.Key == Key.Escape && DialogResult != true)
                 {
+                    Choice = DialogChoice.Cancel;
                     DialogResult = false;
                     e.Handled = true;
                 }
@@ -61,11 +85,19 @@ namespace AccraRoadAttendance.Views.Dialogs
 
         private void ConfirmButton_Click(object sender, RoutedEventArgs e)
         {
+            Choice = DialogChoice.Primary;
+            DialogResult = true;
+        }
+
+        private void SecondaryButton_Click(object sender, RoutedEventArgs e)
+        {
+            Choice = DialogChoice.Secondary;
             DialogResult = true;
         }
 
         private void CancelButton_Click(object sender, RoutedEventArgs e)
         {
+            Choice = DialogChoice.Cancel;
             DialogResult = false;
         }
     }

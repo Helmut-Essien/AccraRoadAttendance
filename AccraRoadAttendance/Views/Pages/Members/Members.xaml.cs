@@ -205,6 +205,7 @@ namespace AccraRoadAttendance.Views.Pages.Members
         private async void Members_Loaded(object sender, RoutedEventArgs e)
         {
             await LoadMembersAsync();
+            await LoadImportIssuesBadgeAsync();
             RefreshDataGrid(); // Set initial ItemsSource to trigger rendering
 
             // Schedule pagination calculation after UI rendering
@@ -232,6 +233,21 @@ namespace AccraRoadAttendance.Views.Pages.Members
                 sourceMembers = [];
                 allMembers = [];
                 System.Diagnostics.Debug.WriteLine($"Member directory load failed: {ex}");
+            }
+        }
+
+        private async Task LoadImportIssuesBadgeAsync()
+        {
+            try
+            {
+                var pendingCount = await MemberImportStagingService.CountPendingAsync(_context);
+                ImportIssuesButton.Visibility = pendingCount > 0 ? Visibility.Visible : Visibility.Collapsed;
+                ImportIssuesButtonText.Text = pendingCount == 1 ? "1 import issue" : $"{pendingCount:N0} import issues";
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"Import issues count failed: {ex}");
+                ImportIssuesButton.Visibility = Visibility.Collapsed;
             }
         }
 
@@ -379,10 +395,29 @@ namespace AccraRoadAttendance.Views.Pages.Members
                 return;
 
             await LoadMembersAsync();
+            await LoadImportIssuesBadgeAsync();
             AdjustCurrentPage();
             RefreshDataGrid();
             UpdatePagination();
-            DirectorySubtitleText.Text = $"{window.ImportedCount:N0} member(s) imported.";
+            var resultParts = new List<string>();
+            if (window.ImportedCount > 0)
+                resultParts.Add($"{window.ImportedCount:N0} member(s) imported.");
+            if (window.StagedCount > 0)
+                resultParts.Add($"{window.StagedCount:N0} new issue(s) saved to import issues.");
+            if (window.UpdatedIssueCount > 0)
+                resultParts.Add($"{window.UpdatedIssueCount:N0} existing import issue(s) updated.");
+            if (window.ResolvedIssueCount > 0)
+                resultParts.Add($"{window.ResolvedIssueCount:N0} existing import issue(s) resolved.");
+            if (window.SkippedExistingCount > 0)
+                resultParts.Add($"{window.SkippedExistingCount:N0} row(s) already saved as members skipped.");
+            DirectorySubtitleText.Text = resultParts.Count > 0
+                ? string.Join(" ", resultParts)
+                : "Nothing new to import.";
+        }
+
+        private void ImportIssues_Click(object sender, RoutedEventArgs e)
+        {
+            _navigationService.NavigateTo<ImportIssues>();
         }
 
         private static Member? MemberFromSender(object sender) => sender switch

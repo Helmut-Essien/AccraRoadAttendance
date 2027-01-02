@@ -23,5 +23,7 @@ description: >
 - Respect snapshot max lengths when writing new save paths. A value longer than the column must be rejected before `SaveChanges`.
 - Enum properties configured with string conversion must stay strings: member sex, attendance service type and status, summary service type.
 - Writes that should sync set `LastModified` and `SyncStatus = false` on members, and the matching last-modified and sync flag on attendance and summaries.
+- `MemberImportStaging` stores unresolved Excel import rows and exists in both `AttendanceDbContext` and `OnlineAttendanceDbContext` with matching local (`Migrations/AttendanceDb`) and online (`Migrations`) migrations. It is synced by `SyncService.PushImportStaging`/`PullImportStaging` alongside members.
+- Staging rows use `Status` (Pending/Resolved/Discarded), `LastModified`, and `SyncStatus`. Resolve/discard update the status instead of deleting so online copies do not resurrect the row on the next pull; update writes set `LastModified` and `SyncStatus = false`.
 - Deleting a member cascades to attendance. Confirm before delete, and do not add a second hard-delete path.
 - Identity tables stay on the local context. Users and roles are not part of the member sync.

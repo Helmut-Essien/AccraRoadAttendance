@@ -1,24 +1,19 @@
 ﻿using AccraRoadAttendance.Data;
 using AccraRoadAttendance.Models;
-using AccraRoadAttendance.Views.Pages.Dashboard;
-using DocumentFormat.OpenXml.Spreadsheet;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using System;
-using System.Collections.Generic;
-using System.ComponentModel;
 using System.Globalization;
-using System.Linq;
-using System.Windows;
 using Member = AccraRoadAttendance.Models.Member;
 
 namespace AccraRoadAttendance.Services
 {
     public class SyncService
     {
+        private const int MaxSyncAttempts = 3;
+        private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(2);
+
         private readonly AttendanceDbContext _localContext;
         private readonly OnlineAttendanceDbContext _onlineContext;
-        //private readonly GoogleDriveService _googleDriveService;
         private readonly INavigationService _navigationService;
         private readonly ILogger<SyncService> _logger;
         private DateTime _lastSyncTime;
@@ -26,111 +21,103 @@ namespace AccraRoadAttendance.Services
         private int _failedRowCount;
         private readonly HashSet<string> _conflictKeys = new();
 
-        public SyncService(AttendanceDbContext localContext, OnlineAttendanceDbContext onlineContext, /*GoogleDriveService googleDriveService,*/ ILogger<SyncService> logger, INavigationService navigationService)
+        public SyncService(
+            AttendanceDbContext localContext,
+            OnlineAttendanceDbContext onlineContext,
+            ILogger<SyncService> logger,
+            INavigationService navigationService)
         {
             _localContext = localContext ?? throw new ArgumentNullException(nameof(localContext));
             _onlineContext = onlineContext ?? throw new ArgumentNullException(nameof(onlineContext));
-            //_googleDriveService = googleDriveService ?? throw new ArgumentNullException(nameof(googleDriveService));
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+            _navigationService = navigationService;
 
             _lastSyncTime = LoadLastSyncTime();
-            //MessageBox.Show($"Initial lastSyncTime: {_lastSyncTime}", "Debug");
             _logger.LogInformation("Initial lastSyncTime: {LastSyncTime:u}", _lastSyncTime);
-            _navigationService = navigationService;
         }
 
-        public async Task SyncDataAsync(IProgress<string>? progress = null)
+        public async Task SyncDataAsync(IProgress<string>? progress = null, CancellationToken cancellationToken = default)
         {
-            const int maxRetries = 3;
-            const int delayMs = 2000; // 5 seconds
-            int attempt = 0;
-            TimeSpan delay = TimeSpan.FromSeconds(5);
-            bool syncSucceeded = false;
-
-            while (attempt < maxRetries)
+            for (var attempt = 1; attempt <= MaxSyncAttempts; attempt++)
             {
                 try
                 {
+                    cancellationToken.ThrowIfCancellationRequested();
                     progress?.Report("Starting synchronization...");
-                    _logger.LogInformation("Starting synchronization");
+                    _logger.LogInformation(
+                        "Starting synchronization (attempt {Attempt}/{MaxAttempts})",
+                        attempt, MaxSyncAttempts);
 
-                    _conflictCount = 0;
-                    _failedRowCount = 0;
-                    _conflictKeys.Clear();
+                    SyncOnce(progress, cancellationToken);
 
-                    PushLocalChanges(progress);
-                    PullOnlineChanges(progress);
-
-                    // Only advance the watermark when every row succeeded; otherwise a failed
-                    // pull would be permanently skipped on the next sync because its timestamp
-                    // is older than the new watermark. Local unsynced/failed rows remain eligible
-                    // for retry either way.
-                    if (_failedRowCount == 0)
-                        SaveLastSyncTime(DateTime.UtcNow);
-                    //progress?.Report("Synchronization complete.");
                     _logger.LogInformation("SyncData completed successfully at {Now:u}", DateTime.UtcNow);
-                    await Task.Delay(delayMs);
-                    
-
-                    syncSucceeded = true;
-                    break; // <-- Add this line to exit the loop on s
+                    progress?.Report(BuildSyncSummaryMessage());
+                    return;
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    ClearChangeTrackers();
+                    _logger.LogInformation("Synchronization skipped by user.");
+                    return;
                 }
                 catch (Exception ex)
                 {
-                    attempt++;
-                    // Log the exception (e.g., using ILogger)
-                    progress?.Report($"Synchronization failed.");
-                    //progress?.Report($"Synchronization /*attempt {attempt}*/ failed.");
-                    await Task.Delay(delayMs);
-                    //progress?.Report($"Retrying in {delay.TotalSeconds}s ({attempt}/{maxRetries})...");
+                    ClearChangeTrackers();
+                    _logger.LogWarning(
+                        ex,
+                        "SyncData failed on attempt {Attempt}/{MaxAttempts}: {Message}",
+                        attempt, MaxSyncAttempts, ex.Message);
 
-                    _logger.LogInformation(ex, "SyncData failed on attempt {Attempt}: {Message}", attempt, ex.Message);
-                    //throw new InvalidOperationException("Synchronization failed.", ex);
-                    //throw new InvalidOperationException("Synchronization failed.", ex); // Pass 'ex' as the inner exception
-                    if (attempt < maxRetries)
+                    if (attempt == MaxSyncAttempts)
                     {
-                        for (int i = (int)delay.TotalSeconds; i > 0; i--)
-                        {
-                            progress?.Report($"Retrying in {i}s ({attempt}/{maxRetries})...");
-                            
-                            await Task.Delay(1000);
-                        }
+                        _logger.LogError(ex, "Sync ultimately failed after {MaxAttempts} attempts.", MaxSyncAttempts);
+                        progress?.Report($"Synchronization failed after {MaxSyncAttempts} attempts.");
+                        return;
                     }
-                    if (attempt == maxRetries)
-                    {
-                        try
-                        {
-                            //progress?.Report($"Synchronization attempt {attempt}failed.");
-                            progress?.Report($"Synchronization failed.");
-                            await Task.Delay(delayMs);
 
-                            _logger.LogError(ex, "Sync ultimately failed after {MaxRetries} attempts.", maxRetries);
-                            progress?.Report($"Synchronization failed after {maxRetries} attempts.");
-
-
-                            throw new InvalidOperationException($"Synchronization failed after {maxRetries} attempts.");
-                        }
-                        catch (InvalidOperationException ioe)
-                {
-                    // Handle the exception (e.g., log it, show a message, etc.)
-                    _logger.LogError(ioe, "Sync failed after max retries.");
-                            //MessageBox.Show(ioe.Message, "Sync Error", MessageBoxButton.OK, MessageBoxImage.Error);
-                            progress?.Report($"Synchronization failed after {maxRetries} attempts.");
-                            await Task.Delay(delayMs);
-                            return; // Exit the method if max retries reached
+                    progress?.Report(
+                        $"Synchronization failed. Retrying in {RetryDelay.TotalSeconds:0}s ({attempt}/{MaxSyncAttempts})...");
+                    await Task.Delay(RetryDelay, cancellationToken);
                 }
-
-
             }
-                    // Wait before retrying
-                    await Task.Delay(delayMs);
-                }
-                
-            }
-            if (syncSucceeded)
+        }
+
+        internal int ConflictCount => _conflictCount;
+
+        internal int FailedRowCount => _failedRowCount;
+
+        // One complete push + pull pass without the retry/backoff delays used by SyncDataAsync.
+        internal void SyncOnce(IProgress<string>? progress = null, CancellationToken cancellationToken = default)
+        {
+            _conflictCount = 0;
+            _failedRowCount = 0;
+            _conflictKeys.Clear();
+            ClearChangeTrackers();
+
+            try
             {
-                progress?.Report(BuildSyncSummaryMessage());
+                PushLocalChanges(progress, cancellationToken);
+                PullOnlineChanges(progress, cancellationToken);
+
+                cancellationToken.ThrowIfCancellationRequested();
+
+                // Only advance the watermark when every row succeeded; otherwise a failed
+                // pull would be permanently skipped on the next sync because its timestamp
+                // is older than the new watermark. Local unsynced/failed rows remain eligible
+                // for retry either way.
+                if (_failedRowCount == 0)
+                    SaveLastSyncTime(DateTime.UtcNow);
             }
+            finally
+            {
+                ClearChangeTrackers();
+            }
+        }
+
+        private void ClearChangeTrackers()
+        {
+            _onlineContext.ChangeTracker.Clear();
+            _localContext.ChangeTracker.Clear();
         }
 
         private string BuildSyncSummaryMessage()
@@ -153,578 +140,970 @@ namespace AccraRoadAttendance.Services
                 return;
 
             _conflictCount++;
-            _logger.LogWarning("Sync conflict on {Entity} {Key}: local unsynced edit and newer online row. Local row kept.", entity, key);
+            _logger.LogWarning(
+                "Sync conflict on {Entity} {Key}: local unsynced edit and newer online row. Local row kept.",
+                entity, key);
         }
 
-
-    
-
-         // Pushing Local Changes
-        private void PushLocalChanges(IProgress<string>? progress = null)
+        // Pushing Local Changes
+        private void PushLocalChanges(IProgress<string>? progress = null, CancellationToken cancellationToken = default)
         {
             // Order matters: Members first due to Attendance dependency
-            //MessageBox.Show("Pushing Local Changes", "Syncing", MessageBoxButton.OK, MessageBoxImage.Information);
+            cancellationToken.ThrowIfCancellationRequested();
             progress?.Report("Uploading local members...");
-            PushMembers();
+            PushMembers(cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            progress?.Report("Uploading local import issues...");
+            PushImportStaging(cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            progress?.Report("Uploading local visitors...");
+            PushVisitors(cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
             progress?.Report("Uploading local attendances...");
-            PushAttendances();
+            PushAttendances(cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
             progress?.Report("Uploading local summaries...");
-            PushSummaries();
-            //MessageBox.Show("Local Changes Pushed", "Syncing", MessageBoxButton.OK, MessageBoxImage.Information);
+            PushSummaries(cancellationToken);
         }
 
-        
-
-        private void PushMembers()
+        private void PushMembers(CancellationToken cancellationToken = default)
         {
             var localMembers = _localContext.Members
-                .AsNoTracking()
                 .Where(m => !m.SyncStatus || m.LastModified > _lastSyncTime)
                 .ToList();
 
-            _logger.LogInformation("Pushing local members: count={Count}, since={LastSyncTime:u}",
-                             localMembers.Count, _lastSyncTime);
+            _logger.LogInformation(
+                "Pushing local members: candidates={Count}, since={LastSyncTime:u}",
+                localMembers.Count, _lastSyncTime);
 
-            //if (localMembers.Any())
-            //{
-            //    _logger.LogInformation("First member LastModified: {FirstLastModified:u}",
-            //                     localMembers.First().LastModified);
-            //}
+            if (localMembers.Count == 0)
+            {
+                _localContext.ChangeTracker.Clear();
+                return;
+            }
 
+            var memberIds = localMembers.Select(m => m.Id).ToList();
+            var onlineById = _onlineContext.Members
+                .AsNoTracking()
+                .Where(m => memberIds.Contains(m.Id))
+                .ToList()
+                .GroupBy(m => m.Id)
+                .ToDictionary(group => group.Key, group => group.First());
+
+            var pending = new List<PendingRow<Member>>();
             foreach (var member in localMembers)
             {
-                try
+                cancellationToken.ThrowIfCancellationRequested();
+
+                onlineById.TryGetValue(member.Id, out var onlineMember);
+                if (onlineMember != null && onlineMember.LastModified >= member.LastModified)
                 {
-                    _logger.LogInformation("Processing member {MemberId}", member.Id);
+                    _logger.LogDebug("Skipping Member {MemberId} (no newer changes).", member.Id);
+                    continue;
+                }
 
-                    var onlineMember = _onlineContext.Members
-                       .AsNoTracking()
-                       .SingleOrDefault(m => m.Id == member.Id);
-                    bool needsSync = onlineMember == null || onlineMember.LastModified < member.LastModified /*|| member.SyncStatus == false*/;
-
-                    _logger.LogInformation("Found online? {Exists}, onlineLastModified={OnlineLastModified:u}, needsSync={NeedsSync}",
-                                     onlineMember != null, onlineMember?.LastModified, needsSync);
-                    if (!needsSync)
+                var snapshot = CloneMember(member);
+                var existingOnline = onlineMember;
+                pending.Add(new PendingRow<Member>
+                {
+                    Item = member,
+                    Description = $"member {member.Id}",
+                    Apply = () =>
                     {
-                        _logger.LogInformation("Skipping Member {MemberId} (no newer changes).", member.Id);
-                        continue;
-                    }
-
-                    // Create a new Member object for the online context with all properties
-                    var onlineMemberToSync = new Member
-                    {
-                        Id = member.Id,
-                        FirstName = member.FirstName,
-                        LastName = member.LastName,
-                        OtherNames = member.OtherNames,
-                        PhoneNumber = member.PhoneNumber,
-                        Email = member.Email,
-                        Sex = member.Sex,
-                        PicturePath = member.PicturePath, // Initially set to local path
-                        MembershipStartDate = member.MembershipStartDate,
-                        IsActive = member.IsActive,
-                        DateOfBirth = member.DateOfBirth,
-                        Nationality = member.Nationality,
-                        educationalLevel = member.educationalLevel,
-                        Address = member.Address,
-                        Location = member.Location,
-                        HasFamilyMemberInChurch = member.HasFamilyMemberInChurch,
-                        maritalStatus = member.maritalStatus,
-                        occupationType = member.occupationType,
-                        IsBaptized = member.IsBaptized,
-                        PlaceOfBaptism = member.PlaceOfBaptism,
-                        BaptismDate = member.BaptismDate,
-                        Hometown = member.Hometown,
-                        NextOfKinName = member.NextOfKinName,
-                        NextOfKinContact = member.NextOfKinContact,
-                        MotherName = member.MotherName,
-                        MotherContact = member.MotherContact,
-                        FatherName = member.FatherName,
-                        FatherContact = member.FatherContact,
-                        FamilyMemberName = member.FamilyMemberName,
-                        FamilyMemberContact = member.FamilyMemberContact,
-                        MemberRole = member.MemberRole,
-                        Skills = member.Skills,
-                        LastModified = member.LastModified,
-                        SyncStatus = member.SyncStatus,
-                        SpouseName = member.SpouseName,
-                        SpouseContact = member.SpouseContact,
-                        OccupationDescription = member.OccupationDescription,
-                        PreviousCongregation = member.PreviousCongregation,
-                        zone = member.zone
-                    };
-
-
-                    if (needsSync)
-                    {
-                        
-                        // 3. Detach any tracked copy of this Member in the online context
-                        var trackedInOnline = _onlineContext.ChangeTracker
-                            .Entries<Member>()
-                            .FirstOrDefault(e => e.Entity.Id == member.Id);
-                        if (trackedInOnline != null)
+                        if (existingOnline == null)
                         {
-                            trackedInOnline.State = EntityState.Detached;
-                        }
-
-                        //_logger.LogInformation("Local member {MemberId} PicturePath: {PicturePath}", member.Id, member.PicturePath);
-                        //if (!string.IsNullOrEmpty(onlineMemberToSync.PicturePath)
-                        //    && !onlineMemberToSync.PicturePath.StartsWith("https://drive.google.com"))
-                        //{
-                        //    _logger.LogInformation("Uploading image for member {MemberId}", member.Id);
-                        //    onlineMemberToSync.PicturePath = _googleDriveService.UploadImage(member.PicturePath);
-                        //    _logger.LogInformation("Image uploaded: {PicturePath}", onlineMemberToSync.PicturePath);
-                        //}
-
-                        if (onlineMember == null)
-                        {
-                            _logger.LogInformation("Adding new member {MemberId} to online DB", member.Id);
-                            _onlineContext.Members.Add(onlineMemberToSync);
-                        }
-                       
-                        else if (onlineMember.LastModified < member.LastModified)
-                        {
-                            _onlineContext.Members.Attach(onlineMember);
-                            _onlineContext.Entry(onlineMember).CurrentValues.SetValues(onlineMemberToSync);
-                            _onlineContext.Entry(onlineMember).State = EntityState.Modified;
+                            _onlineContext.Members.Add(snapshot);
                         }
                         else
                         {
-                            continue; // No newer changes
+                            _onlineContext.Members.Attach(existingOnline);
+                            _onlineContext.Entry(existingOnline).CurrentValues.SetValues(snapshot);
+                            _onlineContext.Entry(existingOnline).State = EntityState.Modified;
                         }
-
-                        _onlineContext.SaveChanges();
-
-                        member.SyncStatus = true;
-                        // Instead of attaching, do this:
-                        _localContext.Members
-                            .Where(m => m.Id == member.Id)
-                            .ExecuteUpdate(setters => setters.SetProperty(m => m.SyncStatus, true));
-                        _localContext.SaveChanges();
-
-                        _logger.LogInformation("Local member {MemberId} Sync Status: {SyncStatus}", member.Id, member.SyncStatus);
-                        _logger.LogInformation("Successfully synced member {MemberId}", member.Id);
-                        
-                        
                     }
-                    else
-                    {
-                        _logger.LogInformation("Skipping sync for member {MemberId}", member.Id);
-                    }
-                }
-                catch (Exception ex)
-                {
-                    _failedRowCount++;
-                    _logger.LogWarning(ex, "Failed to sync member {MemberId}", member.Id);
-                    _onlineContext.ChangeTracker.Clear();
-                    continue;
-                }
+                });
             }
 
-            _onlineContext.ChangeTracker.Clear();
-            _localContext.ChangeTracker.Clear();
-            _logger.LogInformation("Local members pushed.");
+            var succeeded = SavePendingRows(_onlineContext, pending, cancellationToken);
+            foreach (var member in succeeded)
+                member.SyncStatus = true;
+
+            SaveLocalChanges();
         }
 
+        private void PushImportStaging(CancellationToken cancellationToken = default)
+        {
+            var localRows = _localContext.MemberImportStaging
+                .Where(s => !s.SyncStatus || s.LastModified > _lastSyncTime)
+                .ToList();
 
-        private void PushAttendances()
+            _logger.LogInformation(
+                "Pushing local import issues: candidates={Count}, since={LastSyncTime:u}",
+                localRows.Count, _lastSyncTime);
+
+            if (localRows.Count == 0)
+            {
+                _localContext.ChangeTracker.Clear();
+                return;
+            }
+
+            var rowIds = localRows.Select(s => s.Id).ToList();
+            var onlineById = _onlineContext.MemberImportStaging
+                .AsNoTracking()
+                .Where(s => rowIds.Contains(s.Id))
+                .ToList()
+                .GroupBy(s => s.Id)
+                .ToDictionary(group => group.Key, group => group.First());
+
+            var pending = new List<PendingRow<MemberImportStaging>>();
+            foreach (var row in localRows)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                onlineById.TryGetValue(row.Id, out var onlineRow);
+                if (onlineRow != null && onlineRow.LastModified >= row.LastModified)
+                {
+                    _logger.LogDebug("Skipping import issue {ImportIssueId} (no newer changes).", row.Id);
+                    continue;
+                }
+
+                var snapshot = CloneImportStaging(row);
+                var existingOnline = onlineRow;
+                pending.Add(new PendingRow<MemberImportStaging>
+                {
+                    Item = row,
+                    Description = $"import issue {row.Id}",
+                    Apply = () =>
+                    {
+                        if (existingOnline == null)
+                        {
+                            _onlineContext.MemberImportStaging.Add(snapshot);
+                        }
+                        else
+                        {
+                            _onlineContext.MemberImportStaging.Attach(snapshot);
+                            _onlineContext.Entry(snapshot).State = EntityState.Modified;
+                        }
+                    }
+                });
+            }
+
+            var succeeded = SavePendingRows(_onlineContext, pending, cancellationToken);
+            foreach (var row in succeeded)
+                row.SyncStatus = true;
+
+            SaveLocalChanges();
+        }
+
+        private void PushVisitors(CancellationToken cancellationToken = default)
+        {
+            var localVisitors = _localContext.Visitors
+                .Where(v => !v.SyncStatus || v.LastModified > _lastSyncTime)
+                .ToList();
+
+            _logger.LogInformation(
+                "Pushing local visitors: candidates={Count}, since={LastSyncTime:u}",
+                localVisitors.Count, _lastSyncTime);
+
+            if (localVisitors.Count == 0)
+            {
+                _localContext.ChangeTracker.Clear();
+                return;
+            }
+
+            var visitorIds = localVisitors.Select(v => v.Id).ToList();
+            var onlineById = _onlineContext.Visitors
+                .AsNoTracking()
+                .Where(v => visitorIds.Contains(v.Id))
+                .ToList()
+                .GroupBy(v => v.Id)
+                .ToDictionary(group => group.Key, group => group.First());
+
+            var pending = new List<PendingRow<Visitor>>();
+            foreach (var visitor in localVisitors)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                onlineById.TryGetValue(visitor.Id, out var onlineVisitor);
+                if (onlineVisitor != null && onlineVisitor.LastModified >= visitor.LastModified)
+                {
+                    _logger.LogDebug("Skipping visitor {VisitorId} (no newer changes).", visitor.Id);
+                    continue;
+                }
+
+                var snapshot = CloneVisitor(visitor);
+                snapshot.SyncStatus = true;
+                var existingOnline = onlineVisitor;
+                pending.Add(new PendingRow<Visitor>
+                {
+                    Item = visitor,
+                    Description = $"visitor {visitor.Id}",
+                    Apply = () =>
+                    {
+                        if (existingOnline == null)
+                        {
+                            _onlineContext.Visitors.Add(snapshot);
+                        }
+                        else
+                        {
+                            _onlineContext.Visitors.Attach(existingOnline);
+                            _onlineContext.Entry(existingOnline).CurrentValues.SetValues(snapshot);
+                            _onlineContext.Entry(existingOnline).State = EntityState.Modified;
+                        }
+                    }
+                });
+            }
+
+            var succeeded = SavePendingRows(_onlineContext, pending, cancellationToken);
+            foreach (var visitor in succeeded)
+                visitor.SyncStatus = true;
+
+            SaveLocalChanges();
+        }
+
+        private void PushAttendances(CancellationToken cancellationToken = default)
         {
             var localAttendances = _localContext.Attendances
                 .Where(a => !a.AttendanceSyncStatus || a.AttendanceLastModified > _lastSyncTime)
                 .ToList();
 
-            _logger.LogInformation("Pushing {Count} local Attendances (since {LastSyncTime:u})", localAttendances.Count, _lastSyncTime);
+            _logger.LogInformation(
+                "Pushing local attendances: candidates={Count}, since={LastSyncTime:u}",
+                localAttendances.Count, _lastSyncTime);
 
+            if (localAttendances.Count == 0)
+            {
+                _localContext.ChangeTracker.Clear();
+                return;
+            }
+
+            var localIds = localAttendances.Select(a => a.Id).ToList();
+            var localMemberIds = localAttendances
+                .Where(a => a.MemberId != null)
+                .Select(a => a.MemberId!)
+                .Distinct()
+                .ToList();
+            var localDates = localAttendances
+                .Select(a => a.ServiceDate)
+                .Distinct()
+                .ToList();
+
+            var onlineCandidates = _onlineContext.Attendances
+                .AsNoTracking()
+                .Where(a => localIds.Contains(a.Id) ||
+                            (localDates.Contains(a.ServiceDate) &&
+                             a.MemberId != null &&
+                             localMemberIds.Contains(a.MemberId)))
+                .ToList();
+
+            var onlineById = new Dictionary<string, Attendance>();
+            var onlineByKey = new Dictionary<(string? MemberId, DateTime ServiceDate, ServiceType ServiceType), Attendance>();
+            foreach (var online in onlineCandidates)
+            {
+                onlineById.TryAdd(online.Id, online);
+                onlineByKey.TryAdd((online.MemberId, online.ServiceDate, online.ServiceType), online);
+            }
+
+            var pending = new List<PendingRow<Attendance>>();
             foreach (var attendance in localAttendances)
             {
-                try
-                {
-                    // Tracked query (single instance per row).
-                    var onlineAttendance = _onlineContext.Attendances
-                        .SingleOrDefault(a =>
-                            a.Id == attendance.Id ||
-                            (a.MemberId == attendance.MemberId &&
-                             a.ServiceDate == attendance.ServiceDate &&
-                             a.ServiceType == attendance.ServiceType));
+                cancellationToken.ThrowIfCancellationRequested();
 
-                    if (onlineAttendance == null)
+                Attendance? onlineAttendance = null;
+                if (onlineById.TryGetValue(attendance.Id, out var byId))
+                {
+                    onlineAttendance = byId;
+                }
+                else if (onlineByKey.TryGetValue(
+                             (attendance.MemberId, attendance.ServiceDate, attendance.ServiceType),
+                             out var byKey))
+                {
+                    onlineAttendance = byKey;
+                }
+
+                if (onlineAttendance == null)
+                {
+                    var newOnline = CloneAttendance(attendance);
+                    newOnline.AttendanceSyncStatus = true;
+                    pending.Add(new PendingRow<Attendance>
                     {
-                        _logger.LogInformation("Adding new attendance {AttendanceId} to online DB", attendance.Id);
-                        var newOnline = CloneAttendance(attendance);
-                        newOnline.AttendanceSyncStatus = true;
-                        _onlineContext.Attendances.Add(newOnline);
-                    }
-                    else if (onlineAttendance.AttendanceLastModified < attendance.AttendanceLastModified)
+                        Item = attendance,
+                        Description = $"attendance {attendance.Id}",
+                        Apply = () => _onlineContext.Attendances.Add(newOnline)
+                    });
+                }
+                else if (onlineAttendance.AttendanceLastModified < attendance.AttendanceLastModified)
+                {
+                    var values = CloneAttendance(attendance);
+                    values.Id = onlineAttendance.Id;
+                    values.AttendanceSyncStatus = true;
+                    var existingOnline = onlineAttendance;
+                    pending.Add(new PendingRow<Attendance>
                     {
-                        _logger.LogInformation("Updating existing online Attendance {AttendanceId}.", onlineAttendance.Id);
-                        var values = CloneAttendance(attendance);
-                        values.Id = onlineAttendance.Id;
-                        values.AttendanceSyncStatus = true;
-                        _onlineContext.Entry(onlineAttendance).CurrentValues.SetValues(values);
-                    }
-                    else if (!attendance.AttendanceSyncStatus && AttendanceContentMatches(attendance, onlineAttendance))
+                        Item = attendance,
+                        Description = $"attendance {attendance.Id}",
+                        Apply = () =>
+                        {
+                            _onlineContext.Attendances.Attach(existingOnline);
+                            _onlineContext.Entry(existingOnline).CurrentValues.SetValues(values);
+                            _onlineContext.Entry(existingOnline).State = EntityState.Modified;
+                        }
+                    });
+                }
+                else if (!attendance.AttendanceSyncStatus && AttendanceContentMatches(attendance, onlineAttendance))
+                {
+                    // The online copy already has the same values; only the local sync flag is stale.
+                    // Adopt the online timestamp and mark the local row synced instead of reporting a
+                    // conflict that would repeat on every sync.
+                    _logger.LogDebug(
+                        "Attendance {AttendanceId} already matches online; marking as synced locally.",
+                        attendance.Id);
+                    attendance.AttendanceLastModified = onlineAttendance.AttendanceLastModified;
+                    attendance.AttendanceSyncStatus = true;
+                }
+                else
+                {
+                    if (!attendance.AttendanceSyncStatus)
                     {
-                        // The online copy already has the same values; only the local sync flag is stale.
-                        // Adopt the online timestamp and mark the local row synced instead of reporting a
-                        // conflict that would repeat on every sync.
-                        _logger.LogInformation("Attendance {AttendanceId} already matches online; marking as synced locally.", attendance.Id);
-                        attendance.AttendanceLastModified = onlineAttendance.AttendanceLastModified;
-                        attendance.AttendanceSyncStatus = true;
-                        _localContext.SaveChanges();
-                        _onlineContext.ChangeTracker.Clear();
-                        continue;
+                        LogConflict(
+                            "Attendance",
+                            $"{attendance.MemberId}|{attendance.ServiceDate:yyyy-MM-dd}|{attendance.ServiceType}");
                     }
                     else
                     {
-                        if (!attendance.AttendanceSyncStatus)
-                        {
-                            LogConflict("Attendance", $"{attendance.MemberId}|{attendance.ServiceDate:yyyy-MM-dd}|{attendance.ServiceType}");
-                        }
-                        else
-                        {
-                            _logger.LogInformation("Skipping attendance {AttendanceId} (no newer changes).", attendance.Id);
-                        }
-
-                        _onlineContext.ChangeTracker.Clear();
-                        continue;
+                        _logger.LogDebug("Skipping attendance {AttendanceId} (no newer changes).", attendance.Id);
                     }
-
-                    _onlineContext.SaveChanges();
-                    _onlineContext.ChangeTracker.Clear();
-
-                    attendance.AttendanceSyncStatus = true;
-                    _localContext.SaveChanges();
-                    _logger.LogInformation("Attendance {AttendanceId} successfully pushed online.", attendance.Id);
-                }
-                catch (Exception ex)
-                {
-                    _failedRowCount++;
-                    _logger.LogWarning(ex, "Failed to sync attendance {AttendanceId}", attendance.Id);
-                    _onlineContext.ChangeTracker.Clear();
-                    continue;
                 }
             }
+
+            var succeeded = SavePendingRows(_onlineContext, pending, cancellationToken);
+            foreach (var attendance in succeeded)
+                attendance.AttendanceSyncStatus = true;
+
+            SaveLocalChanges();
         }
 
-        private void PushSummaries()
+        private void PushSummaries(CancellationToken cancellationToken = default)
         {
             var localSummaries = _localContext.ChurchAttendanceSummaries
                 .Where(s => !s.SummarySyncStatus || s.SummaryLastModified > _lastSyncTime)
                 .ToList();
 
-            _logger.LogInformation("Pushing {Count} local Summaries (since {LastSyncTime:u})", localSummaries.Count, _lastSyncTime);
+            _logger.LogInformation(
+                "Pushing local summaries: candidates={Count}, since={LastSyncTime:u}",
+                localSummaries.Count, _lastSyncTime);
 
+            if (localSummaries.Count == 0)
+            {
+                _localContext.ChangeTracker.Clear();
+                return;
+            }
+
+            var localDates = localSummaries
+                .Select(s => s.SummaryDate)
+                .Distinct()
+                .ToList();
+            var onlineByKey = _onlineContext.ChurchAttendanceSummaries
+                .AsNoTracking()
+                .Where(s => localDates.Contains(s.SummaryDate))
+                .ToList()
+                .GroupBy(s => (s.SummaryDate, s.ServiceType))
+                .ToDictionary(group => group.Key, group => group.First());
+
+            var pending = new List<PendingRow<ChurchAttendanceSummary>>();
             foreach (var summary in localSummaries)
             {
-                try
-                {
-                    var onlineSummary = _onlineContext.ChurchAttendanceSummaries
-                        .SingleOrDefault(s =>
-                            s.SummaryDate == summary.SummaryDate &&
-                            s.ServiceType == summary.ServiceType);
+                cancellationToken.ThrowIfCancellationRequested();
 
-                    if (onlineSummary == null)
+                onlineByKey.TryGetValue((summary.SummaryDate, summary.ServiceType), out var onlineSummary);
+
+                if (onlineSummary == null)
+                {
+                    var newOnlineSummary = CloneSummary(summary);
+                    newOnlineSummary.SummarySyncStatus = true;
+                    pending.Add(new PendingRow<ChurchAttendanceSummary>
                     {
-                        _logger.LogInformation(
-                            "Adding new Summary {Date}-{Type} to online DB.",
-                            summary.SummaryDate, summary.ServiceType);
-                        var newOnlineSummary = CloneSummary(summary);
-                        newOnlineSummary.SummarySyncStatus = true;
-                        _onlineContext.ChurchAttendanceSummaries.Add(newOnlineSummary);
-                    }
-                    else if (onlineSummary.SummaryLastModified < summary.SummaryLastModified)
+                        Item = summary,
+                        Description = $"summary {summary.SummaryDate:yyyy-MM-dd}|{summary.ServiceType}",
+                        Apply = () => _onlineContext.ChurchAttendanceSummaries.Add(newOnlineSummary)
+                    });
+                }
+                else if (onlineSummary.SummaryLastModified < summary.SummaryLastModified)
+                {
+                    var summaryValues = CloneSummary(summary);
+                    summaryValues.SummarySyncStatus = true;
+                    var existingOnline = onlineSummary;
+                    pending.Add(new PendingRow<ChurchAttendanceSummary>
                     {
-                        _logger.LogInformation(
-                            "Updating existing online Summary {Date}-{Type}.",
-                            summary.SummaryDate, summary.ServiceType);
-                        var summaryValues = CloneSummary(summary);
-                        summaryValues.SummarySyncStatus = true;
-                        _onlineContext.Entry(onlineSummary).CurrentValues.SetValues(summaryValues);
-                    }
-                    else if (!summary.SummarySyncStatus && SummaryContentMatches(summary, onlineSummary))
+                        Item = summary,
+                        Description = $"summary {summary.SummaryDate:yyyy-MM-dd}|{summary.ServiceType}",
+                        Apply = () =>
+                        {
+                            _onlineContext.ChurchAttendanceSummaries.Attach(existingOnline);
+                            _onlineContext.Entry(existingOnline).CurrentValues.SetValues(summaryValues);
+                            _onlineContext.Entry(existingOnline).State = EntityState.Modified;
+                        }
+                    });
+                }
+                else if (!summary.SummarySyncStatus && SummaryContentMatches(summary, onlineSummary))
+                {
+                    // The online copy already has the same values; only the local sync flag is stale.
+                    // Adopt the online timestamp and mark the local row synced instead of reporting a
+                    // conflict that would repeat on every sync.
+                    _logger.LogDebug(
+                        "Summary {Date}-{Type} already matches online; marking as synced locally.",
+                        summary.SummaryDate, summary.ServiceType);
+                    summary.SummaryLastModified = onlineSummary.SummaryLastModified;
+                    summary.SummarySyncStatus = true;
+                }
+                else
+                {
+                    if (!summary.SummarySyncStatus)
                     {
-                        // The online copy already has the same values; only the local sync flag is stale.
-                        // Adopt the online timestamp and mark the local row synced instead of reporting a
-                        // conflict that would repeat on every sync.
-                        _logger.LogInformation(
-                            "Summary {Date}-{Type} already matches online; marking as synced locally.",
-                            summary.SummaryDate, summary.ServiceType);
-                        summary.SummaryLastModified = onlineSummary.SummaryLastModified;
-                        summary.SummarySyncStatus = true;
-                        _localContext.SaveChanges();
-                        _onlineContext.ChangeTracker.Clear();
-                        continue;
+                        LogConflict("Summary", $"{summary.SummaryDate:yyyy-MM-dd}|{summary.ServiceType}");
                     }
                     else
                     {
-                        if (!summary.SummarySyncStatus)
-                        {
-                            LogConflict("Summary", $"{summary.SummaryDate:yyyy-MM-dd}|{summary.ServiceType}");
-                        }
-
-                        _onlineContext.ChangeTracker.Clear();
-                        continue;
+                        _logger.LogDebug(
+                            "Skipping summary {Date}-{Type} (no newer changes).",
+                            summary.SummaryDate, summary.ServiceType);
                     }
-
-                    _onlineContext.SaveChanges();
-                    _onlineContext.ChangeTracker.Clear();
-
-                    summary.SummarySyncStatus = true;
-                    _localContext.SaveChanges();
-                }
-                catch (Exception ex)
-                {
-                    _failedRowCount++;
-                    _logger.LogWarning(ex, "Failed to sync summary {Date}-{Type}", summary.SummaryDate, summary.ServiceType);
-                    _onlineContext.ChangeTracker.Clear();
-                    continue;
                 }
             }
+
+            var succeeded = SavePendingRows(_onlineContext, pending, cancellationToken);
+            foreach (var summary in succeeded)
+                summary.SummarySyncStatus = true;
+
+            SaveLocalChanges();
         }
 
-        //Pulling Online Changes
-        private void PullOnlineChanges(IProgress<string>? progress = null)
+        // Pulling Online Changes
+        private void PullOnlineChanges(IProgress<string>? progress = null, CancellationToken cancellationToken = default)
         {
             // Order matters: Members first due to Attendance dependency
-            //MessageBox.Show("Pulling Online Changes", "Syncing", MessageBoxButton.OK, MessageBoxImage.Information);
+            cancellationToken.ThrowIfCancellationRequested();
             progress?.Report("Downloading online members...");
-            PullMembers();
+            PullMembers(cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            progress?.Report("Downloading online import issues...");
+            PullImportStaging(cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            progress?.Report("Downloading online visitors...");
+            PullVisitors(cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
             progress?.Report("Downloading online attendances...");
-            PullAttendances();
+            PullAttendances(cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
             progress?.Report("Downloading online summaries...");
-            PullSummaries();
-            //MessageBox.Show("Online Changes Pulled", "Syncing", MessageBoxButton.OK, MessageBoxImage.Information);
+            PullSummaries(cancellationToken);
         }
 
-        private void PullMembers()
+        private void PullMembers(CancellationToken cancellationToken = default)
         {
-            //var onlineMembers = _onlineContext.Members
-            //    .Where(m => m.LastModified > _lastSyncTime)
-            //    .ToList();
-
-            //var onlineMembers = _onlineContext.Members
-            //   .Where(m => m.LastModified > _lastSyncTime)
-            //   .AsNoTracking()
-            //   .ToList();
-
             var onlineMembers = _onlineContext.Members
-            .AsNoTracking()
-            .ToList();
-            // Debug: Show number of members to pull and _lastSyncTime
-            //MessageBox.Show($"Members to pull: {onlineMembers.Count}, lastSyncTime: {_lastSyncTime}", "Debug");
-            //if (onlineMembers.Any())
-            //{
-            //    // Debug: Show LastModified of the first member
-            //    MessageBox.Show($"First online member LastModified: {onlineMembers.First().LastModified}", "Debug");
-            //}
+                .Where(m => m.LastModified > _lastSyncTime)
+                .AsNoTracking()
+                .ToList();
 
+            _logger.LogInformation(
+                "Pulling online members changed since {LastSyncTime:u}: count={Count}",
+                _lastSyncTime, onlineMembers.Count);
+
+            if (onlineMembers.Count == 0)
+            {
+                _localContext.ChangeTracker.Clear();
+                return;
+            }
+
+            var onlineIds = onlineMembers.Select(m => m.Id).ToList();
+            var localById = _localContext.Members
+                .AsNoTracking()
+                .Where(m => onlineIds.Contains(m.Id))
+                .ToList()
+                .GroupBy(m => m.Id)
+                .ToDictionary(group => group.Key, group => group.First());
+
+            // New online members are rejected if their phone number is already stored locally.
+            // Preload the matching phone numbers once instead of querying per member.
+            var newOnlineMembers = onlineMembers.Where(m => !localById.ContainsKey(m.Id)).ToList();
+            var phoneNumbers = newOnlineMembers
+                .Where(m => m.PhoneNumber != null)
+                .Select(m => m.PhoneNumber!)
+                .Distinct()
+                .ToList();
+            var usedPhones = phoneNumbers.Count == 0
+                ? new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+                : _localContext.Members
+                    .AsNoTracking()
+                    .Where(m => m.PhoneNumber != null && phoneNumbers.Contains(m.PhoneNumber))
+                    .Select(m => m.PhoneNumber!)
+                    .ToList()
+                    .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var hasLocalNullPhone = newOnlineMembers.Any(m => m.PhoneNumber == null)
+                && _localContext.Members.AsNoTracking().Any(m => m.PhoneNumber == null);
+
+            var pending = new List<PendingRow<Member>>();
             foreach (var onlineMember in onlineMembers)
             {
-                try
-                {
-                    //var localMember = _localContext.Members.Find(onlineMember.Id);
-                    var localMember = _localContext.Members
-                        .AsNoTracking()
-                        .SingleOrDefault(m => m.Id == onlineMember.Id);
+                cancellationToken.ThrowIfCancellationRequested();
 
-                    if (localMember == null || localMember.LastModified < onlineMember.LastModified)
+                localById.TryGetValue(onlineMember.Id, out var localMember);
+
+                if (localMember != null)
+                {
+                    if (localMember.LastModified >= onlineMember.LastModified)
+                        continue;
+
+                    var incoming = onlineMember;
+                    incoming.SyncStatus = true;
+                    pending.Add(new PendingRow<Member>
                     {
-                        var trackedInLocal = _localContext.ChangeTracker
-                        .Entries<Member>()
-                        .FirstOrDefault(e => e.Entity.Id == onlineMember.Id);
-                        if (trackedInLocal != null)
+                        Item = incoming,
+                        Description = $"member {incoming.Id}",
+                        Apply = () =>
                         {
-                            trackedInLocal.State = EntityState.Detached;
+                            _localContext.Members.Attach(incoming);
+                            _localContext.Entry(incoming).State = EntityState.Modified;
                         }
-
-                        
-
-                        //_logger.LogInformation("Before download, PicturePath: {PicturePath}", onlineMember.PicturePath);
-                        //// Handle image download if necessary
-                        //if (!string.IsNullOrEmpty(onlineMember.PicturePath) && onlineMember.PicturePath.StartsWith("https://drive.google.com"))
-                        //{
-                        //    onlineMember.PicturePath = _googleDriveService.DownloadImage(onlineMember.PicturePath);
-                        //    _logger.LogInformation("After download, PicturePath: {PicturePath}", onlineMember.PicturePath);
-                        //}
-
-                        // The pulled row now matches the online DB, so mark the local copy synced.
-                        // Without this, online rows saved with SyncStatus=false are pushed/scanned
-                        // again on every sync even though nothing changed locally.
-                        onlineMember.SyncStatus = true;
-
-                        if (localMember == null)
-                        {
-                            var existingMember = _localContext.Members.FirstOrDefault(m => m.PhoneNumber == onlineMember.PhoneNumber);
-                            if (existingMember == null)
-                            {
-                                _localContext.Members.Add(onlineMember);
-                                _logger.LogInformation("After download, PicturePath: {PicturePath}", onlineMember.PicturePath);
-                            }
-                            else
-                            {
-                                _logger.LogWarning("Skipped an online member because that phone number is already saved locally. Member id {MemberId}", onlineMember.Id);
-                            }
-                            //_localContext.Members.Add(onlineMember);
-                            //_logger.LogInformation("After download, PicturePath: {PicturePath}", onlineMember.PicturePath);
-                        }
-                        else
-                        {
-                            //_localContext.Entry(localMember).CurrentValues.SetValues(onlineMember);
-                            _localContext.Members.Attach(onlineMember);
-                            _localContext.Entry(onlineMember).State = EntityState.Modified;
-                            _logger.LogInformation("After download, PicturePath: {PicturePath}", onlineMember.PicturePath);
-                        }
-
-                        _logger.LogInformation("After download, PicturePath: {PicturePath}", onlineMember.PicturePath);
-                        _localContext.SaveChanges();
-                    }
-                }
-                catch (Exception ex)
-                {
-                    _failedRowCount++;
-                    _logger.LogWarning(ex, "Failed to pull member {MemberId}", onlineMember.Id);
-                    _localContext.ChangeTracker.Clear();
+                    });
                     continue;
+                }
+
+                var phoneConflict = onlineMember.PhoneNumber == null
+                    ? hasLocalNullPhone
+                    : usedPhones.Contains(onlineMember.PhoneNumber);
+                if (phoneConflict)
+                {
+                    _logger.LogWarning(
+                        "Skipped an online member because that phone number is already saved locally. Member id {MemberId}",
+                        onlineMember.Id);
+                    continue;
+                }
+
+                if (onlineMember.PhoneNumber == null)
+                    hasLocalNullPhone = true;
+                else
+                    usedPhones.Add(onlineMember.PhoneNumber);
+
+                onlineMember.SyncStatus = true;
+                var newLocalMember = onlineMember;
+                pending.Add(new PendingRow<Member>
+                {
+                    Item = newLocalMember,
+                    Description = $"member {newLocalMember.Id}",
+                    Apply = () => _localContext.Members.Add(newLocalMember)
+                });
+            }
+
+            SavePendingRows(_localContext, pending, cancellationToken);
+        }
+
+        private void PullImportStaging(CancellationToken cancellationToken = default)
+        {
+            var onlineRows = _onlineContext.MemberImportStaging
+                .Where(s => s.LastModified > _lastSyncTime)
+                .AsNoTracking()
+                .ToList();
+
+            _logger.LogInformation(
+                "Pulling online import issues changed since {LastSyncTime:u}: count={Count}",
+                _lastSyncTime, onlineRows.Count);
+
+            if (onlineRows.Count == 0)
+            {
+                _localContext.ChangeTracker.Clear();
+                return;
+            }
+
+            var onlineIds = onlineRows.Select(s => s.Id).ToList();
+            var localById = _localContext.MemberImportStaging
+                .AsNoTracking()
+                .Where(s => onlineIds.Contains(s.Id))
+                .ToList()
+                .GroupBy(s => s.Id)
+                .ToDictionary(group => group.Key, group => group.First());
+
+            var pending = new List<PendingRow<MemberImportStaging>>();
+            foreach (var onlineRow in onlineRows)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                localById.TryGetValue(onlineRow.Id, out var localRow);
+                if (localRow != null && localRow.LastModified >= onlineRow.LastModified)
+                    continue;
+
+                onlineRow.SyncStatus = true;
+                var incoming = onlineRow;
+                if (localRow == null)
+                {
+                    pending.Add(new PendingRow<MemberImportStaging>
+                    {
+                        Item = incoming,
+                        Description = $"import issue {incoming.Id}",
+                        Apply = () => _localContext.MemberImportStaging.Add(incoming)
+                    });
+                }
+                else
+                {
+                    pending.Add(new PendingRow<MemberImportStaging>
+                    {
+                        Item = incoming,
+                        Description = $"import issue {incoming.Id}",
+                        Apply = () =>
+                        {
+                            _localContext.MemberImportStaging.Attach(incoming);
+                            _localContext.Entry(incoming).State = EntityState.Modified;
+                        }
+                    });
                 }
             }
 
-            _localContext.ChangeTracker.Clear();
-            //MessageBox.Show("Online Members Pulled", "Syncing", MessageBoxButton.OK, MessageBoxImage.Information);
+            SavePendingRows(_localContext, pending, cancellationToken);
         }
 
-        private void PullAttendances()
+        private void PullVisitors(CancellationToken cancellationToken = default)
+        {
+            var onlineVisitors = _onlineContext.Visitors
+                .Where(v => v.LastModified > _lastSyncTime)
+                .AsNoTracking()
+                .ToList();
+
+            _logger.LogInformation(
+                "Pulling online visitors changed since {LastSyncTime:u}: count={Count}",
+                _lastSyncTime, onlineVisitors.Count);
+
+            if (onlineVisitors.Count == 0)
+            {
+                _localContext.ChangeTracker.Clear();
+                return;
+            }
+
+            var onlineIds = onlineVisitors.Select(v => v.Id).ToList();
+            var localById = _localContext.Visitors
+                .AsNoTracking()
+                .Where(v => onlineIds.Contains(v.Id))
+                .ToList()
+                .GroupBy(v => v.Id)
+                .ToDictionary(group => group.Key, group => group.First());
+
+            var pending = new List<PendingRow<Visitor>>();
+            foreach (var onlineVisitor in onlineVisitors)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                localById.TryGetValue(onlineVisitor.Id, out var localVisitor);
+
+                if (localVisitor == null)
+                {
+                    var incoming = CloneVisitor(onlineVisitor);
+                    incoming.SyncStatus = true;
+                    pending.Add(new PendingRow<Visitor>
+                    {
+                        Item = incoming,
+                        Description = $"visitor {incoming.Id}",
+                        Apply = () => _localContext.Visitors.Add(incoming)
+                    });
+                    continue;
+                }
+
+                if (localVisitor.LastModified >= onlineVisitor.LastModified)
+                    continue;
+
+                if (!localVisitor.SyncStatus)
+                {
+                    LogConflict("Visitor", onlineVisitor.Id);
+                    continue;
+                }
+
+                var updated = CloneVisitor(onlineVisitor);
+                updated.SyncStatus = true;
+                pending.Add(new PendingRow<Visitor>
+                {
+                    Item = updated,
+                    Description = $"visitor {updated.Id}",
+                    Apply = () =>
+                    {
+                        _localContext.Visitors.Attach(updated);
+                        _localContext.Entry(updated).State = EntityState.Modified;
+                    }
+                });
+            }
+
+            SavePendingRows(_localContext, pending, cancellationToken);
+        }
+
+        private void PullAttendances(CancellationToken cancellationToken = default)
         {
             var onlineAttendances = _onlineContext.Attendances
                 .Where(a => a.AttendanceLastModified > _lastSyncTime)
                 .AsNoTracking()
                 .ToList();
 
+            _logger.LogInformation(
+                "Pulling online attendances changed since {LastSyncTime:u}: count={Count}",
+                _lastSyncTime, onlineAttendances.Count);
+
+            if (onlineAttendances.Count == 0)
+            {
+                _localContext.ChangeTracker.Clear();
+                return;
+            }
+
+            var onlineIds = onlineAttendances.Select(a => a.Id).ToList();
+            var onlineMemberIds = onlineAttendances
+                .Where(a => a.MemberId != null)
+                .Select(a => a.MemberId!)
+                .Distinct()
+                .ToList();
+            var onlineDates = onlineAttendances
+                .Select(a => a.ServiceDate)
+                .Distinct()
+                .ToList();
+            var hasOnlineNullMember = onlineAttendances.Any(a => a.MemberId == null);
+
+            var localCandidates = _localContext.Attendances
+                .AsNoTracking()
+                .Where(a => onlineIds.Contains(a.Id) ||
+                            (onlineDates.Contains(a.ServiceDate) &&
+                             ((a.MemberId != null && onlineMemberIds.Contains(a.MemberId)) ||
+                              (a.MemberId == null && hasOnlineNullMember))))
+                .ToList();
+
+            var localById = new Dictionary<string, Attendance>();
+            var localByKey = new Dictionary<(string? MemberId, DateTime ServiceDate, ServiceType ServiceType), Attendance>();
+            foreach (var local in localCandidates)
+            {
+                localById.TryAdd(local.Id, local);
+                localByKey.TryAdd((local.MemberId, local.ServiceDate, local.ServiceType), local);
+            }
+
+            var pending = new List<PendingRow<Attendance>>();
             foreach (var onlineAttendance in onlineAttendances)
             {
-                try
+                cancellationToken.ThrowIfCancellationRequested();
+
+                Attendance? localAttendance = null;
+                if (localById.TryGetValue(onlineAttendance.Id, out var byId))
                 {
-                    var localAttendance = _localContext.Attendances
-                        .AsNoTracking()
-                        .SingleOrDefault(a =>
-                            a.Id == onlineAttendance.Id ||
-                            (a.MemberId == onlineAttendance.MemberId &&
-                             a.ServiceDate == onlineAttendance.ServiceDate &&
-                             a.ServiceType == onlineAttendance.ServiceType));
-
-                    if (localAttendance == null)
-                    {
-                        // The row already exists online, so it is synced by definition.
-                        onlineAttendance.AttendanceSyncStatus = true;
-                        _localContext.Attendances.Add(onlineAttendance);
-                        _localContext.SaveChanges();
-                        _localContext.ChangeTracker.Clear();
-                        continue;
-                    }
-
-                    if (localAttendance.AttendanceLastModified >= onlineAttendance.AttendanceLastModified)
-                        continue;
-
-                    if (!localAttendance.AttendanceSyncStatus)
-                    {
-                        // Local edit was never pushed. Keep it and surface the conflict instead of overwriting it.
-                        LogConflict("Attendance", $"{onlineAttendance.MemberId}|{onlineAttendance.ServiceDate:yyyy-MM-dd}|{onlineAttendance.ServiceType}");
-                        continue;
-                    }
-
-                    _logger.LogInformation("Updating existing local Attendance {AttendanceId}.", onlineAttendance.Id);
-                    var trackedLocal = _localContext.Attendances.FirstOrDefault(a => a.Id == localAttendance.Id);
-                    var values = CloneAttendance(onlineAttendance);
-                    // The row comes from the online DB, so mark it synced locally. Without this,
-                    // SQL Server datetime rounding makes the online timestamp look newer and the
-                    // next sync would push/conflict on an already-synced row forever.
-                    values.AttendanceSyncStatus = true;
-                    // Matched rows can have different local/online Ids (matched by member+date+type).
-                    // Keep the existing local primary key so the update targets the local row.
-                    values.Id = localAttendance.Id;
-                    if (trackedLocal == null)
-                    {
-                        _localContext.Attendances.Attach(values);
-                        _localContext.Entry(values).State = EntityState.Modified;
-                    }
-                    else
-                    {
-                        _localContext.Entry(trackedLocal).CurrentValues.SetValues(values);
-                    }
-
-                    _localContext.SaveChanges();
-                    _localContext.ChangeTracker.Clear();
+                    localAttendance = byId;
                 }
-                catch (Exception ex)
+                else if (localByKey.TryGetValue(
+                             (onlineAttendance.MemberId, onlineAttendance.ServiceDate, onlineAttendance.ServiceType),
+                             out var byKey))
                 {
-                    _failedRowCount++;
-                    _logger.LogWarning(ex, "Failed to pull attendance {AttendanceId}", onlineAttendance.Id);
-                    _localContext.ChangeTracker.Clear();
+                    localAttendance = byKey;
+                }
+
+                if (localAttendance == null)
+                {
+                    // The row already exists online, so it is synced by definition.
+                    var newLocal = CloneAttendance(onlineAttendance);
+                    newLocal.AttendanceSyncStatus = true;
+                    newLocal.Member = null!;
+                    pending.Add(new PendingRow<Attendance>
+                    {
+                        Item = newLocal,
+                        Description = $"attendance {onlineAttendance.Id}",
+                        Apply = () => _localContext.Attendances.Add(newLocal)
+                    });
                     continue;
                 }
+
+                if (localAttendance.AttendanceLastModified >= onlineAttendance.AttendanceLastModified)
+                    continue;
+
+                if (!localAttendance.AttendanceSyncStatus)
+                {
+                    // Local edit was never pushed. Keep it and surface the conflict instead of overwriting it.
+                    LogConflict(
+                        "Attendance",
+                        $"{onlineAttendance.MemberId}|{onlineAttendance.ServiceDate:yyyy-MM-dd}|{onlineAttendance.ServiceType}");
+                    continue;
+                }
+
+                // Matched rows can have different local/online Ids (matched by member+date+type).
+                // Keep the existing local primary key so the update targets the local row.
+                var updated = CloneAttendance(onlineAttendance);
+                updated.Id = localAttendance.Id;
+                updated.AttendanceSyncStatus = true;
+                updated.Member = null!;
+                pending.Add(new PendingRow<Attendance>
+                {
+                    Item = updated,
+                    Description = $"attendance {onlineAttendance.Id}",
+                    Apply = () =>
+                    {
+                        _localContext.Attendances.Attach(updated);
+                        _localContext.Entry(updated).State = EntityState.Modified;
+                    }
+                });
             }
+
+            SavePendingRows(_localContext, pending, cancellationToken);
         }
 
-        private void PullSummaries()
+        private void PullSummaries(CancellationToken cancellationToken = default)
         {
             var onlineSummaries = _onlineContext.ChurchAttendanceSummaries
                 .Where(s => s.SummaryLastModified > _lastSyncTime)
                 .AsNoTracking()
                 .ToList();
 
+            _logger.LogInformation(
+                "Pulling online summaries changed since {LastSyncTime:u}: count={Count}",
+                _lastSyncTime, onlineSummaries.Count);
+
+            if (onlineSummaries.Count == 0)
+            {
+                _localContext.ChangeTracker.Clear();
+                return;
+            }
+
+            var onlineDates = onlineSummaries
+                .Select(s => s.SummaryDate)
+                .Distinct()
+                .ToList();
+            var localByKey = _localContext.ChurchAttendanceSummaries
+                .AsNoTracking()
+                .Where(s => onlineDates.Contains(s.SummaryDate))
+                .ToList()
+                .GroupBy(s => (s.SummaryDate, s.ServiceType))
+                .ToDictionary(group => group.Key, group => group.First());
+
+            var pending = new List<PendingRow<ChurchAttendanceSummary>>();
             foreach (var onlineSummary in onlineSummaries)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                localByKey.TryGetValue((onlineSummary.SummaryDate, onlineSummary.ServiceType), out var localSummary);
+
+                if (localSummary == null)
+                {
+                    // The row already exists online, so it is synced by definition.
+                    var newLocal = CloneSummary(onlineSummary);
+                    newLocal.SummarySyncStatus = true;
+                    pending.Add(new PendingRow<ChurchAttendanceSummary>
+                    {
+                        Item = newLocal,
+                        Description = $"summary {onlineSummary.SummaryDate:yyyy-MM-dd}|{onlineSummary.ServiceType}",
+                        Apply = () => _localContext.ChurchAttendanceSummaries.Add(newLocal)
+                    });
+                    continue;
+                }
+
+                if (localSummary.SummaryLastModified >= onlineSummary.SummaryLastModified)
+                    continue;
+
+                if (!localSummary.SummarySyncStatus)
+                {
+                    LogConflict(
+                        "Summary",
+                        $"{onlineSummary.SummaryDate:yyyy-MM-dd}|{onlineSummary.ServiceType}");
+                    continue;
+                }
+
+                var updated = CloneSummary(onlineSummary);
+                updated.SummarySyncStatus = true;
+                pending.Add(new PendingRow<ChurchAttendanceSummary>
+                {
+                    Item = updated,
+                    Description = $"summary {onlineSummary.SummaryDate:yyyy-MM-dd}|{onlineSummary.ServiceType}",
+                    Apply = () =>
+                    {
+                        _localContext.ChurchAttendanceSummaries.Attach(updated);
+                        _localContext.Entry(updated).State = EntityState.Modified;
+                    }
+                });
+            }
+
+            SavePendingRows(_localContext, pending, cancellationToken);
+        }
+
+        /// <summary>
+        /// Applies and saves a batch of rows in one round trip. If the batch fails, every row is
+        /// retried individually so one bad row does not block the rest of the sync.
+        /// </summary>
+        private List<T> SavePendingRows<T>(
+            DbContext context,
+            List<PendingRow<T>> pending,
+            CancellationToken cancellationToken)
+        {
+            var succeeded = new List<T>(pending.Count);
+            if (pending.Count == 0)
+                return succeeded;
+
+            try
             {
                 try
                 {
-                    var localSummary = _localContext.ChurchAttendanceSummaries
-                        .AsNoTracking()
-                        .SingleOrDefault(s =>
-                            s.SummaryDate == onlineSummary.SummaryDate &&
-                            s.ServiceType == onlineSummary.ServiceType);
+                    foreach (var row in pending)
+                        row.Apply();
 
-                    if (localSummary == null)
-                    {
-                        // The row already exists online, so it is synced by definition.
-                        onlineSummary.SummarySyncStatus = true;
-                        _localContext.ChurchAttendanceSummaries.Add(onlineSummary);
-                        _localContext.SaveChanges();
-                        _localContext.ChangeTracker.Clear();
-                        continue;
-                    }
-
-                    if (localSummary.SummaryLastModified >= onlineSummary.SummaryLastModified)
-                        continue;
-
-                    if (!localSummary.SummarySyncStatus)
-                    {
-                        LogConflict("Summary", $"{onlineSummary.SummaryDate:yyyy-MM-dd}|{onlineSummary.ServiceType}");
-                        continue;
-                    }
-
-                    var trackedLocalSummary = _localContext.ChurchAttendanceSummaries.FirstOrDefault(s =>
-                        s.SummaryDate == onlineSummary.SummaryDate &&
-                        s.ServiceType == onlineSummary.ServiceType);
-                    var summaryValues = CloneSummary(onlineSummary);
-                    summaryValues.SummarySyncStatus = true;
-                    if (trackedLocalSummary == null)
-                    {
-                        _localContext.ChurchAttendanceSummaries.Attach(summaryValues);
-                        _localContext.Entry(summaryValues).State = EntityState.Modified;
-                    }
-                    else
-                    {
-                        _localContext.Entry(trackedLocalSummary).CurrentValues.SetValues(summaryValues);
-                    }
-
-                    _localContext.SaveChanges();
-                    _localContext.ChangeTracker.Clear();
+                    context.SaveChanges();
+                    foreach (var row in pending)
+                        succeeded.Add(row.Item);
+                    return succeeded;
                 }
                 catch (Exception ex)
                 {
-                    _failedRowCount++;
-                    _logger.LogWarning(ex, "Failed to pull summary {Date}-{Type}", onlineSummary.SummaryDate, onlineSummary.ServiceType);
-                    _localContext.ChangeTracker.Clear();
-                    continue;
+                    _logger.LogWarning(
+                        ex,
+                        "Batch save of {Count} row(s) failed; retrying rows individually.",
+                        pending.Count);
+                    context.ChangeTracker.Clear();
                 }
+
+                foreach (var row in pending)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    try
+                    {
+                        row.Apply();
+                        context.SaveChanges();
+                        succeeded.Add(row.Item);
+                    }
+                    catch (Exception ex)
+                    {
+                        _failedRowCount++;
+                        _logger.LogWarning(ex, "Failed to sync {Description}", row.Description);
+                    }
+                    finally
+                    {
+                        context.ChangeTracker.Clear();
+                    }
+                }
+
+                return succeeded;
+            }
+            finally
+            {
+                context.ChangeTracker.Clear();
+            }
+        }
+
+        private void SaveLocalChanges()
+        {
+            if (!_localContext.ChangeTracker.HasChanges())
+            {
+                _localContext.ChangeTracker.Clear();
+                return;
+            }
+
+            var affected = _localContext.ChangeTracker.Entries()
+                .Count(e => e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted);
+            try
+            {
+                _localContext.SaveChanges();
+            }
+            catch (Exception ex)
+            {
+                _failedRowCount += Math.Max(1, affected);
+                _logger.LogWarning(ex, "Failed to save {Count} local sync flag update(s).", affected);
+            }
+            finally
+            {
+                _localContext.ChangeTracker.Clear();
             }
         }
 
@@ -751,6 +1130,118 @@ namespace AccraRoadAttendance.Services
             local.ServiceTheme == online.ServiceTheme &&
             local.RecordedByUserId == online.RecordedByUserId &&
             local.LastModifiedByUserId == online.LastModifiedByUserId;
+
+        private static Member CloneMember(Member source) => new()
+        {
+            Id = source.Id,
+            FirstName = source.FirstName,
+            LastName = source.LastName,
+            OtherNames = source.OtherNames,
+            PhoneNumber = source.PhoneNumber,
+            Email = source.Email,
+            Sex = source.Sex,
+            PicturePath = source.PicturePath, // Initially set to local path
+            MembershipStartDate = source.MembershipStartDate,
+            IsActive = source.IsActive,
+            DateOfBirth = source.DateOfBirth,
+            Nationality = source.Nationality,
+            educationalLevel = source.educationalLevel,
+            Address = source.Address,
+            Location = source.Location,
+            HasFamilyMemberInChurch = source.HasFamilyMemberInChurch,
+            maritalStatus = source.maritalStatus,
+            occupationType = source.occupationType,
+            IsBaptized = source.IsBaptized,
+            PlaceOfBaptism = source.PlaceOfBaptism,
+            BaptismDate = source.BaptismDate,
+            Hometown = source.Hometown,
+            NextOfKinName = source.NextOfKinName,
+            NextOfKinContact = source.NextOfKinContact,
+            MotherName = source.MotherName,
+            MotherContact = source.MotherContact,
+            FatherName = source.FatherName,
+            FatherContact = source.FatherContact,
+            FamilyMemberName = source.FamilyMemberName,
+            FamilyMemberContact = source.FamilyMemberContact,
+            MemberRole = source.MemberRole,
+            Skills = source.Skills,
+            LastModified = source.LastModified,
+            SyncStatus = source.SyncStatus,
+            SpouseName = source.SpouseName,
+            SpouseContact = source.SpouseContact,
+            OccupationDescription = source.OccupationDescription,
+            PreviousCongregation = source.PreviousCongregation,
+            zone = source.zone
+        };
+
+        private static MemberImportStaging CloneImportStaging(MemberImportStaging source) => new()
+        {
+            Id = source.Id,
+            ImportBatchId = source.ImportBatchId,
+            SourceFileName = source.SourceFileName,
+            SourceRowNumber = source.SourceRowNumber,
+            Status = source.Status,
+            ValidationErrors = source.ValidationErrors,
+            FirstName = source.FirstName,
+            LastName = source.LastName,
+            OtherNames = source.OtherNames,
+            Gender = source.Gender,
+            PhoneNumber = source.PhoneNumber,
+            Email = source.Email,
+            DateOfBirth = source.DateOfBirth,
+            MembershipStartDate = source.MembershipStartDate,
+            IsActive = source.IsActive,
+            Nationality = source.Nationality,
+            Address = source.Address,
+            Location = source.Location,
+            Hometown = source.Hometown,
+            Zone = source.Zone,
+            MaritalStatus = source.MaritalStatus,
+            SpouseName = source.SpouseName,
+            SpouseContact = source.SpouseContact,
+            Occupation = source.Occupation,
+            OccupationDescription = source.OccupationDescription,
+            EducationLevel = source.EducationLevel,
+            IsBaptized = source.IsBaptized,
+            BaptismDate = source.BaptismDate,
+            PlaceOfBaptism = source.PlaceOfBaptism,
+            NextOfKinName = source.NextOfKinName,
+            NextOfKinContact = source.NextOfKinContact,
+            MotherName = source.MotherName,
+            MotherContact = source.MotherContact,
+            FatherName = source.FatherName,
+            FatherContact = source.FatherContact,
+            HasFamilyMemberInChurch = source.HasFamilyMemberInChurch,
+            FamilyMemberName = source.FamilyMemberName,
+            FamilyMemberContact = source.FamilyMemberContact,
+            MemberRole = source.MemberRole,
+            Skills = source.Skills,
+            PreviousCongregation = source.PreviousCongregation,
+            CreatedUtc = source.CreatedUtc,
+            LastModified = source.LastModified,
+            SyncStatus = source.SyncStatus
+        };
+
+        private static Visitor CloneVisitor(Visitor source) => new()
+        {
+            Id = source.Id,
+            ServiceDate = source.ServiceDate,
+            ServiceType = source.ServiceType,
+            FullName = source.FullName,
+            ResidentialAddress = source.ResidentialAddress,
+            IsChurchMember = source.IsChurchMember,
+            CongregationName = source.CongregationName,
+            AttendsOtherChurch = source.AttendsOtherChurch,
+            OtherChurchName = source.OtherChurchName,
+            Purpose = source.Purpose,
+            Contact = source.Contact,
+            RecordedAt = source.RecordedAt,
+            LastModified = source.LastModified,
+            SyncStatus = source.SyncStatus,
+            IsDeleted = source.IsDeleted,
+            RecordedByUserId = source.RecordedByUserId,
+            LastModifiedByUserId = source.LastModifiedByUserId
+        };
 
         private static Attendance CloneAttendance(Attendance source) => new()
         {
@@ -807,8 +1298,6 @@ namespace AccraRoadAttendance.Services
 
         private void SaveLastSyncTime(DateTime time)
         {
-            // Save the last sync time to the local context
-            //MessageBox.Show("Saving Last Sync Time", "Syncing", MessageBoxButton.OK, MessageBoxImage.Information);
             var syncMetadata = _localContext.SyncMetadata.FirstOrDefault(sm => sm.Key == "LastSyncTime");
             if (syncMetadata == null)
             {
@@ -821,7 +1310,13 @@ namespace AccraRoadAttendance.Services
             }
             _localContext.SaveChanges();
             _lastSyncTime = time;
-            //MessageBox.Show("Last Sync Time Saved", "Syncing", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+
+        private sealed class PendingRow<T>
+        {
+            public required T Item { get; init; }
+            public required Action Apply { get; init; }
+            public required string Description { get; init; }
         }
     }
 }

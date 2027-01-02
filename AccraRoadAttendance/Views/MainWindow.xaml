@@ -36,15 +36,34 @@
 
                 <!--  Navigation rail  -->
                 <Border Grid.Column="0" Background="{DynamicResource SidebarBackgroundBrush}">
-                    <DockPanel>
-                        <StackPanel DockPanel.Dock="Top" Margin="0,8,0,0">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+
+                        <!--
+                            Full-width brand header: the transparent logo sits directly on
+                            its own light surface instead of in a floating box, while the
+                            rest of the rail keeps the dark sidebar color.
+                        -->
+                        <Border
+                            x:Name="SidebarBrandPanel"
+                            Grid.Row="0"
+                            Padding="16,14,16,12"
+                            Background="{DynamicResource SidebarBrandBackgroundBrush}"
+                            BorderBrush="{DynamicResource SidebarBrandBorderBrush}"
+                            BorderThickness="0,0,0,1">
                             <Image
                                 x:Name="logoImage"
-                                Height="84"
-                                Margin="16,8,16,16"
-                                Source="{DynamicResource AppLogoSource}"
+                                Height="86"
+                                HorizontalAlignment="Center"
+                                Source="{DynamicResource SidebarLogoSource}"
                                 Stretch="Uniform" />
+                        </Border>
 
+                        <DockPanel Grid.Row="1">
+                            <StackPanel DockPanel.Dock="Top" Margin="0,10,0,0">
                             <Button
                                 x:Name="NavDashboard"
                                 Click="Navigate"
@@ -130,10 +149,10 @@
                                     <TextBlock VerticalAlignment="Center" Text="Users" />
                                 </StackPanel>
                             </Button>
-                        </StackPanel>
+                            </StackPanel>
 
-                        <!--  Account and application actions  -->
-                        <StackPanel DockPanel.Dock="Bottom" Margin="0,0,0,12">
+                            <!--  Account and application actions  -->
+                            <StackPanel DockPanel.Dock="Bottom" Margin="0,0,0,12">
                             <Border
                                 Margin="16,0,16,8"
                                 Padding="0,0,0,10"
@@ -198,8 +217,9 @@
                                     <TextBlock VerticalAlignment="Center" Text="Exit" />
                                 </StackPanel>
                             </Button>
-                        </StackPanel>
-                    </DockPanel>
+                            </StackPanel>
+                        </DockPanel>
+                    </Grid>
                 </Border>
 
                 <!--  Main content area  -->
@@ -256,12 +276,12 @@
                         </StackPanel>
 
                         <TextBlock
-                            x:Name="PageTitleText"
+                            x:Name="AppTitleText"
                             VerticalAlignment="Center"
                             FontSize="18"
                             FontWeight="SemiBold"
                             Foreground="{DynamicResource MaterialDesignBody}"
-                            Text="Dashboard" />
+                            Text="Accra Road Attendance" />
                     </DockPanel>
 
                     <ContentControl

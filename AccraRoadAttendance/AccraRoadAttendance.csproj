@@ -59,6 +59,7 @@
     <Resource Include="AppImages\CLogo.jpg" />
     <Resource Include="AppImages\CLogo.png" />
     <Resource Include="AppImages\CLogoc.png" />
+    <Resource Include="AppImages\CLogocWhite.png" />
     <Resource Include="AppImages\CLogoCropped.png" />
     <Resource Include="AppImages\CLogocw.png" />
     <Resource Include="AppImages\Logo.png" />

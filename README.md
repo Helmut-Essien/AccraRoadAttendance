@@ -25,7 +25,7 @@ A Windows desktop application for managing church member records, attendance, an
 
 - A dashboard with membership totals, last Sunday attendance and offering, a six-Sunday attendance chart, and members absent for two weeks or more.
 - Member registration, editing, details, activation/deactivation, photo storage, and Excel import.
-- Attendance marking for four service types, with per-member status, notes, visitor/children counts, offering, and service theme.
+- Attendance marking for four service types, with per-member status, notes, per-service visitor details (plus legacy visitor/children counts), offering, and service theme.
 - Seven report types with on-screen preview, PDF output using the church letterhead, and Excel export.
 - Role-based sign-in using ASP.NET Core Identity with `Admin` and `User` roles.
 - Two-way synchronization between a local SQL Server database and an online SQL Server database.
@@ -34,7 +34,7 @@ Current implementation notes:
 
 - The runtime database provider is SQL Server (`UseSqlServer`). The SQLite package is also used by the automated tests (in-memory SQLite), not by the running app.
 - Google Drive photo synchronization exists as commented-out code and is not registered in dependency injection. Member photos are stored locally.
-- Automated tests live in `AccraRoadAttendance.Tests` (xUnit) and cover the attendance service, audit/timestamp behaviour, and the absentee report calculator.
+- Automated tests live in `AccraRoadAttendance.Tests` (xUnit) and cover the attendance and visitor services, audit/timestamp behaviour, the absentee report calculator, member import, user-role assignment safety, two-database sync (local + online SQLite), and WPF view loading/heading checks on an STA dispatcher.
 
 ## Key Features
 
@@ -44,6 +44,7 @@ Current implementation notes:
 - Latest Sunday service figures: date, total present, men, women, and offering formatted in Ghanaian cedis (`en-GH`).
 - Bar chart of attendance for the most recent six Sunday services.
 - Absentee list for active members whose last present attendance was more than 14 days ago, or who have never been marked present and have been members for more than 14 days. New members within their first 14 days are excluded.
+- **PDF** button on the **Absent 14+ days** card saves that list as a PDF on the church letterhead, with full name, phone number, zone, address (when recorded), and last attendance date.
 
 ### Member Management
 
@@ -62,18 +63,21 @@ Current implementation notes:
 - Per-member status values: `Present`, `Absent`, and `Excused`, plus optional notes (max 500 characters).
 - Live totals for total present, male present, female present, absent, excused, visitors, and children. Totals cover the whole active roll regardless of search/zone filters.
 - **Bulk actions:** `Mark all present` and `Reset to absent`. When a search or zone filter is active, they only affect the filtered members and ask for confirmation; with no filter they apply to the whole active roll.
-- **Keyboard:** select one or more rows and press `P` (Present), `A` (Absent), or `E` (Excused); `Ctrl+S` opens the save flow. Shortcuts are ignored while typing in a text box or combo box.
+- **Keyboard:** select one or more rows and press `P` (Present), `A` (Absent), or `E` (Excused); `Ctrl+S` saves a draft. Shortcuts are ignored while typing in a text box or combo box.
 - **Filters and search:** search matches first, other, and last names, phone number, and zone; a zone filter (`All zones`, `No zone`, or a specific zone) can be combined with search. Pagination is sized to the available grid height.
-- **Save flow:**
+- **Draft flow (local-only):** status, notes, and theme changes are auto-saved to the local `AttendanceDrafts` / `AttendanceDraftMembers` tables about 1.5 seconds after editing. **Save draft** (or `Ctrl+S`) saves immediately without requiring visitors, children, or offering. Reopening the same date and service type restores the draft automatically. Drafts are never pushed by sync.
+- **Visitor details:** the **Visitors (N)** button on the attendance toolbar opens the visitor list for the selected service date and type (any date, any service type). **Add visitor** and **Edit** open a form matching the paper Visitors' Form: full name, residential address, Church of Christ membership (`Yes`/`No`), congregation name when a member, attendance of another church (`Yes`/`No`), other church name when applicable, purpose of coming (`To visit` / `To worship with us`), and contact. Only the conditional fields relevant to the visitor's answers are required; names and other text fields are trimmed and length-limited. Removing a visitor writes a syncable tombstone (`IsDeleted`) rather than deleting the row, so the removal propagates to the other database and the record is not resurrected by a later pull.
+- **Visitor count:** once any visitor details exist for a service (including removed/tombstoned visitors), the attendance summary's `Visitors` count is derived from the active detailed records, and the finalise dialog shows a locked **Visitors (from details)** field. For older services with no visitor details, the legacy manual numeric visitor count is preserved.
+- **Finalise flow:**
   1. The date must not be in the future. If a day-bound service type is chosen for the wrong weekday, the app asks for confirmation before saving (`Special Event` is always allowed).
   2. If attendance or a summary already exists for that date and service type, the app asks whether to update before opening the dialog.
   3. The **Save service details** dialog collects visitors, children, offering amount, and service theme. It shows a review of the roll (`N active members — x Present, y Absent, z Excused`). When **no member is marked Present**, the dialog shows a warning banner and the confirm button changes to `Save anyway`; saving is still possible but never silent.
-  4. Attendance rows, the matching `ChurchAttendanceSummary`, and audit fields are saved in one database transaction. Only changed rows are updated; unchanged rows keep their timestamps and sync flags.
-- Existing rows for members who are no longer active are **kept untouched** when a service is re-saved; historical attendance is never deleted by re-saving.
+  4. **Finalise & save** writes attendance rows, the matching `ChurchAttendanceSummary`, and audit fields in one database transaction, and deletes the local draft in the same transaction. Only changed rows are updated; unchanged rows keep their timestamps and sync flags. When detailed visitors exist, the summary's `Visitors` count uses their active count and ignores any stale manual value.
+- Existing rows for members who are no longer active are **kept untouched** when a service is re-saved; historical attendance is never deleted by re-saving. Official reports read only finalised `Attendances` and `ChurchAttendanceSummaries`, so drafts never pollute them.
 - Audit and sync fields: new rows store `RecordedByUserId`, `LastModifiedByUserId`, `RecordedAt`, and UTC `AttendanceLastModified`; edited rows update `LastModifiedByUserId` and `AttendanceLastModified`, reset `AttendanceSyncStatus` to `false`, and preserve `RecordedAt` and `RecordedByUserId`. The same audit fields and sync-reset behaviour apply to the summary (`SummaryLastModified`, `SummarySyncStatus`).
-- After a save, a caption near the Save button shows `Last saved <date/time> by <email>` (resolved from the user ID; hidden if the account no longer exists).
-- The Save button and toolbar actions are disabled while loading, while no date/service type is selected, and during the transaction; rapid double-clicks open at most one dialog and save once.
-- Unsaved status/notes/theme changes are protected when switching date or service type, navigating to another page, logging out, exiting, or closing the window (including Alt+F4). Choosing No keeps the page and edits.
+- The footer caption shows `Unsaved changes`, `Saving draft…`, `Draft saved <date/time> by <email>`, or `Last saved <date/time> by <email>` (resolved from the user ID; hidden if the account no longer exists).
+- Save/finalise buttons and toolbar actions are disabled while loading, while no date/service type is selected, and during the transaction; rapid double-clicks open at most one dialog and save once.
+- Switching date or service type auto-saves the current draft first. Navigating to another page, logging out, exiting, or closing the window (including Alt+F4) with unsaved edits shows **Save draft & continue / Discard changes / Stay**. `Stay` keeps the current page and edits.
 - Opening the page preselects the service type suggested by today's weekday (Sunday → Sunday Service, Wednesday → Wednesday Prayer, Thursday → Thursday Bible Study); other days leave the type empty until the user chooses. Changing the date only auto-selects when the type is empty; a user-selected type is never overridden.
 - Old attendance rows keep their original `RecordedAt`; records are never back-dated to page-load time.
 
@@ -122,13 +126,14 @@ Report data definitions:
 ### Data Synchronization
 
 - Manual **Sync data** button in the main window, plus an automatic sync attempt during startup when the internet check succeeds.
-- Synchronization runs `PushLocalChanges` before `PullOnlineChanges` for members, attendances, and attendance summaries.
+- Synchronization runs `PushLocalChanges` before `PullOnlineChanges` for members, import issues, visitors, attendances, and attendance summaries.
 - Changes are compared by UTC `LastModified` timestamps (`LastModified`, `AttendanceLastModified`, and `SummaryLastModified`). `LastSyncTime` is stored with `"o"` round-trip formatting and parsed with `DateTimeStyles.RoundtripKind`, normalized to UTC.
-- Local attendance/summary rows are selected for push when `!SyncStatus` or `LastModified > LastSyncTime`. Pushing a row to the online DB marks the local row synced (`true`); pulling a row from the online DB stores it locally as synced (`true`) so it is not pushed back.
+- Local attendance/summary/visitor rows are selected for push when `!SyncStatus` or `LastModified > LastSyncTime`. Pulling online members, import issues, visitors, attendances, and summaries only queries rows with `LastModified > LastSyncTime`. Pushing a row to the online DB marks the local row synced (`true`); pulling a row from the online DB stores it locally as synced (`true`) so it is not pushed back. Visitor tombstones (`IsDeleted`) sync like any other visitor change.
+- Each sync phase prefetches the matching online/local rows once, stages the changed rows, and saves them in batches instead of issuing a lookup and save per row. Local sync-flag updates are also saved in one batch. If a batch save fails, the rows are retried individually so one bad row does not block the others.
 - Pushing attendance/summary updates edits the single tracked online row with `CurrentValues.SetValues` (no duplicate tracking of the same key); clones are detached from navigation properties.
-- **Conflict rule:** a local unsynced edit is never overwritten by pull. If the online row is newer than an unsynced local row, push leaves both rows untouched and pull skips the local row; the conflict is logged as a warning and counted once in the completion message (`Synchronization complete with N conflict(s) — local edits were kept`). Failed member/attendance/summary rows are logged with warnings and counted in the completion message (`N failed row(s)`). There is no conflict-resolution UI yet; resolve by re-saving on one device after the other syncs.
+- **Conflict rule:** a local unsynced edit is never overwritten by pull. If the online row is newer than an unsynced local row, push leaves both rows untouched and pull skips the local row; the conflict is logged as a warning and counted once in the completion message (`Synchronization complete with N conflict(s) — local edits were kept`). Failed member/visitor/attendance/summary rows are logged with warnings and counted in the completion message (`N failed row(s)`). There is no conflict-resolution UI yet; resolve by re-saving on one device after the other syncs.
 - The local `SyncMetadata` table stores the `LastSyncTime` key.
-- Sync retries failed attempts up to three times with a delay and reports progress. If sync fails, the app continues with local data.
+- Sync retries failed attempts up to three times with a 2-second delay between attempts and reports progress. If sync fails, the app continues with local data.
 - Photos are not uploaded or downloaded by the active sync implementation.
 
 ### User Management
@@ -136,7 +141,7 @@ Report data definitions:
 - Accessible only to users in the `Admin` role. The navigation item is hidden for other users, and the handler also checks the role.
 - Create a user by searching for a member who does not already have an account, choosing a role, confirming the email, and setting a password.
 - User accounts are linked to a member through the optional `MemberId` foreign key.
-- Change a user's role or delete a user from the users grid.
+- Change a user's role or delete a user from the users grid. Role updates assign the replacement role before removing the old role(s) and roll back on failure, so a failed update never leaves an account without a role; the last administrator cannot be demoted or deleted.
 - Seeded roles: `Admin` and `User`.
 
 ### User Experience
@@ -184,7 +189,13 @@ AccraRoadAttendance/
 |-- AccraRoadAttendance.Tests/              # xUnit tests (SQLite in-memory)
 |   |-- TestHost.cs                         # Real DbContext + Identity + AttendanceService test host
 |   |-- AttendanceServiceTests.cs
-|   `-- AbsenteeReportCalculatorTests.cs
+|   |-- AbsenteeReportCalculatorTests.cs
+|   |-- MemberImportStagingTests.cs
+|   |-- MemberTests.cs
+|   |-- UserRoleServiceTests.cs
+|   |-- SyncServiceTests.cs                 # Two-database local/online SQLite sync tests
+|   |-- WpfViewTests.cs                     # STA WPF view tests
+|   `-- WpfTestSupport.cs
 `-- AccraRoadAttendance/
     |-- AccraRoadAttendance.csproj
     |-- App.xaml / App.xaml.cs              # Theme resources, DI host, startup
@@ -205,6 +216,7 @@ AccraRoadAttendance/
     |   |-- Member.cs
     |   |-- Attendance.cs
     |   |-- ChurchAttendanceSummary.cs
+    |   |-- Visitor.cs
     |   |-- User.cs
     |   `-- SyncMetadata.cs
     |-- Properties/
@@ -224,7 +236,8 @@ AccraRoadAttendance/
     |   |-- INavigationGuard.cs             # ConfirmLeave() hook for pages with unsaved work
     |   |-- INavigationService.cs           # Navigation interface, implementation, IParameterReceiver
     |   |-- MemberImportService.cs          # Excel template and import validation
-    |   `-- SyncService.cs                  # Local/online database sync
+    |   |-- SyncService.cs                  # Local/online database sync
+    |   `-- UserRoleService.cs              # Safe single-role account updates
     `-- Views/
         |-- Login.xaml(.cs)
         |-- LogoSplashWindow.xaml(.cs)
@@ -234,7 +247,9 @@ AccraRoadAttendance/
             |-- Dashboard/Dashboard.xaml(.cs)
             |-- Attendance/
             |   |-- MarkAttendance.xaml(.cs)
-            |   `-- VisitorsInputWindow.xaml(.cs)
+            |   |-- VisitorsInputWindow.xaml(.cs)
+            |   |-- VisitorRecordsWindow.xaml(.cs)
+            |   `-- VisitorFormWindow.xaml(.cs)
             |-- Members/
             |   |-- Members.xaml(.cs)
             |   |-- AddMembers.xaml(.cs)
@@ -256,9 +271,10 @@ All WPF windows and pages, organized by feature. `MainWindow` is the shell; page
 #### `Services/`
 
 - `CurrentUserService` validates credentials through `UserManager<User>` and stores the current claims principal for the session. It is registered as a singleton so the signed-in user is shared by the login window, the main window, and per-navigation page scopes; it also exposes `GetUserId()` and `GetUserEmail()`.
-- `AttendanceService` owns loading the alphabetical active-member roll (missing records default to `Absent`) and the save transaction: validation (date/type/amounts/lengths), dirty-aware row upserts, no deletion of historical rows, audit fields from `CurrentUserService`, summary totals and sync flags. `MarkAttendance` only collects UI input and shows results.
+- `AttendanceService` owns loading the alphabetical active-member roll (missing records default to `Absent`), per-service visitor CRUD with validation and soft-delete tombstones, and the save transaction: validation (date/type/amounts/lengths), dirty-aware row upserts, no deletion of historical rows, audit fields from `CurrentUserService`, summary totals (using active visitor details when present) and sync flags. `MarkAttendance` only collects UI input and shows results.
 - `AbsenteeReportCalculator` is a pure, unit-tested implementation of the absentee-report rules (eligibility from membership start date, excused excluded from denominator, active-only by default).
-- `SyncService` pushes local changes to `OnlineAttendanceDbContext` and pulls online changes back into `AttendanceDbContext`. It compares UTC timestamps, marks pushed/pulled rows synced, and reports conflicts/failed rows in the completion message.
+- `SyncService` pushes local changes (members, import issues, visitors, attendances, summaries) to `OnlineAttendanceDbContext` and pulls online changes back into `AttendanceDbContext`. It compares UTC timestamps, marks pushed/pulled rows synced, and reports conflicts/failed rows in the completion message.
+- `UserRoleService` applies role changes assign-before-remove with rollback and guards the last administrator account.
 - `MemberImportService` creates the Excel template and validates import rows.
 - `INavigationService.cs` contains `INavigationService`, the `NavigationService` implementation, and `IParameterReceiver`. Before disposing the current page scope it calls `INavigationGuard.ConfirmLeave()` when the current page implements the guard.
 - `INavigationGuard` is implemented by `MarkAttendance` and checked by `NavigationService` and `MainWindow` (logout, exit, window close).
@@ -272,7 +288,7 @@ All WPF windows and pages, organized by feature. `MainWindow` is the shell; page
 
 #### `Models/`
 
-EF Core entities: `Member`, `Attendance`, `ChurchAttendanceSummary`, `User` (extends `IdentityUser`), and `SyncMetadata`.
+EF Core entities: `Member`, `Attendance`, `ChurchAttendanceSummary`, `Visitor`, `AttendanceDraft`/`AttendanceDraftMember` (local-only), `User` (extends `IdentityUser`), and `SyncMetadata`.
 
 #### `Migrations/`
 
@@ -283,7 +299,7 @@ Startup applies local migrations automatically. Online migrations are not applie
 
 #### `Resources/` and `AppImages/`
 
-- `AppImages/` holds logos and other packaged image assets, including light/dark logo variants used by the login and main windows.
+- `AppImages/` holds logos and other packaged image assets. The sidebar uses a full-width light brand header carrying the transparent color logo (`CLogoc.png`); login and splash show `CLogoc.png` in light mode and the white transparent `CLogocWhite.png` in dark mode, so the logo sits seamlessly on its surrounding surface.
 - `Resources/` holds encrypted Google Drive credential files and `encrypt.txt`. The active app does not use Google Drive photo sync.
 
 #### `Properties/`
@@ -424,27 +440,28 @@ The dashboard loads:
 
 #### Member Form Rules
 
-Required fields include first name, last name, gender, 10-digit phone number, date of birth, marital status, occupation type, education level, nationality, address, next of kin name, and 10-digit next of kin contact.
+Required fields currently match the `Members` database NOT NULL user fields: first name, last name, gender, and marital status. All other fields are optional (nullable in the database), including phone number, date of birth, occupation type, education level, nationality, address, next of kin details, spouse details, baptism date/place, and family member details.
 
-Additional conditional and validation rules:
+Validation rules that apply when a value is entered:
 
-- Email is optional, must look like an email address, and must be unique when present. Phone numbers must be unique.
-- Married members require spouse name and 10-digit spouse contact.
-- Baptized members require a past baptism date and place of baptism.
-- Members with a family member in church require the family member's name and 10-digit contact.
-- Optional mother, father, spouse, and family contacts must be 10 digits when provided.
+- Email is optional, must look like an email address, max 50 characters, and must be unique when present.
+- Phone numbers are optional; when entered they must be 10 digits and unique.
+- Optional mother, father, spouse, next of kin, and family member contacts must be 10 digits when provided.
+- A baptism date, when entered, must be a past date. It can be a full date or month/year only (for example `03/2010`), stored as the first day of that month.
 - New members receive a ULID string ID on creation. Edits update `LastModified` and set `SyncStatus` to `false`.
+- The previous stricter required-field and conditional rules are saved in `.grok/skills/accraroad-domain/SKILL.md` under "Deferred required-field rules" so they can be restored later.
 
 #### Excel Import
 
 The member import workflow uses ClosedXML:
 
 - **Download template** creates a workbook with a `Members` sheet containing 35 columns and an `Instructions` sheet.
-- Required columns: `First Name`, `Last Name`, `Gender`, `Phone Number`, `Date of Birth`, `Nationality`, `Address`, `Marital Status`, `Occupation`, `Education Level`, `Next of Kin Name`, and `Next of Kin Contact`.
-- Phone fields are formatted as text. Imported phone numbers are normalized: a leading `233` prefix on a 12-digit number becomes `0...`, and 9-digit numbers are prefixed with `0`. All phone numbers must end up as 10 digits.
-- Blank `Is Active` defaults to active; blank boolean fields default to false.
-- Dates accept Excel date values or common day/month/year formats such as `15/03/1990`.
-- The preview shows every non-empty row as `Ready` or `Error` with validation messages. Only valid rows are saved, and the dialog rechecks phone/email duplicates against the database immediately before saving.
+- Required columns: `First Name`, `Last Name`, `Gender`, `Marital Status`. Every other column is optional, including `Phone Number`, `Date of Birth`, `Nationality`, `Address`, `Occupation`, `Education Level`, `Next of Kin Name`, `Next of Kin Contact`, spouse details, and baptism/family details.
+- Phone fields are formatted as text. Imported phone numbers are normalized: a leading `233` prefix on a 12-digit number becomes `0...`, and 9-digit numbers are prefixed with `0`. Phone and contact numbers, when entered, must end up as 10 digits; a blank phone number is stored as `null`.
+- Blank `Is Active` defaults to active; blank boolean fields default to false. Placeholder cells such as `-` or `N/A` are treated as blank, so nullable fields (for example `Baptism Date` and contact fields) are stored as `null` and are not flagged by format checks. Boolean database columns are not nullable, so blank/placeholder Yes-No cells use their defaults (`No`, except blank `Is Active` = active).
+- Dates accept Excel date values (including short date formatted cells) or short date text such as `15/03/1990`, `3/15/1990`, `15/03/90`, or `15.03.1990`. Baptism Date also accepts month/year only, such as `03/2010`, `2010-03`, or `March 2010`.
+- The preview shows every non-empty row as `Ready`, `Error`, or `Existing`. Ready rows are added to Members; rows with issues are saved to **Import issues**; rows already saved as members are skipped. The dialog rechecks phone/email duplicates against the database immediately before saving.
+- On **Import issues**, rows can be resolved individually, discarded, or cleared all at once. **Download template** exports all pending issues as a `Members` workbook with the same template columns, red-highlights the cells that need fixing, and includes a hidden `Import Issue ID` column that links the re-uploaded file back to the original pending issues.
 
 ### Marking Attendance
 
@@ -454,21 +471,22 @@ The member import workflow uses ClosedXML:
    - Use **Mark all present** / **Reset to absent** (toolbar). With a search or zone filter active, only the filtered members change and a confirmation shows the count; with no filter, the whole active roll changes.
    - Select one or more rows and press `P`, `A`, or `E`.
 4. Optionally filter the list with the search box (names, phone, zone) and the **Zone** filter. Pagination and the grid update; the on-screen totals and the saved roll always cover the whole active roll.
-5. Click **Save** (or press `Ctrl+S`). If records or a summary already exist for that date and service type, confirm whether to update them first.
-6. The **Save service details** dialog opens with visitors, children, offering amount, and service theme prefilled from the saved summary (the theme is prefilled from the theme box). Review the roll summary at the top:
-   - Normal: `Roll: N active members — x Present, y Absent, z Excused`; button says `Save summary`.
+5. Marks are auto-saved to a local draft. Use **Save draft** (or `Ctrl+S`) to save immediately; no visitors, children, or offering are needed. Leaving the page with unsaved edits offers **Save draft & continue**, **Discard changes**, or **Stay**.
+6. When ready, click **Finalise & save**. If records or a summary already exist for that date and service type, confirm whether to update them first.
+7. The **Save service details** dialog opens with visitors, children, offering amount, and service theme prefilled from the saved summary or draft (the theme is prefilled from the theme box). Review the roll summary at the top:
+   - Normal: `Roll: N active members — x Present, y Absent, z Excused`; button says `Save attendance`.
    - If **no member is Present**: an amber warning states the roll will be saved with 0 Present and shows the Absent/Excused counts; the button changes to `Save anyway`. Saving is still allowed.
-7. On confirm, the app validates and writes attendance rows plus the `ChurchAttendanceSummary` in one transaction (controls disabled while saving, no double save). Only rows whose status or notes changed are updated; new rows are inserted; existing rows for inactive or absent-from-the-roll members are left intact.
-8. After saving, the page reloads from the database, shows `Last saved <date/time> by <email>` (or `Last saved <date/time>` if the user account no longer exists), and shows the success message.
+8. On confirm, the app validates and writes attendance rows plus the `ChurchAttendanceSummary` in one transaction (controls disabled while saving, no double save) and deletes the local draft. Only rows whose status or notes changed are updated; new rows are inserted; existing rows for inactive or absent-from-the-roll members are left intact.
+9. After finalising, the page reloads from the database, shows `Last saved <date/time> by <email>` (or `Last saved <date/time>` if the user account no longer exists), and shows the success message.
 
 Notes:
 
-- Members default to `Absent` until changed — this is intentional and is not configurable. Use the dialog review and toolbar counts to catch incomplete rolls before saving.
-- Choosing a day-bound service type (Sunday Service, Wednesday Prayer, Thursday Bible Study) for a date that falls on another weekday shows a Yes/No confirmation before saving. `Special Event` has no weekday restriction.
-- Changing the date or service type while there are unsaved changes asks for confirmation before reloading.
-- Unsaved changes also trigger a Yes/No prompt when navigating to another page, logging out, exiting, or closing the window. Choosing No stays on the page with all edits intact.
+- Members default to `Absent` until changed — this is intentional and is not configurable. Use the dialog review and toolbar counts to catch incomplete rolls before finalising.
+- Choosing a day-bound service type (Sunday Service, Wednesday Prayer, Thursday Bible Study) for a date that falls on another weekday shows a Yes/No confirmation before finalising. `Special Event` has no weekday restriction.
+- Changing the date or service type saves the current draft automatically, then loads the new roll (restoring its draft if one exists).
+- Reopening the page and selecting the same date and service type restores the unfinished draft automatically.
 - The app tracks changes to statuses, notes, the service theme, and bulk/keyboard changes.
-- The save logic lives in `Services/AttendanceService.cs` (tested); the page code-behind only handles UI state.
+- The draft load/save/finalise logic lives in `Services/AttendanceService.cs` (tested); the page code-behind only handles UI state. Drafts stay on the local computer only.
 
 ### Reports
 
@@ -508,6 +526,9 @@ Notes:
 | `Attendances` | String primary key (`Id`). Unique composite index on `(MemberId, ServiceDate, ServiceType)`, index on `ServiceDate`, and index on `(ServiceDate, ServiceType)`. Foreign key to `Members` with cascade delete. Local context also configures a `NEWID()` default for `Id`. |
 | `ChurchAttendanceSummaries` | Composite primary key `(SummaryDate, ServiceType)`. Stores totals, visitors, children, offering (`decimal(18,2)`), service theme, and sync fields. Indexed on `SummaryDate` and `ServiceType`. |
 | `SyncMetadata` | Key/value table with primary key `Key` and required `Value`. Stores `LastSyncTime` as a round-trip (`"o"`) datetime string. |
+| `AttendanceDrafts` | Local-only draft header. String primary key (`Id`), unique index on `(ServiceDate, ServiceType)`, nullable theme/visitors/children/offering, UTC timestamps, and audit user IDs. Never synced. |
+| `AttendanceDraftMembers` | Local-only draft rows. Composite primary key `(DraftId, MemberId)`, cascade delete from `AttendanceDrafts`, status and notes (max 500 characters). |
+| `Visitors` | Per-service visitor details. String primary key (`Id`, ULID), `ServiceDate` (date), `ServiceType`, form fields, `IsDeleted` tombstone, sync fields (`LastModified`, `SyncStatus`), UTC `RecordedAt`, and audit user IDs. Indexed on `(ServiceDate, ServiceType)`. Synced in both directions. |
 
 ### Member Fields
 
@@ -525,7 +546,11 @@ Notes:
 
 ### Summary Fields
 
-- `SummaryDate` (date), `ServiceType`, `TotalPresent`, `TotalMalePresent`, `TotalFemalePresent`, `TotalMembers` (active members on the roll at save time), `Visitors`, `Children`, `OfferingAmount`, `ServiceTheme` (max 500 characters), `SummaryLastModified` (UTC), `SummarySyncStatus`, `RecordedByUserId` (max 450, nullable, no FK), `LastModifiedByUserId` (max 450, nullable, no FK).
+- `SummaryDate` (date), `ServiceType`, `TotalPresent`, `TotalMalePresent`, `TotalFemalePresent`, `TotalMembers` (active members on the roll at save time), `Visitors`, `Children`, `OfferingAmount`, `ServiceTheme` (max 500 characters), `SummaryLastModified` (UTC), `SummarySyncStatus`, `RecordedByUserId` (max 450, nullable, no FK), `LastModifiedByUserId` (max 450, nullable, no FK). When the service has any `Visitors` rows, `Visitors` reflects the active (non-deleted) visitor detail count; otherwise the legacy manual count is kept.
+
+### Visitor Fields
+
+- `Id` (ULID), `ServiceDate` (date), `ServiceType`, `FullName` (required, max 200), `ResidentialAddress` (max 500), `IsChurchMember`, `CongregationName` (max 200, required when a Church of Christ member), `AttendsOtherChurch` (nullable bool, required when not a member), `OtherChurchName` (max 200, required when attending another church), `Purpose` (`ToVisit` / `ToWorship`), `Contact` (max 100), `RecordedAt` (UTC, preserved on edits), `LastModified` (UTC), `SyncStatus`, `IsDeleted`, `RecordedByUserId` (max 450, nullable, no FK), `LastModifiedByUserId` (max 450, nullable, no FK).
 
 ### Enumerations
 
@@ -538,10 +563,11 @@ Notes:
 | `Member.Zone` | `GalileaZone` ("Galilea Zone"), `IronCityZone` ("Iron City Zone"), `AmanfromZone` ("Amanfrom Zone"), `BrigadeZone` ("Brigade Zone"), `TopTownZone` ("Top Town Zone") |
 | `ServiceType` | `SundayService` ("Sunday Service"), `WednesdayPrayer` ("Wednesday Prayer"), `ThursdayBibleStudy` ("Thursday Bible Study"), `SpecialEvent` ("Special Event") |
 | `AttendanceStatus` | `Present`, `Absent`, `Excused` |
+| `VisitorPurpose` | `ToVisit` ("To visit"), `ToWorship` ("To worship with us") |
 
 Storage notes:
 
-- `Member.Sex`, `Attendance.ServiceType`, `Attendance.Status`, and `ChurchAttendanceSummary.ServiceType` are configured with EF Core string conversions.
+- `Member.Sex`, `Attendance.ServiceType`, `Attendance.Status`, `ChurchAttendanceSummary.ServiceType`, `Visitor.ServiceType`, and `Visitor.Purpose` are configured with EF Core string conversions.
 - `MaritalStatus`, `OccupationType`, `EducationalLevel`, and `Zone` use EF Core's default enum-to-integer storage.
 - `Zone` is nullable on `Member`.
 
@@ -549,10 +575,10 @@ Storage notes:
 
 The repository maintains separate migration sets:
 
-- `AccraRoadAttendance/Migrations/` for `OnlineAttendanceDbContext` (latest migration: `AddAttendanceAuditFields`).
-- `AccraRoadAttendance/Migrations/AttendanceDb/` for `AttendanceDbContext` (latest migration: `AddAttendanceAuditFields`).
+- `AccraRoadAttendance/Migrations/` for `OnlineAttendanceDbContext` (latest migration: `AddServiceVisitors`; no draft tables).
+- `AccraRoadAttendance/Migrations/AttendanceDb/` for `AttendanceDbContext` (latest migration: `AddServiceVisitors`).
 
-`AddAttendanceAuditFields` adds nullable `RecordedByUserId` and `LastModifiedByUserId` (`nvarchar(450)`) to `Attendances` and `ChurchAttendanceSummaries` in both contexts. Existing rows keep `NULL` for these columns. The online database must be migrated before clients running the new build sync attendance.
+`AddServiceVisitors` adds the `Visitors` table (with `IX_Visitors_ServiceDate_ServiceType`) to both the local and online databases. `AddAttendanceDrafts` adds the local-only `AttendanceDrafts` and `AttendanceDraftMembers` tables to the local database. Drafts are not part of the online schema and are not synced. `AddAttendanceAuditFields` adds nullable `RecordedByUserId` and `LastModifiedByUserId` (`nvarchar(450)`) to `Attendances` and `ChurchAttendanceSummaries` in both contexts. Existing rows keep `NULL` for these columns. `AddMemberImportStaging` adds the `MemberImportStaging` table to both contexts. The online database must be migrated before clients running the new build sync visitors, attendance, or import issues; the `AddServiceVisitors` online migration has been applied to the Development online database.
 
 ## Development
 
@@ -651,7 +677,7 @@ Use Visual Studio's **Publish** experience for a local folder publish. Productio
 ### Excel import reports errors
 
 - Download a fresh template and keep the required header row and column names.
-- Ensure required columns are present and phone numbers are 10 digits after normalization.
+- Ensure the required columns (`First Name`, `Last Name`, `Gender`, `Marital Status`) are present and any phone or contact numbers entered are 10 digits after normalization.
 - Check for duplicate phone numbers or emails already in the database or repeated within the sheet.
 - Use valid dates such as `15/03/1990` and allowed enum values from the template's `Instructions` sheet.
 - Only `Ready` rows are imported. Fix error rows and choose the file again to refresh the preview.
@@ -706,6 +732,8 @@ No `LICENSE` file is included in this repository. The application is maintained 
 
 No formal release history is maintained in the repository. Recent implementation changes reflected in this README include:
 
+- Dashboard **Absent 14+ days** PDF download: saves the on-screen list to a letterhead PDF with name, phone number, zone, address (when recorded), and last attendance date.
+- Per-service visitor details (`Visitor` model, `AddServiceVisitors` migrations for local and online contexts): paper Visitors' Form capture with validation, visitor manager/form windows on the attendance page, tombstone-based removal, summary visitor counts derived from active details (legacy manual counts preserved when no details exist), and visitor push/pull/conflict sync coverage.
 - Attendance rewrite (default `Absent` preserved): pre-save roll review with 0-present warning/`Save anyway`, bulk actions and keyboard marking, zone filter and richer search, alphabetical roll, save status/audit byline, unsaved-change guard on navigation/logout/exit, and no deletion of historical rows.
 - `AttendanceService` extraction with `RecordedByUserId`/`LastModifiedByUserId` audit fields (both contexts migrated via `AddAttendanceAuditFields`), plus 13 xUnit tests and a CI test job.
 - Sync hardening: UTC-safe timestamps, pushed/pulled rows marked synced, conflict rule keeps local unsynced edits and reports conflict/failed-row counts.
@@ -723,4 +751,4 @@ No formal release history is maintained in the repository. Recent implementation
 
 **The Pillar and Foundation of the Truth** - 1 Timothy 3:15
 
-**Last Updated:** December 2026
+**Last Updated:** January 2027

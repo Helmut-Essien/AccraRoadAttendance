@@ -23,6 +23,10 @@
     <SolidColorBrush x:Key="SidebarItemActiveBrush" Color="#C4B5FD" />
     <SolidColorBrush x:Key="SidebarItemActiveForegroundBrush" Color="#22164F" />
 
+    <!--  Full-width brand header above the navigation items  -->
+    <SolidColorBrush x:Key="SidebarBrandBackgroundBrush" Color="#F1EDFF" />
+    <SolidColorBrush x:Key="SidebarBrandBorderBrush" Color="#D5CBFF" />
+
     <!--  Surfaces and outlines  -->
     <SolidColorBrush x:Key="AppSurfaceVariantBrush" Color="#252834" />
     <SolidColorBrush x:Key="AppOutlineBrush" Color="#3E4352" />
@@ -75,9 +79,16 @@
     -->
     <SolidColorBrush x:Key="LoginSignInBlueBrush" Color="#2196F3" />
 
-    <!--  Theme-aware application logo  -->
+    <!--
+        Application logo. AppLogoSource is the white transparent artwork for dark
+        Login/Splash surfaces; SidebarLogoSource is the original color artwork for
+        the light SidebarBrandBackgroundBrush header.
+    -->
     <BitmapImage
         x:Key="AppLogoSource"
-        UriSource="pack://application:,,,/AccraRoadAttendance;component/AppImages/CLogocw.png" />
+        UriSource="pack://application:,,,/AccraRoadAttendance;component/AppImages/CLogocWhite.png" />
+    <BitmapImage
+        x:Key="SidebarLogoSource"
+        UriSource="pack://application:,,,/AccraRoadAttendance;component/AppImages/CLogoc.png" />
 
 </ResourceDictionary>

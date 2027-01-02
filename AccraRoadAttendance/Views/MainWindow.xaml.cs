@@ -8,10 +8,12 @@ using MaterialDesignThemes.Wpf;
 using Microsoft.Extensions.DependencyInjection;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 
 namespace AccraRoadAttendance.Views
 {
@@ -27,6 +29,7 @@ namespace AccraRoadAttendance.Views
         private readonly ThemeService _themeService;
         private readonly IDialogService _dialogService;
         private bool _allowClose;
+        private HwndSource? _hwndSource;
 
         public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -71,6 +74,101 @@ namespace AccraRoadAttendance.Views
             Closed += (_, _) => _themeService.ThemeChanged -= OnThemeChanged;
         }
 
+        protected override void OnSourceInitialized(EventArgs e)
+        {
+            base.OnSourceInitialized(e);
+            _hwndSource = PresentationSource.FromVisual(this) as HwndSource;
+            _hwndSource?.AddHook(WndProc);
+        }
+
+        protected override void OnClosed(EventArgs e)
+        {
+            _hwndSource?.RemoveHook(WndProc);
+            _hwndSource = null;
+            base.OnClosed(e);
+        }
+
+        // WindowStyle=None windows maximize to the full monitor by default, covering the
+        // taskbar. Ask Windows to maximize to the work area of whichever monitor hosts
+        // the window instead (and keep working when the window moves between monitors).
+        private static IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+        {
+            if (msg == WmGetMinMaxInfo)
+            {
+                ApplyWorkAreaMaximizedBounds(hwnd, lParam);
+                handled = true;
+            }
+            return IntPtr.Zero;
+        }
+
+        private static void ApplyWorkAreaMaximizedBounds(IntPtr hwnd, IntPtr lParam)
+        {
+            var mmi = Marshal.PtrToStructure<MinMaxInfo>(lParam);
+            var monitor = MonitorFromWindow(hwnd, MonitorDefaultToNearest);
+            if (monitor != IntPtr.Zero)
+            {
+                var monitorInfo = new MonitorInfo
+                {
+                    cbSize = Marshal.SizeOf<MonitorInfo>()
+                };
+                if (GetMonitorInfo(monitor, ref monitorInfo))
+                {
+                    var workArea = monitorInfo.rcWork;
+                    var monitorArea = monitorInfo.rcMonitor;
+                    mmi.ptMaxPosition.X = Math.Abs(workArea.Left - monitorArea.Left);
+                    mmi.ptMaxPosition.Y = Math.Abs(workArea.Top - monitorArea.Top);
+                    mmi.ptMaxSize.X = Math.Abs(workArea.Right - workArea.Left);
+                    mmi.ptMaxSize.Y = Math.Abs(workArea.Bottom - workArea.Top);
+                    Marshal.StructureToPtr(mmi, lParam, true);
+                }
+            }
+        }
+
+        private const int WmGetMinMaxInfo = 0x0024;
+        private const uint MonitorDefaultToNearest = 0x00000002;
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct Point
+        {
+            public int X;
+            public int Y;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct MinMaxInfo
+        {
+            public Point ptReserved;
+            public Point ptMaxSize;
+            public Point ptMaxPosition;
+            public Point ptMinTrackSize;
+            public Point ptMaxTrackSize;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct Rect
+        {
+            public int Left;
+            public int Top;
+            public int Right;
+            public int Bottom;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct MonitorInfo
+        {
+            public int cbSize;
+            public Rect rcMonitor;
+            public Rect rcWork;
+            public uint dwFlags;
+        }
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo lpmi);
+
         private bool ConfirmLeaveCurrentPage()
         {
             return MainContent.Content is not INavigationGuard guard || guard.ConfirmLeave();
@@ -81,14 +179,10 @@ namespace AccraRoadAttendance.Views
             if (_allowClose)
                 return;
 
-            if (!ConfirmLeaveCurrentPage())
-            {
-                e.Cancel = true;
-                return;
-            }
-
             // The title-bar Exit button confirms before Shutdown sets _allowClose.
-            // Alt+F4 and the taskbar close reach this handler directly.
+            // Alt+F4 and the taskbar close reach this handler directly. Ask about closing
+            // first, then check the page guard, so cancelling the close never leaves the
+            // current page in a "leaving" state after its draft has been saved.
             var confirmed = _dialogService.ConfirmAsync(
                 this,
                 "Exit Accra Road Attendance",
@@ -96,6 +190,12 @@ namespace AccraRoadAttendance.Views
                 "Exit",
                 "Cancel").GetAwaiter().GetResult();
             if (!confirmed)
+            {
+                e.Cancel = true;
+                return;
+            }
+
+            if (!ConfirmLeaveCurrentPage())
                 e.Cancel = true;
         }
 
@@ -188,16 +288,6 @@ namespace AccraRoadAttendance.Views
             };
             if (active != null)
                 active.Tag = "Active";
-
-            PageTitleText.Text = viewName switch
-            {
-                "Dashboard" => "Dashboard",
-                "MarkAttendance" => "Attendance",
-                "Reports" => "Reports",
-                "Members" => "Members",
-                "Users" => "Users",
-                _ => "Accra Road Attendance"
-            };
         }
 
         private async void Logout(object sender, RoutedEventArgs e)
@@ -256,8 +346,6 @@ namespace AccraRoadAttendance.Views
             var label = maximized ? "Restore window" : "Maximize window";
             MaximizeButton.ToolTip = maximized ? "Restore" : "Maximize";
             AutomationProperties.SetName(MaximizeButton, label);
-            // Keep the custom chrome off the screen edge when the window is maximized.
-            ShellRoot.Margin = maximized ? new Thickness(6) : new Thickness(0);
         }
 
         private void ToggleTheme(object sender, RoutedEventArgs e)

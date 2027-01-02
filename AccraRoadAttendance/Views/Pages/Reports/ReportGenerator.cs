@@ -12,6 +12,15 @@ using VerticalAlignment = MigraDoc.DocumentObjectModel.Tables.VerticalAlignment;
 
 namespace AccraRoadAttendance.Views.Pages.Reports
 {
+    public sealed class AbsenteeListReportRow
+    {
+        public string FullName { get; init; } = string.Empty;
+        public string PhoneNumber { get; init; } = "—";
+        public string Zone { get; init; } = "—";
+        public string Address { get; init; } = "—";
+        public string LastAttendance { get; init; } = "Never";
+    }
+
     public class ReportGenerator
     {
         private Document _document = null!;
@@ -650,6 +659,82 @@ namespace AccraRoadAttendance.Views.Pages.Reports
 
 
 
+
+        /// <summary>
+        /// Exports the Dashboard's "Absent 14+ Days" list with the standard church letterhead.
+        /// </summary>
+        public void GenerateAbsentFourteenDaysReport(
+            IReadOnlyList<AbsenteeListReportRow> rows,
+            DateTime generatedAt,
+            string filePath)
+        {
+            CreateDocument();
+            AddLetterhead();
+
+            var title = _section.AddParagraph("Absent 14+ Days");
+            title.Format.Font.Name = "Arial";
+            title.Format.Font.Size = 14;
+            title.Format.Font.Bold = true;
+            title.Format.Alignment = ParagraphAlignment.Center;
+            title.Format.SpaceAfter = "0.2cm";
+
+            var countLabel = rows.Count == 1 ? "1 member" : $"{rows.Count} members";
+            var subtitle = _section.AddParagraph(
+                $"Active members with no present attendance in the last 14 days. " +
+                $"Generated {generatedAt:dd MMM yyyy HH:mm}. Total: {countLabel}.");
+            subtitle.Format.Font.Name = "Arial";
+            subtitle.Format.Font.Size = 10;
+            subtitle.Format.Alignment = ParagraphAlignment.Center;
+            subtitle.Format.SpaceAfter = "0.6cm";
+
+            AddAbsentFourteenDaysTable(rows);
+            AddFooter();
+            RenderAndSavePdf(filePath);
+        }
+
+        private void AddAbsentFourteenDaysTable(IReadOnlyList<AbsenteeListReportRow> rows)
+        {
+            if (rows.Count == 0)
+            {
+                var empty = _section.AddParagraph("No active members match this list.");
+                empty.Format.Font.Name = "Arial";
+                empty.Format.Font.Size = 10;
+                empty.Format.Font.Italic = true;
+                empty.Format.Alignment = ParagraphAlignment.Center;
+                return;
+            }
+
+            var table = _section.AddTable();
+            table.Borders.Width = 0.5;
+            table.AddColumn("4.2cm").Format.Alignment = ParagraphAlignment.Left;
+            table.AddColumn("2.9cm").Format.Alignment = ParagraphAlignment.Left;
+            table.AddColumn("2.7cm").Format.Alignment = ParagraphAlignment.Left;
+            table.AddColumn("5.4cm").Format.Alignment = ParagraphAlignment.Left;
+            table.AddColumn("3.8cm").Format.Alignment = ParagraphAlignment.Left;
+
+            var headerRow = table.AddRow();
+            headerRow.HeadingFormat = true;
+            headerRow.Format.Font.Name = "Arial";
+            headerRow.Format.Font.Size = 10;
+            headerRow.Format.Font.Bold = true;
+            headerRow.Cells[0].AddParagraph("Full Name");
+            headerRow.Cells[1].AddParagraph("Phone Number");
+            headerRow.Cells[2].AddParagraph("Zone");
+            headerRow.Cells[3].AddParagraph("Address");
+            headerRow.Cells[4].AddParagraph("Last Attendance");
+
+            foreach (var item in rows)
+            {
+                var row = table.AddRow();
+                row.Format.Font.Name = "Arial";
+                row.Format.Font.Size = 10;
+                row.Cells[0].AddParagraph(item.FullName);
+                row.Cells[1].AddParagraph(item.PhoneNumber);
+                row.Cells[2].AddParagraph(item.Zone);
+                row.Cells[3].AddParagraph(item.Address);
+                row.Cells[4].AddParagraph(item.LastAttendance);
+            }
+        }
 
         //Method to print member profile details
         public void GenerateMemberDetailsReport(Member member, string filePath)

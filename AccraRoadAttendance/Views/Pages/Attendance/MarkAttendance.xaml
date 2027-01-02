@@ -42,7 +42,7 @@
             <TextBlock
                 Margin="0,4,0,0"
                 Style="{StaticResource Caption}"
-                Text="Every active member starts as Absent. Select a row, then press P (present), A (absent) or E (excused). Ctrl+S saves."
+                Text="Every active member starts as Absent. Select a row, then press P (present), A (absent) or E (excused). Changes autosave as a local draft; Ctrl+S saves a draft. Finalise &amp; save records the official attendance."
                 TextWrapping="Wrap" />
         </StackPanel>
 
@@ -76,6 +76,28 @@
                     materialDesign:HintAssist.Hint="Service theme (optional)"
                     Style="{StaticResource FieldTextBox}"
                     TextChanged="ServiceThemeTextBox_TextChanged" />
+                <Button
+                    x:Name="ManageVisitorsButton"
+                    Margin="12,0,0,6"
+                    Click="ManageVisitors_Click"
+                    IsEnabled="False"
+                    Style="{StaticResource OutlinedButton}"
+                    ToolTip="Record or update visitor details for this service">
+                    <StackPanel Orientation="Horizontal">
+                        <materialDesign:PackIcon
+                            Width="18"
+                            Height="18"
+                            Margin="0,0,6,0"
+                            VerticalAlignment="Center"
+                            Kind="AccountPlusOutline" />
+                        <TextBlock VerticalAlignment="Center" Text="Visitors" />
+                        <TextBlock
+                            x:Name="ManageVisitorsCountText"
+                            Margin="6,0,0,0"
+                            VerticalAlignment="Center"
+                            Text="(0)" />
+                    </StackPanel>
+                </Button>
             </WrapPanel>
         </Border>
 
@@ -472,21 +494,41 @@
                         Style="{StaticResource Caption}"
                         Text="Not saved yet"
                         TextTrimming="CharacterEllipsis" />
-                    <Button
-                        x:Name="SaveAttendanceButton"
+                    <StackPanel
                         HorizontalAlignment="Right"
-                        Click="SaveAttendance_Click"
-                        Style="{StaticResource PrimaryButton}">
-                        <StackPanel Orientation="Horizontal">
-                            <materialDesign:PackIcon
-                                Width="18"
-                                Height="18"
-                                Margin="0,0,8,0"
-                                VerticalAlignment="Center"
-                                Kind="ContentSave" />
-                            <TextBlock VerticalAlignment="Center" Text="Save attendance" />
-                        </StackPanel>
-                    </Button>
+                        Orientation="Horizontal">
+                        <Button
+                            x:Name="SaveDraftButton"
+                            Margin="0,0,8,0"
+                            Click="SaveDraft_Click"
+                            Style="{StaticResource OutlinedButton}"
+                            ToolTip="Saves the current marks locally without requiring visitors, children or offering">
+                            <StackPanel Orientation="Horizontal">
+                                <materialDesign:PackIcon
+                                    Width="18"
+                                    Height="18"
+                                    Margin="0,0,8,0"
+                                    VerticalAlignment="Center"
+                                    Kind="ContentSaveOutline" />
+                                <TextBlock VerticalAlignment="Center" Text="Save draft" />
+                            </StackPanel>
+                        </Button>
+                        <Button
+                            x:Name="SaveAttendanceButton"
+                            Click="SaveAttendance_Click"
+                            Style="{StaticResource PrimaryButton}"
+                            ToolTip="Finalises the roll and records the official attendance and summary">
+                            <StackPanel Orientation="Horizontal">
+                                <materialDesign:PackIcon
+                                    Width="18"
+                                    Height="18"
+                                    Margin="0,0,8,0"
+                                    VerticalAlignment="Center"
+                                    Kind="ContentSaveCheck" />
+                                <TextBlock VerticalAlignment="Center" Text="Finalise &amp; save" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
                 </StackPanel>
             </Grid>
         </Border>

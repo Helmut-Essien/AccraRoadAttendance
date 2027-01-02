@@ -115,6 +115,7 @@ namespace AccraRoadAttendance
                     // window scopes and per-navigation page scopes.
                     services.AddSingleton<CurrentUserService>();
                     services.AddScoped<AttendanceService>();
+                    services.AddScoped<UserRoleService>();
                     //services.AddScoped<GoogleDriveService>();
                     //services.AddSingleton<GoogleDriveService>(serviceProvider =>
                     //{
@@ -133,6 +134,7 @@ namespace AccraRoadAttendance
                     services.AddTransient<AddMembers>();
                     services.AddTransient<EditMembers>();
                     services.AddTransient<Members>();
+                    services.AddTransient<ImportIssues>();
                     services.AddTransient<MarkAttendance>();
                     services.AddTransient<ReportsPage>();
                     services.AddTransient<MemberDetails>();

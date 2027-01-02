@@ -14,10 +14,18 @@ namespace AccraRoadAttendance.Services
         public string FirstName { get; init; } = string.Empty;
         public string LastName { get; init; } = string.Empty;
         public string PhoneNumber { get; init; } = string.Empty;
-        public string Status => IsValid ? "Ready" : "Error";
+        public string? PendingIssueId { get; init; }
+        public string Status => IsValid ? "Ready" : IsExistingMember ? "Existing" : "Error";
         public string Errors { get; init; } = string.Empty;
         public bool IsValid => string.IsNullOrEmpty(Errors) && Member != null;
+        /// <summary>
+        /// True when the only problems are that the phone/email already belongs to a saved member.
+        /// Re-importing the same file should skip these rows instead of creating Import issues.
+        /// </summary>
+        public bool IsExistingMember { get; init; }
+        public bool IsIssue => !IsValid && !IsExistingMember;
         public Member? Member { get; init; }
+        public MemberImportRecord Record { get; init; } = new();
     }
 
     public sealed class MemberImportResult
@@ -25,11 +33,17 @@ namespace AccraRoadAttendance.Services
         public List<MemberImportRow> Rows { get; init; } = [];
         public string? FileError { get; init; }
         public int ReadyCount => Rows.Count(r => r.IsValid);
-        public int ErrorCount => Rows.Count(r => !r.IsValid);
+        public int ErrorCount => Rows.Count(r => r.IsIssue);
+        public int ExistingCount => Rows.Count(r => r.IsExistingMember);
     }
 
     public static class MemberImportService
     {
+        public const string ExistingPhoneError = "A member with this phone number already exists.";
+        public const string ExistingEmailError = "A member with this email already exists.";
+
+        public const string PendingIssueIdColumn = "Import Issue ID";
+
         public static readonly string[] TemplateColumns =
         [
             "First Name",
@@ -69,20 +83,40 @@ namespace AccraRoadAttendance.Services
             "Previous Congregation"
         ];
 
+        // Temporarily matches the NOT NULL user fields in the Members table:
+        // First Name, Last Name, Gender, Marital Status. Everything else is optional.
         private static readonly string[] RequiredColumns =
         [
             "First Name",
             "Last Name",
             "Gender",
-            "Phone Number",
-            "Date of Birth",
-            "Nationality",
-            "Address",
-            "Marital Status",
-            "Occupation",
-            "Education Level",
-            "Next of Kin Name",
-            "Next of Kin Contact"
+            "Marital Status"
+        ];
+
+        // Short dates typed as text or produced by Excel's short date formats. Both day-first
+        // and month-first orders are accepted, with 2- or 4-digit years and common separators.
+        private static readonly string[] DateTextFormats =
+        [
+            "d/M/yyyy", "dd/MM/yyyy", "d-M-yyyy", "dd-MM-yyyy",
+            "M/d/yyyy", "MM/dd/yyyy", "M-d-yyyy", "MM-dd-yyyy",
+            "yyyy-MM-dd", "yyyy/M/d", "yyyy/MM/dd", "yyyy.M.d", "yyyy.MM.dd",
+            "d/M/yy", "dd/MM/yy", "M/d/yy", "MM/dd/yy",
+            "d-M-yy", "dd-MM-yy", "M-d-yy", "MM-dd-yy",
+            "d.M.yyyy", "dd.MM.yyyy", "d.M.yy", "dd.MM.yy",
+            "M.d.yyyy", "MM.dd.yyyy", "M.d.yy", "MM.dd.yy",
+            "d-MMM-yyyy", "dd-MMM-yyyy", "d-MMM-yy", "dd-MMM-yy",
+            "d MMM yyyy", "dd MMM yyyy", "d MMM yy", "dd MMM yy",
+            "MMM d, yyyy", "MMMM d, yyyy", "MMM d, yy", "MMMM d, yy"
+        ];
+
+        // Month/year only entries (used for Baptism Date when the exact day is unknown).
+        private static readonly string[] MonthYearTextFormats =
+        [
+            "M/yyyy", "MM/yyyy", "M-yyyy", "MM-yyyy", "M.yyyy", "MM.yyyy",
+            "yyyy/M", "yyyy/MM", "yyyy-M", "yyyy-MM", "yyyy.M", "yyyy.MM",
+            "M/yy", "MM/yy", "M-yy", "MM-yy", "M.yy", "MM.yy",
+            "MMM yyyy", "MMMM yyyy", "MMM, yyyy", "MMMM, yyyy",
+            "MMM-yyyy", "MMMM-yyyy", "MMM yy", "MMMM yy", "MMM, yy", "MMMM, yy"
         ];
 
         public static void SaveTemplate(string filePath)
@@ -109,20 +143,199 @@ namespace AccraRoadAttendance.Services
             instructions.Cell(1, 1).Value = "How to import members";
             instructions.Cell(1, 1).Style.Font.Bold = true;
             instructions.Cell(2, 1).Value = "Fill one member per row on the Members sheet. Keep the header row. Photos are added later on the member form.";
-            instructions.Cell(3, 1).Value = "Required columns: First Name, Last Name, Gender, Phone Number, Date of Birth, Nationality, Address, Marital Status, Occupation, Education Level, Next of Kin Name, Next of Kin Contact.";
-            instructions.Cell(4, 1).Value = "Phone numbers must be 10 digits. Dates should be day/month/year, for example 15/03/1990.";
+            instructions.Cell(3, 1).Value = "Required columns: First Name, Last Name, Gender, Marital Status. Other columns are optional.";
+            instructions.Cell(4, 1).Value = "Phone numbers and contact numbers, when entered, must be 10 digits. Dates can be short dates, for example 15/03/1990 or 3/15/1990, or Excel date cells.";
             instructions.Cell(5, 1).Value = "Yes/No fields accept Yes, No, True, False, 1, or 0. Leave Is Active blank to import the member as Active.";
-            instructions.Cell(6, 1).Value = "Married members need Spouse Name and Spouse Contact. Baptized members need Baptism Date and Place of Baptism. Members with family in church need Family Member Name and Family Member Contact.";
-            instructions.Cell(8, 1).Value = "Allowed values";
-            instructions.Cell(8, 1).Style.Font.Bold = true;
-            instructions.Cell(9, 1).Value = "Gender: Male, Female";
-            instructions.Cell(10, 1).Value = "Marital Status: Married, Single, Widowed, Divorced";
-            instructions.Cell(11, 1).Value = "Occupation: Self Employed, Employed, Student, Unemployed, Apprentice, Retired";
-            instructions.Cell(12, 1).Value = "Education Level: No Formal Education, Primary School, Secondary School, Tertiary, Post Graduate";
-            instructions.Cell(13, 1).Value = "Zone: Galilea Zone, Iron City Zone, Amanfrom Zone, Brigade Zone, Top Town Zone";
+            instructions.Cell(6, 1).Value = "All other fields are optional, including spouse, baptism, and family member details. Baptism Date accepts a full date or month/year, for example 03/2010. Blank cells, or placeholders such as - or N/A, are treated as empty and stored as null where the field is nullable.";
+            instructions.Cell(7, 1).Value = "Rows with issues are saved to Import issues so you can fix and add them later.";
+            instructions.Cell(9, 1).Value = "Allowed values";
+            instructions.Cell(9, 1).Style.Font.Bold = true;
+            instructions.Cell(10, 1).Value = "Gender: Male, Female";
+            instructions.Cell(11, 1).Value = "Marital Status: Married, Single, Widowed, Divorced";
+            instructions.Cell(12, 1).Value = "Occupation: Self Employed, Employed, Student, Unemployed, Apprentice, Retired";
+            instructions.Cell(13, 1).Value = "Education Level: No Formal Education, Primary School, Secondary School, Tertiary, Post Graduate";
+            instructions.Cell(14, 1).Value = "Zone: Galilea Zone, Iron City Zone, Amanfrom Zone, Brigade Zone, Top Town Zone";
             instructions.Column(1).Width = 140;
 
             workbook.SaveAs(filePath);
+        }
+
+        public static void SaveIssuesTemplate(string filePath, IReadOnlyList<MemberImportStaging> issues)
+        {
+            using var workbook = new XLWorkbook();
+            var sheet = workbook.Worksheets.Add("Members");
+            for (int i = 0; i < TemplateColumns.Length; i++)
+            {
+                var cell = sheet.Cell(1, i + 1);
+                cell.Value = TemplateColumns[i];
+                cell.Style.Font.Bold = true;
+            }
+
+            int issueIdColumn = TemplateColumns.Length + 1;
+            var issueIdHeader = sheet.Cell(1, issueIdColumn);
+            issueIdHeader.Value = PendingIssueIdColumn;
+            issueIdHeader.Style.Font.Bold = true;
+            sheet.Column(issueIdColumn).Style.NumberFormat.Format = "@";
+
+            foreach (var phoneHeader in new[] { "Phone Number", "Spouse Contact", "Next of Kin Contact", "Mother Contact", "Father Contact", "Family Member Contact" })
+            {
+                int column = Array.IndexOf(TemplateColumns, phoneHeader) + 1;
+                sheet.Column(column).Style.NumberFormat.Format = "@";
+            }
+
+            for (int i = 0; i < issues.Count; i++)
+            {
+                var issue = issues[i];
+                int rowNumber = i + 2;
+                var issueColumns = GetIssueColumns(issue.ValidationErrors);
+                WriteIssueRow(sheet, rowNumber, issue, issueColumns);
+                sheet.Cell(rowNumber, issueIdColumn).Value = issue.Id;
+
+                if (issueColumns.Count == 0)
+                {
+                    for (int column = 1; column <= TemplateColumns.Length; column++)
+                        HighlightIssueCell(sheet.Cell(rowNumber, column));
+                }
+                else
+                {
+                    foreach (var columnName in issueColumns)
+                    {
+                        int column = Array.IndexOf(TemplateColumns, columnName) + 1;
+                        if (column > 0)
+                            HighlightIssueCell(sheet.Cell(rowNumber, column));
+                    }
+                }
+            }
+
+            sheet.SheetView.FreezeRows(1);
+            sheet.Columns(1, TemplateColumns.Length).AdjustToContents();
+            sheet.Column(issueIdColumn).Hide();
+
+            var instructions = workbook.Worksheets.Add("Instructions");
+            instructions.Cell(1, 1).Value = "Fix import issues";
+            instructions.Cell(1, 1).Style.Font.Bold = true;
+            instructions.Cell(2, 1).Value = "Rows on the Members sheet are the pending import issues. Cells highlighted in red have validation issues.";
+            instructions.Cell(3, 1).Value = "Fix the highlighted cells, then upload this file from Members > Import. Do not remove the hidden Import Issue ID column.";
+            instructions.Cell(4, 1).Value = "Required columns: First Name, Last Name, Gender, Marital Status. Other columns are optional.";
+            instructions.Cell(5, 1).Value = "Phone numbers and contact numbers, when entered, must be 10 digits. Dates can be short dates, for example 15/03/1990 or 3/15/1990, or Excel date cells.";
+            instructions.Cell(6, 1).Value = "Yes/No fields accept Yes, No, True, False, 1, or 0. Leave Is Active blank to import the member as Active. Blank cells or placeholders such as - or N/A are treated as empty.";
+            instructions.Cell(7, 1).Value = "Allowed values — Gender: Male, Female; Marital Status: Married, Single, Widowed, Divorced; Occupation: Self Employed, Employed, Student, Unemployed, Apprentice, Retired; Education Level: No Formal Education, Primary School, Secondary School, Tertiary, Post Graduate; Zone: Galilea Zone, Iron City Zone, Amanfrom Zone, Brigade Zone, Top Town Zone.";
+            instructions.Column(1).Width = 140;
+
+            workbook.SaveAs(filePath);
+        }
+
+        public static IReadOnlyList<string> GetIssueColumns(string? validationErrors)
+        {
+            var found = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (string.IsNullOrWhiteSpace(validationErrors))
+                return [];
+
+            foreach (var column in TemplateColumns)
+            {
+                if (validationErrors.Contains($"{column} is required.", StringComparison.OrdinalIgnoreCase) ||
+                    validationErrors.Contains($"{column} must ", StringComparison.OrdinalIgnoreCase))
+                {
+                    found.Add(column);
+                }
+            }
+
+            if (validationErrors.Contains(ExistingPhoneError, StringComparison.OrdinalIgnoreCase) ||
+                validationErrors.Contains("This phone number is repeated in the sheet.", StringComparison.OrdinalIgnoreCase))
+            {
+                found.Add("Phone Number");
+            }
+
+            if (validationErrors.Contains("Email format is invalid.", StringComparison.OrdinalIgnoreCase) ||
+                validationErrors.Contains(ExistingEmailError, StringComparison.OrdinalIgnoreCase) ||
+                validationErrors.Contains("This email is repeated in the sheet.", StringComparison.OrdinalIgnoreCase))
+            {
+                found.Add("Email");
+            }
+
+            return TemplateColumns.Where(found.Contains).ToList();
+        }
+
+        private static void WriteIssueRow(
+            IXLWorksheet sheet,
+            int row,
+            MemberImportStaging issue,
+            IReadOnlyList<string> issueColumns)
+        {
+            bool HasIssue(string column) =>
+                issueColumns.Contains(column, StringComparer.OrdinalIgnoreCase);
+
+            SetText(Cell("First Name"), issue.FirstName);
+            SetText(Cell("Last Name"), issue.LastName);
+            SetText(Cell("Other Names"), issue.OtherNames);
+            SetText(Cell("Gender"), DisplayEnum(issue.Gender));
+            SetText(Cell("Phone Number"), issue.PhoneNumber);
+            SetText(Cell("Email"), issue.Email);
+            SetDate(Cell("Date of Birth"), issue.DateOfBirth);
+            SetDate(Cell("Membership Start Date"), issue.MembershipStartDate);
+            SetText(Cell("Is Active"), HasIssue("Is Active") ? null : issue.IsActive ? "Yes" : "No");
+            SetText(Cell("Nationality"), issue.Nationality);
+            SetText(Cell("Address"), issue.Address);
+            SetText(Cell("Location"), issue.Location);
+            SetText(Cell("Hometown"), issue.Hometown);
+            SetText(Cell("Zone"), DisplayEnum(issue.Zone));
+            SetText(Cell("Marital Status"), DisplayEnum(issue.MaritalStatus));
+            SetText(Cell("Spouse Name"), issue.SpouseName);
+            SetText(Cell("Spouse Contact"), issue.SpouseContact);
+            SetText(Cell("Occupation"), DisplayEnum(issue.Occupation));
+            SetText(Cell("Occupation Description"), issue.OccupationDescription);
+            SetText(Cell("Education Level"), DisplayEnum(issue.EducationLevel));
+            SetText(Cell("Is Baptized"), HasIssue("Is Baptized") ? null : issue.IsBaptized ? "Yes" : "No");
+            SetDate(Cell("Baptism Date"), issue.BaptismDate);
+            SetText(Cell("Place of Baptism"), issue.PlaceOfBaptism);
+            SetText(Cell("Next of Kin Name"), issue.NextOfKinName);
+            SetText(Cell("Next of Kin Contact"), issue.NextOfKinContact);
+            SetText(Cell("Mother Name"), issue.MotherName);
+            SetText(Cell("Mother Contact"), issue.MotherContact);
+            SetText(Cell("Father Name"), issue.FatherName);
+            SetText(Cell("Father Contact"), issue.FatherContact);
+            SetText(
+                Cell("Has Family Member In Church"),
+                HasIssue("Has Family Member In Church") ? null : issue.HasFamilyMemberInChurch ? "Yes" : "No");
+            SetText(Cell("Family Member Name"), issue.FamilyMemberName);
+            SetText(Cell("Family Member Contact"), issue.FamilyMemberContact);
+            SetText(Cell("Role In Church"), issue.MemberRole);
+            SetText(Cell("Skills"), issue.Skills);
+            SetText(Cell("Previous Congregation"), issue.PreviousCongregation);
+
+            IXLCell Cell(string column) => sheet.Cell(row, Array.IndexOf(TemplateColumns, column) + 1);
+        }
+
+        private static void SetText(IXLCell cell, string? value)
+        {
+            if (!string.IsNullOrWhiteSpace(value))
+                cell.Value = value;
+        }
+
+        private static void SetDate(IXLCell cell, DateTime? value)
+        {
+            if (!value.HasValue)
+                return;
+            cell.Value = value.Value;
+            cell.Style.DateFormat.Format = "dd/MM/yyyy";
+        }
+
+        private static string? DisplayEnum<T>(T? value) where T : struct, Enum
+        {
+            if (!value.HasValue)
+                return null;
+
+            var name = value.Value.ToString();
+            var field = typeof(T).GetField(name);
+            return field?.GetCustomAttribute<DisplayAttribute>()?.Name ?? name;
+        }
+
+        private static void HighlightIssueCell(IXLCell cell)
+        {
+            cell.Style.Fill.PatternType = XLFillPatternValues.Solid;
+            cell.Style.Fill.BackgroundColor = XLColor.FromHtml("#FFC7CE");
+            cell.Style.Font.FontColor = XLColor.FromHtml("#9C0006");
+            cell.Style.Font.Bold = true;
         }
 
         public static async Task<MemberImportResult> ReadAsync(string filePath, DbContext context)
@@ -196,232 +409,348 @@ namespace AccraRoadAttendance.Services
             HashSet<string> sheetEmails)
         {
             var errors = new List<string>();
-            string firstName = Read(row, headers, "First Name");
-            string lastName = Read(row, headers, "Last Name");
-            string otherNames = Read(row, headers, "Other Names");
+            var record = new MemberImportRecord
+            {
+                FirstName = Read(row, headers, "First Name"),
+                LastName = Read(row, headers, "Last Name"),
+                OtherNames = Read(row, headers, "Other Names"),
+                PhoneNumber = NormalizePhone(Read(row, headers, "Phone Number")),
+                Email = Read(row, headers, "Email"),
+                Nationality = Read(row, headers, "Nationality"),
+                Address = Read(row, headers, "Address"),
+                Location = Read(row, headers, "Location"),
+                Hometown = Read(row, headers, "Hometown"),
+                SpouseName = Read(row, headers, "Spouse Name"),
+                SpouseContact = NormalizePhone(Read(row, headers, "Spouse Contact")),
+                OccupationDescription = Read(row, headers, "Occupation Description"),
+                PlaceOfBaptism = Read(row, headers, "Place of Baptism"),
+                NextOfKinName = Read(row, headers, "Next of Kin Name"),
+                NextOfKinContact = NormalizePhone(Read(row, headers, "Next of Kin Contact")),
+                MotherName = Read(row, headers, "Mother Name"),
+                MotherContact = NormalizePhone(Read(row, headers, "Mother Contact")),
+                FatherName = Read(row, headers, "Father Name"),
+                FatherContact = NormalizePhone(Read(row, headers, "Father Contact")),
+                FamilyMemberName = Read(row, headers, "Family Member Name"),
+                FamilyMemberContact = NormalizePhone(Read(row, headers, "Family Member Contact")),
+                MemberRole = Read(row, headers, "Role In Church"),
+                Skills = Read(row, headers, "Skills"),
+                PreviousCongregation = Read(row, headers, "Previous Congregation")
+            };
+
             string genderText = Read(row, headers, "Gender");
-            string phone = NormalizePhone(Read(row, headers, "Phone Number"));
-            string email = Read(row, headers, "Email");
-            string nationality = Read(row, headers, "Nationality");
-            string address = Read(row, headers, "Address");
+            if (!string.IsNullOrWhiteSpace(genderText) && TryParseEnum(genderText, out Member.Gender parsedGender))
+                record.Gender = parsedGender;
+
             string maritalText = Read(row, headers, "Marital Status");
-            string spouseName = Read(row, headers, "Spouse Name");
-            string spouseContact = NormalizePhone(Read(row, headers, "Spouse Contact"));
+            if (!string.IsNullOrWhiteSpace(maritalText))
+            {
+                if (TryParseEnum(maritalText, out Member.MaritalStatus parsedMarital))
+                    record.MaritalStatus = parsedMarital;
+                else
+                    errors.Add("Marital Status must be Married, Single, Widowed, or Divorced.");
+            }
+
             string occupationText = Read(row, headers, "Occupation");
+            if (!string.IsNullOrWhiteSpace(occupationText))
+            {
+                if (TryParseEnum(occupationText, out Member.OccupationType parsedOccupation))
+                    record.Occupation = parsedOccupation;
+                else
+                    errors.Add("Occupation must be Self Employed, Employed, Student, Unemployed, Apprentice, or Retired.");
+            }
+
             string educationText = Read(row, headers, "Education Level");
-            string nextOfKinName = Read(row, headers, "Next of Kin Name");
-            string nextOfKinContact = NormalizePhone(Read(row, headers, "Next of Kin Contact"));
+            if (!string.IsNullOrWhiteSpace(educationText))
+            {
+                if (TryParseEnum(educationText, out Member.EducationalLevel parsedEducation))
+                    record.EducationLevel = parsedEducation;
+                else
+                    errors.Add("Education Level must be No Formal Education, Primary School, Secondary School, Tertiary, or Post Graduate.");
+            }
+
             string zoneText = Read(row, headers, "Zone");
-            string motherContact = NormalizePhone(Read(row, headers, "Mother Contact"));
-            string fatherContact = NormalizePhone(Read(row, headers, "Father Contact"));
-            string familyContact = NormalizePhone(Read(row, headers, "Family Member Contact"));
-
-            if (string.IsNullOrWhiteSpace(firstName))
-                errors.Add("First Name is required.");
-            else if (firstName.Length > 50)
-                errors.Add("First Name must be 50 characters or fewer.");
-
-            if (string.IsNullOrWhiteSpace(lastName))
-                errors.Add("Last Name is required.");
-            else if (lastName.Length > 50)
-                errors.Add("Last Name must be 50 characters or fewer.");
-
-            if (!string.IsNullOrWhiteSpace(otherNames) && otherNames.Length > 50)
-                errors.Add("Other Names must be 50 characters or fewer.");
-
-            if (!TryParseEnum(genderText, out Member.Gender gender))
-                errors.Add("Gender must be Male or Female.");
-
-            if (string.IsNullOrWhiteSpace(phone))
-                errors.Add("Phone Number is required.");
-            else if (!Regex.IsMatch(phone, @"^\d{10}$"))
-                errors.Add("Phone Number must be 10 digits.");
-            else if (existingPhones.Contains(phone))
-                errors.Add("A member with this phone number already exists.");
-            else if (sheetPhones.Contains(phone))
-                errors.Add("This phone number is repeated in the sheet.");
-
-            if (!string.IsNullOrWhiteSpace(email))
-            {
-                if (email.Length > 50)
-                    errors.Add("Email must be 50 characters or fewer.");
-                else if (!Regex.IsMatch(email, @"^[^@\s]+@[^@\s]+\.[^@\s]+$"))
-                    errors.Add("Email format is invalid.");
-                else if (existingEmails.Contains(email))
-                    errors.Add("A member with this email already exists.");
-                else if (sheetEmails.Contains(email))
-                    errors.Add("This email is repeated in the sheet.");
-            }
-
-            if (!TryReadDate(row, headers, "Date of Birth", required: true, out var dateOfBirth, errors))
-                dateOfBirth = null;
-            else if (dateOfBirth > DateTime.Today)
-                errors.Add("Date of Birth must be a past date.");
-
-            if (!TryReadDate(row, headers, "Membership Start Date", required: false, out var membershipStart, errors))
-                membershipStart = null;
-
-            if (string.IsNullOrWhiteSpace(nationality))
-                errors.Add("Nationality is required.");
-            else
-                CheckMaxLength(errors, nationality, 100, "Nationality");
-            if (string.IsNullOrWhiteSpace(address))
-                errors.Add("Address is required.");
-            else
-                CheckMaxLength(errors, address, 200, "Address");
-
-            CheckMaxLength(errors, Read(row, headers, "Location"), 200, "Location");
-            CheckMaxLength(errors, Read(row, headers, "Hometown"), 100, "Hometown");
-            CheckMaxLength(errors, spouseName, 100, "Spouse Name");
-            CheckMaxLength(errors, Read(row, headers, "Occupation Description"), 100, "Occupation Description");
-            CheckMaxLength(errors, Read(row, headers, "Mother Name"), 100, "Mother Name");
-            CheckMaxLength(errors, Read(row, headers, "Father Name"), 100, "Father Name");
-            CheckMaxLength(errors, Read(row, headers, "Family Member Name"), 100, "Family Member Name");
-            CheckMaxLength(errors, Read(row, headers, "Role In Church"), 100, "Role In Church");
-            CheckMaxLength(errors, Read(row, headers, "Skills"), 500, "Skills");
-            CheckMaxLength(errors, Read(row, headers, "Previous Congregation"), 500, "Previous Congregation");
-
-            if (!TryParseEnum(maritalText, out Member.MaritalStatus maritalStatus))
-                errors.Add("Marital Status must be Married, Single, Widowed, or Divorced.");
-            else if (maritalStatus == Member.MaritalStatus.Married)
-            {
-                if (string.IsNullOrWhiteSpace(spouseName))
-                    errors.Add("Spouse Name is required for a married member.");
-                if (string.IsNullOrWhiteSpace(spouseContact))
-                    errors.Add("Spouse Contact is required for a married member.");
-            }
-
-            if (!string.IsNullOrWhiteSpace(spouseContact) && !Regex.IsMatch(spouseContact, @"^\d{10}$"))
-                errors.Add("Spouse Contact must be 10 digits.");
-
-            if (!TryParseEnum(occupationText, out Member.OccupationType occupation))
-                errors.Add("Occupation must be Self Employed, Employed, Student, Unemployed, Apprentice, or Retired.");
-
-            if (!TryParseEnum(educationText, out Member.EducationalLevel education))
-                errors.Add("Education Level must be No Formal Education, Primary School, Secondary School, Tertiary, or Post Graduate.");
-
-            Member.Zone? zone = null;
             if (!string.IsNullOrWhiteSpace(zoneText))
             {
                 if (TryParseEnum(zoneText, out Member.Zone parsedZone))
-                    zone = parsedZone;
+                    record.Zone = parsedZone;
                 else
                     errors.Add("Zone must be Galilea Zone, Iron City Zone, Amanfrom Zone, Brigade Zone, or Top Town Zone.");
             }
 
+            if (!TryReadDate(row, headers, "Date of Birth", required: false, out var dateOfBirth, errors))
+                dateOfBirth = null;
+            record.DateOfBirth = dateOfBirth;
+
+            if (!TryReadDate(row, headers, "Membership Start Date", required: false, out var membershipStart, errors))
+                membershipStart = null;
+            record.MembershipStartDate = membershipStart;
+
             if (!TryReadBool(Read(row, headers, "Is Baptized"), defaultValue: false, out var isBaptized))
                 errors.Add("Is Baptized must be Yes or No.");
+            record.IsBaptized = isBaptized;
 
-            DateTime? baptismDate = null;
-            string placeOfBaptism = Read(row, headers, "Place of Baptism");
-            if (isBaptized)
-            {
-                if (!TryReadDate(row, headers, "Baptism Date", required: true, out baptismDate, errors))
-                    baptismDate = null;
-                else if (baptismDate > DateTime.Today)
-                    errors.Add("Baptism Date must be a past date.");
-                if (string.IsNullOrWhiteSpace(placeOfBaptism))
-                    errors.Add("Place of Baptism is required for a baptized member.");
-            }
-            else
-            {
-                TryReadDate(row, headers, "Baptism Date", required: false, out baptismDate, errors);
-            }
-
-            if (string.IsNullOrWhiteSpace(nextOfKinName))
-                errors.Add("Next of Kin Name is required.");
-            else
-                CheckMaxLength(errors, nextOfKinName, 100, "Next of Kin Name");
-            if (string.IsNullOrWhiteSpace(nextOfKinContact))
-                errors.Add("Next of Kin Contact is required.");
-            else if (!Regex.IsMatch(nextOfKinContact, @"^\d{10}$"))
-                errors.Add("Next of Kin Contact must be 10 digits.");
-
-            if (!string.IsNullOrWhiteSpace(motherContact) && !Regex.IsMatch(motherContact, @"^\d{10}$"))
-                errors.Add("Mother Contact must be 10 digits.");
-            if (!string.IsNullOrWhiteSpace(fatherContact) && !Regex.IsMatch(fatherContact, @"^\d{10}$"))
-                errors.Add("Father Contact must be 10 digits.");
+            if (!TryReadDate(row, headers, "Baptism Date", required: false, out var baptismDate, errors, allowMonthYear: true))
+                baptismDate = null;
+            record.BaptismDate = baptismDate;
 
             if (!TryReadBool(Read(row, headers, "Has Family Member In Church"), defaultValue: false, out var hasFamily))
                 errors.Add("Has Family Member In Church must be Yes or No.");
-
-            string familyName = Read(row, headers, "Family Member Name");
-            if (hasFamily)
-            {
-                if (string.IsNullOrWhiteSpace(familyName))
-                    errors.Add("Family Member Name is required.");
-                if (string.IsNullOrWhiteSpace(familyContact))
-                    errors.Add("Family Member Contact is required.");
-                else if (!Regex.IsMatch(familyContact, @"^\d{10}$"))
-                    errors.Add("Family Member Contact must be 10 digits.");
-            }
+            record.HasFamilyMemberInChurch = hasFamily;
 
             if (!TryReadBool(Read(row, headers, "Is Active"), defaultValue: true, out var isActive))
                 errors.Add("Is Active must be Yes or No.");
+            record.IsActive = isActive;
 
-            if (errors.Count == 0)
-            {
-                if (!string.IsNullOrWhiteSpace(phone))
-                    sheetPhones.Add(phone);
-                if (!string.IsNullOrWhiteSpace(email))
-                    sheetEmails.Add(email);
-            }
+            ValidateRecord(record, existingPhones, existingEmails, sheetPhones, sheetEmails, errors);
 
-            Member? member = null;
-            if (errors.Count == 0)
-            {
-                member = new Member
-                {
-                    FirstName = firstName.Trim(),
-                    LastName = lastName.Trim(),
-                    OtherNames = NullIfEmpty(otherNames),
-                    Sex = gender,
-                    PhoneNumber = phone,
-                    Email = NullIfEmpty(email),
-                    DateOfBirth = dateOfBirth,
-                    MembershipStartDate = membershipStart ?? DateTime.Today,
-                    IsActive = isActive,
-                    Nationality = nationality.Trim(),
-                    Address = address.Trim(),
-                    Location = NullIfEmpty(Read(row, headers, "Location")),
-                    Hometown = NullIfEmpty(Read(row, headers, "Hometown")),
-                    zone = zone,
-                    maritalStatus = maritalStatus,
-                    SpouseName = NullIfEmpty(spouseName),
-                    SpouseContact = NullIfEmpty(spouseContact),
-                    occupationType = occupation,
-                    OccupationDescription = NullIfEmpty(Read(row, headers, "Occupation Description")),
-                    educationalLevel = education,
-                    IsBaptized = isBaptized,
-                    BaptismDate = baptismDate,
-                    PlaceOfBaptism = NullIfEmpty(placeOfBaptism),
-                    NextOfKinName = nextOfKinName.Trim(),
-                    NextOfKinContact = nextOfKinContact,
-                    MotherName = NullIfEmpty(Read(row, headers, "Mother Name")),
-                    MotherContact = NullIfEmpty(motherContact),
-                    FatherName = NullIfEmpty(Read(row, headers, "Father Name")),
-                    FatherContact = NullIfEmpty(fatherContact),
-                    HasFamilyMemberInChurch = hasFamily,
-                    FamilyMemberName = NullIfEmpty(familyName),
-                    FamilyMemberContact = NullIfEmpty(familyContact),
-                    MemberRole = NullIfEmpty(Read(row, headers, "Role In Church")),
-                    Skills = NullIfEmpty(Read(row, headers, "Skills")),
-                    PreviousCongregation = NullIfEmpty(Read(row, headers, "Previous Congregation")),
-                    PicturePath = null,
-                    LastModified = DateTime.UtcNow,
-                    SyncStatus = false
-                };
-            }
-
+            Member? member = errors.Count == 0 ? BuildMember(record) : null;
+            bool isExistingMember =
+                errors.Contains(ExistingPhoneError) ||
+                errors.Contains(ExistingEmailError);
+            var pendingIssueId = Read(row, headers, PendingIssueIdColumn);
             return new MemberImportRow
             {
                 RowNumber = rowNumber,
-                FirstName = firstName,
-                LastName = lastName,
-                PhoneNumber = phone,
+                FirstName = record.FirstName,
+                LastName = record.LastName,
+                PhoneNumber = record.PhoneNumber,
+                PendingIssueId = string.IsNullOrWhiteSpace(pendingIssueId) ? null : pendingIssueId,
                 Errors = string.Join(" ", errors),
-                Member = member
+                IsExistingMember = isExistingMember,
+                Member = member,
+                Record = record
             };
+        }
+
+        /// <summary>
+        /// Runs the shared import rules (required fields, formats, duplicates).
+        /// Required fields match the NOT NULL user fields in the Members table.
+        /// Used by the Excel parser and the resolve-issue flow.
+        /// </summary>
+        public static void ValidateRecord(
+            MemberImportRecord record,
+            HashSet<string> existingPhones,
+            HashSet<string> existingEmails,
+            HashSet<string>? sheetPhones,
+            HashSet<string>? sheetEmails,
+            List<string> errors)
+        {
+            NormalizeRecord(record);
+
+            if (string.IsNullOrWhiteSpace(record.FirstName))
+                errors.Add("First Name is required.");
+            else if (record.FirstName.Length > 50)
+                errors.Add("First Name must be 50 characters or fewer.");
+
+            if (string.IsNullOrWhiteSpace(record.LastName))
+                errors.Add("Last Name is required.");
+            else if (record.LastName.Length > 50)
+                errors.Add("Last Name must be 50 characters or fewer.");
+
+            if (!string.IsNullOrWhiteSpace(record.OtherNames) && record.OtherNames.Length > 50)
+                errors.Add("Other Names must be 50 characters or fewer.");
+
+            if (record.Gender == null)
+                errors.Add("Gender must be Male or Female.");
+
+            if (!string.IsNullOrWhiteSpace(record.PhoneNumber))
+            {
+                if (!Regex.IsMatch(record.PhoneNumber, @"^\d{10}$"))
+                    errors.Add("Phone Number must be 10 digits.");
+                else if (existingPhones.Contains(record.PhoneNumber))
+                    errors.Add(ExistingPhoneError);
+                else if (sheetPhones != null && sheetPhones.Contains(record.PhoneNumber))
+                    errors.Add("This phone number is repeated in the sheet.");
+            }
+
+            if (!string.IsNullOrWhiteSpace(record.Email))
+            {
+                if (record.Email.Length > 50)
+                    errors.Add("Email must be 50 characters or fewer.");
+                else if (!Regex.IsMatch(record.Email, @"^[^@\s]+@[^@\s]+\.[^@\s]+$"))
+                    errors.Add("Email format is invalid.");
+                else if (existingEmails.Contains(record.Email))
+                    errors.Add(ExistingEmailError);
+                else if (sheetEmails != null && sheetEmails.Contains(record.Email))
+                    errors.Add("This email is repeated in the sheet.");
+            }
+
+            if (record.DateOfBirth.HasValue && record.DateOfBirth > DateTime.Today)
+                errors.Add("Date of Birth must be a past date.");
+
+            CheckMaxLength(errors, record.Nationality, 100, "Nationality");
+            CheckMaxLength(errors, record.Address, 200, "Address");
+            CheckMaxLength(errors, record.Location, 200, "Location");
+            CheckMaxLength(errors, record.Hometown, 100, "Hometown");
+            CheckMaxLength(errors, record.SpouseName, 100, "Spouse Name");
+            CheckMaxLength(errors, record.OccupationDescription, 100, "Occupation Description");
+            CheckMaxLength(errors, record.MotherName, 100, "Mother Name");
+            CheckMaxLength(errors, record.FatherName, 100, "Father Name");
+            CheckMaxLength(errors, record.FamilyMemberName, 100, "Family Member Name");
+            CheckMaxLength(errors, record.MemberRole, 100, "Role In Church");
+            CheckMaxLength(errors, record.Skills, 500, "Skills");
+            CheckMaxLength(errors, record.PreviousCongregation, 500, "Previous Congregation");
+
+            // Marital Status is NOT NULL in the Members table, so it is required.
+            if (!record.MaritalStatus.HasValue)
+                errors.Add("Marital Status is required.");
+
+            // Spouse, baptism, and family member details are nullable in the database,
+            // so they are optional. Formats still apply when a value is present.
+            if (!string.IsNullOrWhiteSpace(record.SpouseContact) && !Regex.IsMatch(record.SpouseContact, @"^\d{10}$"))
+                errors.Add("Spouse Contact must be 10 digits.");
+
+            if (record.BaptismDate.HasValue && record.BaptismDate > DateTime.Today)
+                errors.Add("Baptism Date must be a past date.");
+
+            CheckMaxLength(errors, record.NextOfKinName, 100, "Next of Kin Name");
+            if (!string.IsNullOrWhiteSpace(record.NextOfKinContact) && !Regex.IsMatch(record.NextOfKinContact, @"^\d{10}$"))
+                errors.Add("Next of Kin Contact must be 10 digits.");
+
+            if (!string.IsNullOrWhiteSpace(record.MotherContact) && !Regex.IsMatch(record.MotherContact, @"^\d{10}$"))
+                errors.Add("Mother Contact must be 10 digits.");
+            if (!string.IsNullOrWhiteSpace(record.FatherContact) && !Regex.IsMatch(record.FatherContact, @"^\d{10}$"))
+                errors.Add("Father Contact must be 10 digits.");
+            if (!string.IsNullOrWhiteSpace(record.FamilyMemberContact) && !Regex.IsMatch(record.FamilyMemberContact, @"^\d{10}$"))
+                errors.Add("Family Member Contact must be 10 digits.");
+
+            if (errors.Count == 0)
+            {
+                if (sheetPhones != null && !string.IsNullOrWhiteSpace(record.PhoneNumber))
+                    sheetPhones.Add(record.PhoneNumber);
+                if (sheetEmails != null && !string.IsNullOrWhiteSpace(record.Email))
+                    sheetEmails.Add(record.Email);
+            }
+        }
+
+        public static async Task<List<string>> ValidateRecordAsync(MemberImportRecord record, DbContext context)
+        {
+            var existingPhones = await context.Set<Member>()
+                .Where(m => m.PhoneNumber != null)
+                .Select(m => m.PhoneNumber!)
+                .ToListAsync();
+            var existingEmails = await context.Set<Member>()
+                .Where(m => m.Email != null)
+                .Select(m => m.Email!)
+                .ToListAsync();
+
+            var errors = new List<string>();
+            ValidateRecord(
+                record,
+                new HashSet<string>(existingPhones, StringComparer.OrdinalIgnoreCase),
+                new HashSet<string>(existingEmails, StringComparer.OrdinalIgnoreCase),
+                sheetPhones: null,
+                sheetEmails: null,
+                errors);
+            return errors;
+        }
+
+        public static Member BuildMember(MemberImportRecord record)
+        {
+            NormalizeRecord(record);
+
+            return new Member
+            {
+                FirstName = record.FirstName,
+                LastName = record.LastName,
+                OtherNames = NullIfEmpty(record.OtherNames),
+                Sex = record.Gender ?? default,
+                PhoneNumber = NullIfEmpty(record.PhoneNumber),
+                Email = NullIfEmpty(record.Email),
+                DateOfBirth = record.DateOfBirth,
+                MembershipStartDate = record.MembershipStartDate ?? DateTime.Today,
+                IsActive = record.IsActive,
+                Nationality = NullIfEmpty(record.Nationality),
+                Address = NullIfEmpty(record.Address),
+                Location = NullIfEmpty(record.Location),
+                Hometown = NullIfEmpty(record.Hometown),
+                zone = record.Zone,
+                maritalStatus = record.MaritalStatus ?? default,
+                SpouseName = NullIfEmpty(record.SpouseName),
+                SpouseContact = NullIfEmpty(record.SpouseContact),
+                occupationType = record.Occupation,
+                OccupationDescription = NullIfEmpty(record.OccupationDescription),
+                educationalLevel = record.EducationLevel,
+                IsBaptized = record.IsBaptized,
+                BaptismDate = record.BaptismDate,
+                PlaceOfBaptism = NullIfEmpty(record.PlaceOfBaptism),
+                NextOfKinName = NullIfEmpty(record.NextOfKinName),
+                NextOfKinContact = NullIfEmpty(record.NextOfKinContact),
+                MotherName = NullIfEmpty(record.MotherName),
+                MotherContact = NullIfEmpty(record.MotherContact),
+                FatherName = NullIfEmpty(record.FatherName),
+                FatherContact = NullIfEmpty(record.FatherContact),
+                HasFamilyMemberInChurch = record.HasFamilyMemberInChurch,
+                FamilyMemberName = NullIfEmpty(record.FamilyMemberName),
+                FamilyMemberContact = NullIfEmpty(record.FamilyMemberContact),
+                MemberRole = NullIfEmpty(record.MemberRole),
+                Skills = NullIfEmpty(record.Skills),
+                PreviousCongregation = NullIfEmpty(record.PreviousCongregation),
+                PicturePath = null,
+                LastModified = DateTime.UtcNow,
+                SyncStatus = false
+            };
+        }
+
+        public static string NormalizePhone(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value) || IsPlaceholderValue(value))
+                return string.Empty;
+
+            var digits = new string(value.Where(char.IsDigit).ToArray());
+            if (digits.Length == 0)
+                return value.Trim();
+            if (digits.StartsWith("233") && digits.Length == 12)
+                digits = "0" + digits[3..];
+            if (digits.Length == 9)
+                digits = "0" + digits;
+            return digits;
+        }
+
+        private static void NormalizeRecord(MemberImportRecord record)
+        {
+            record.FirstName = NormalizeText(record.FirstName);
+            record.LastName = NormalizeText(record.LastName);
+            record.OtherNames = NormalizeText(record.OtherNames);
+            record.PhoneNumber = NormalizePhone(record.PhoneNumber);
+            record.Email = NormalizeText(record.Email);
+            record.Nationality = NormalizeText(record.Nationality);
+            record.Address = NormalizeText(record.Address);
+            record.Location = NormalizeText(record.Location);
+            record.Hometown = NormalizeText(record.Hometown);
+            record.SpouseName = NormalizeText(record.SpouseName);
+            record.SpouseContact = NormalizePhone(record.SpouseContact);
+            record.OccupationDescription = NormalizeText(record.OccupationDescription);
+            record.PlaceOfBaptism = NormalizeText(record.PlaceOfBaptism);
+            record.NextOfKinName = NormalizeText(record.NextOfKinName);
+            record.NextOfKinContact = NormalizePhone(record.NextOfKinContact);
+            record.MotherName = NormalizeText(record.MotherName);
+            record.MotherContact = NormalizePhone(record.MotherContact);
+            record.FatherName = NormalizeText(record.FatherName);
+            record.FatherContact = NormalizePhone(record.FatherContact);
+            record.FamilyMemberName = NormalizeText(record.FamilyMemberName);
+            record.FamilyMemberContact = NormalizePhone(record.FamilyMemberContact);
+            record.MemberRole = NormalizeText(record.MemberRole);
+            record.Skills = NormalizeText(record.Skills);
+            record.PreviousCongregation = NormalizeText(record.PreviousCongregation);
+        }
+
+        private static string NormalizeText(string? value) =>
+            IsPlaceholderValue(value) ? string.Empty : value?.Trim() ?? string.Empty;
+
+        /// <summary>
+        /// Spreadsheets commonly use placeholders such as "-" or "N/A" for empty cells.
+        /// Treat them as blank so nullable fields are stored as null and optional format
+        /// rules do not flag them.
+        /// </summary>
+        private static bool IsPlaceholderValue(string? value)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+                return false;
+
+            var trimmed = value.Trim();
+            return trimmed is "-" or "--" or "—" or "–" ||
+                trimmed.Equals("N/A", StringComparison.OrdinalIgnoreCase);
         }
 
         private static bool IsEmptyRow(IXLRow row, IEnumerable<int> columns)
@@ -431,12 +760,14 @@ namespace AccraRoadAttendance.Services
 
         private static string Read(IXLRow row, Dictionary<string, int> headers, string column)
         {
-            return headers.TryGetValue(NormalizeHeader(column), out int index)
-                ? CellText(row.Cell(index))
-                : string.Empty;
+            if (!headers.TryGetValue(NormalizeHeader(column), out int index))
+                return string.Empty;
+
+            var text = CellText(row.Cell(index));
+            return IsPlaceholderValue(text) ? string.Empty : text;
         }
 
-        private static bool TryReadDate(IXLRow row, Dictionary<string, int> headers, string column, bool required, out DateTime? value, List<string> errors)
+        private static bool TryReadDate(IXLRow row, Dictionary<string, int> headers, string column, bool required, out DateTime? value, List<string> errors, bool allowMonthYear = false)
         {
             value = null;
             if (!headers.TryGetValue(NormalizeHeader(column), out int index))
@@ -447,7 +778,8 @@ namespace AccraRoadAttendance.Services
             }
 
             var cell = row.Cell(index);
-            if (cell.IsEmpty() || string.IsNullOrWhiteSpace(CellText(cell)))
+            var cellText = CellText(cell);
+            if (cell.IsEmpty() || string.IsNullOrWhiteSpace(cellText) || IsPlaceholderValue(cellText))
             {
                 if (required)
                     errors.Add($"{column} is required.");
@@ -460,22 +792,85 @@ namespace AccraRoadAttendance.Services
                 return true;
             }
 
-            if (cell.DataType == XLDataType.Number && cell.TryGetValue(out double serial) && serial > 20000 && serial < 80000)
+            if (cell.DataType == XLDataType.Number && cell.TryGetValue(out double serial) && serial >= 1 && serial <= 2958465)
             {
-                value = DateTime.FromOADate(serial).Date;
+                bool isDateFormatted = cell.Style.DateFormat.NumberFormatId != -1
+                    || !string.IsNullOrWhiteSpace(cell.Style.DateFormat.Format);
+                if (isDateFormatted || (serial >= 20000 && serial <= 80000))
+                {
+                    value = DateTime.FromOADate(serial).Date;
+                    return true;
+                }
+            }
+
+            var text = cellText;
+            if (allowMonthYear && TryParseMonthYearText(text, out var monthYear))
+            {
+                value = monthYear;
                 return true;
             }
 
-            var text = CellText(cell);
-            string[] formats = ["d/M/yyyy", "dd/MM/yyyy", "d-M-yyyy", "dd-MM-yyyy", "yyyy-MM-dd", "d/M/yy", "dd/MM/yy"];
-            if (DateTime.TryParseExact(text, formats, CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed) ||
-                DateTime.TryParse(text, CultureInfo.GetCultureInfo("en-GB"), DateTimeStyles.None, out parsed))
+            if (TryParseDateText(text, out var parsed))
+            {
+                value = parsed;
+                return true;
+            }
+
+            errors.Add(allowMonthYear
+                ? $"{column} must be a date or month/year, for example 15/03/1990 or 03/2010."
+                : $"{column} must be a date, for example 15/03/1990 or 3/15/1990.");
+            return false;
+        }
+
+        /// <summary>
+        /// Parses Excel short date text (for example 3/15/1990, 15/03/1990, 3/15/90,
+        /// 15-03-1990, 15.03.1990, or 15-Mar-1990) into a date.
+        /// </summary>
+        public static bool TryParseDateText(string? text, out DateTime value)
+        {
+            value = default;
+            if (string.IsNullOrWhiteSpace(text))
+                return false;
+
+            text = text.Trim();
+            if (DateTime.TryParseExact(text, DateTextFormats, CultureInfo.InvariantCulture, DateTimeStyles.AllowWhiteSpaces, out var parsed))
             {
                 value = parsed.Date;
                 return true;
             }
 
-            errors.Add($"{column} must be a date, for example 15/03/1990.");
+            // A month/year value is not a full date; only fields that allow partial dates handle it.
+            if (TryParseMonthYearText(text, out _))
+                return false;
+
+            if (DateTime.TryParse(text, CultureInfo.GetCultureInfo("en-GB"), DateTimeStyles.AllowWhiteSpaces, out parsed) ||
+                DateTime.TryParse(text, CultureInfo.GetCultureInfo("en-US"), DateTimeStyles.AllowWhiteSpaces, out parsed) ||
+                DateTime.TryParse(text, CultureInfo.CurrentCulture, DateTimeStyles.AllowWhiteSpaces, out parsed))
+            {
+                value = parsed.Date;
+                return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Parses a month/year entry such as 03/2010, 2010-03, or March 2010.
+        /// The returned date is normalized to the first day of that month.
+        /// </summary>
+        public static bool TryParseMonthYearText(string? text, out DateTime value)
+        {
+            value = default;
+            if (string.IsNullOrWhiteSpace(text))
+                return false;
+
+            text = text.Trim();
+            if (DateTime.TryParseExact(text, MonthYearTextFormats, CultureInfo.InvariantCulture, DateTimeStyles.AllowWhiteSpaces, out var parsed))
+            {
+                value = new DateTime(parsed.Year, parsed.Month, 1);
+                return true;
+            }
+
             return false;
         }
 
@@ -501,22 +896,9 @@ namespace AccraRoadAttendance.Services
             return cell.GetFormattedString().Trim();
         }
 
-        private static string NormalizePhone(string value)
-        {
-            if (string.IsNullOrWhiteSpace(value))
-                return string.Empty;
-
-            var digits = new string(value.Where(char.IsDigit).ToArray());
-            if (digits.StartsWith("233") && digits.Length == 12)
-                digits = "0" + digits[3..];
-            if (digits.Length == 9)
-                digits = "0" + digits;
-            return digits;
-        }
-
         private static bool TryReadBool(string value, bool defaultValue, out bool result)
         {
-            if (string.IsNullOrWhiteSpace(value))
+            if (string.IsNullOrWhiteSpace(value) || IsPlaceholderValue(value))
             {
                 result = defaultValue;
                 return true;

@@ -2,7 +2,9 @@ using AccraRoadAttendance.Data;
 using AccraRoadAttendance.Models;
 using AccraRoadAttendance.Services;
 using AccraRoadAttendance.Views.Pages.Members;
+using AccraRoadAttendance.Views.Pages.Reports;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Win32;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -18,13 +20,20 @@ namespace AccraRoadAttendance.Views.Pages.Dashboard
     {
         private readonly AttendanceDbContext _context;
         private readonly INavigationService _navigationService;
+        private readonly IDialogService _dialogService;
         private static readonly CultureInfo Ghana = CultureInfo.GetCultureInfo("en-GH");
+        private IReadOnlyList<AbsentMemberRow> _absentMemberRows = [];
+        private bool _isExportingAbsentPdf;
 
-        public Dashboard(AttendanceDbContext context, INavigationService navigationService)
+        public Dashboard(
+            AttendanceDbContext context,
+            INavigationService navigationService,
+            IDialogService dialogService)
         {
             InitializeComponent();
             _context = context;
             _navigationService = navigationService;
+            _dialogService = dialogService;
             DataContext = this;
             AbsentMembersList.MouseLeftButtonUp += AbsentMembersList_OpenMember;
             AbsentMembersList.KeyDown += AbsentMembersList_KeyDown;
@@ -32,6 +41,57 @@ namespace AccraRoadAttendance.Views.Pages.Dashboard
         }
 
         private async void Retry_Click(object sender, RoutedEventArgs e) => await LoadDashboardDataAsync();
+
+        private async void DownloadAbsentPdf_Click(object sender, RoutedEventArgs e)
+        {
+            if (_isExportingAbsentPdf || _absentMemberRows.Count == 0)
+                return;
+
+            var saveFileDialog = new SaveFileDialog
+            {
+                Filter = "PDF files (*.pdf)|*.pdf",
+                FileName = $"Absent_14_plus_days_{DateTime.Now:yyyyMMdd}.pdf",
+                Title = "Save Absent 14+ Days report"
+            };
+            if (saveFileDialog.ShowDialog() != true)
+                return;
+
+            _isExportingAbsentPdf = true;
+            DownloadAbsentPdfButton.IsEnabled = false;
+            try
+            {
+                var rows = _absentMemberRows
+                    .Select(r => new AbsenteeListReportRow
+                    {
+                        FullName = r.Name,
+                        PhoneNumber = string.IsNullOrWhiteSpace(r.Member.PhoneNumber) ? "—" : r.Member.PhoneNumber,
+                        Zone = r.Member.zone.HasValue ? r.Member.zone.Value.GetDisplayName() : "—",
+                        Address = string.IsNullOrWhiteSpace(r.Member.Address) ? "—" : r.Member.Address,
+                        LastAttendance = r.ExactLastAttended
+                    })
+                    .ToList();
+
+                var generator = new ReportGenerator();
+                generator.GenerateAbsentFourteenDaysReport(rows, DateTime.Now, saveFileDialog.FileName);
+                await _dialogService.ShowSuccessAsync(
+                    Window.GetWindow(this),
+                    "PDF saved",
+                    saveFileDialog.FileName);
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine(ex);
+                await _dialogService.ShowErrorAsync(
+                    Window.GetWindow(this),
+                    "Download PDF",
+                    "The Absent 14+ days report could not be saved.");
+            }
+            finally
+            {
+                _isExportingAbsentPdf = false;
+                DownloadAbsentPdfButton.IsEnabled = _absentMemberRows.Count > 0;
+            }
+        }
 
         private async Task LoadDashboardDataAsync()
         {
@@ -85,9 +145,11 @@ namespace AccraRoadAttendance.Views.Pages.Dashboard
                     .Select(m => new AbsentMemberRow(m.Member, m.LastAttendanceDate))
                     .OrderBy(m => m.Name)
                     .ToList();
+                _absentMemberRows = rows;
                 AbsentMembersList.ItemsSource = rows;
                 AbsentMembersList.Visibility = rows.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
                 AbsentEmptyState.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+                DownloadAbsentPdfButton.IsEnabled = rows.Count > 0;
 
                 var recentSix = await _context.ChurchAttendanceSummaries
                     .AsNoTracking()

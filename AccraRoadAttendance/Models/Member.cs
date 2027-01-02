@@ -22,7 +22,11 @@ namespace AccraRoadAttendance.Models
         public string? OtherNames { get; set; }
 
         [NotMapped]
-        public string FullName => $"{FirstName} {OtherNames} {LastName}".Trim();
+        public string FullName => string.Join(
+            ' ',
+            new[] { FirstName, OtherNames, LastName }
+                .Where(part => !string.IsNullOrWhiteSpace(part))
+                .Select(part => part!.Trim()));
 
         /// <summary>Up to two initials for the avatar fallback (e.g. "KA").</summary>
         [NotMapped]

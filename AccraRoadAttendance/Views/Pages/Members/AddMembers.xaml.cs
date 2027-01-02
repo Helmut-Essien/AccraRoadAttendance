@@ -180,9 +180,7 @@ namespace AccraRoadAttendance.Views.Pages.Members
         private void ValidatePhoneNumber()
         {
             var errors = new List<string>();
-            if (string.IsNullOrWhiteSpace(PhoneNumber))
-                errors.Add("Phone Number is required.");
-            else if (!Regex.IsMatch(PhoneNumber, @"^\d{10}$"))
+            if (!string.IsNullOrWhiteSpace(PhoneNumber) && !Regex.IsMatch(PhoneNumber, @"^\d{10}$"))
                 errors.Add("Phone Number must be 10 digits.");
             UpdateErrors(nameof(PhoneNumber), errors);
         }
@@ -199,18 +197,14 @@ namespace AccraRoadAttendance.Views.Pages.Members
         private void ValidateMaritalStatus()
         {
             var errors = new List<string>();
-            var nameError = new List<string>();
             var contactError = new List<string>();
             if (maritalStatus == null)
                 errors.Add("Marital Status is required.");
-            if (maritalStatus == 0 && (string.IsNullOrWhiteSpace(SpouseName)))
-                nameError.Add("Name of spouse is required");
-            if (maritalStatus == 0 && (string.IsNullOrWhiteSpace(SpouseContact)))
-                contactError.Add("Contact of spouse is required");
-
+            if (!string.IsNullOrWhiteSpace(SpouseContact) && !Regex.IsMatch(SpouseContact, @"^\d{10}$"))
+                contactError.Add("Spouse Contact must be 10 digits.");
 
             UpdateErrors(nameof(maritalStatus), errors);
-            UpdateErrors(nameof(SpouseName), nameError);
+            UpdateErrors(nameof(SpouseName), new List<string>());
             UpdateErrors(nameof(SpouseContact), contactError);
         }
 
@@ -235,34 +229,22 @@ namespace AccraRoadAttendance.Views.Pages.Members
 
         private void ValidateOccupation()
         {
-            var errors = new List<string>();
-            if (occupationType == null)
-                errors.Add("Occupation is required.");
-            UpdateErrors(nameof(occupationType), errors);
+            UpdateErrors(nameof(occupationType), new List<string>());
         }
 
         private void ValidateEducationLevel()
         {
-            var errors = new List<string>();
-            if (educationalLevel == null)
-                errors.Add("Education Level is required.");
-            UpdateErrors(nameof(educationalLevel), errors);
+            UpdateErrors(nameof(educationalLevel), new List<string>());
         }
 
         private void ValidateNationality()
         {
-            var errors = new List<string>();
-            if (string.IsNullOrWhiteSpace(Nationality))
-                errors.Add("Nationality is required.");
-            UpdateErrors(nameof(Nationality), errors);
+            UpdateErrors(nameof(Nationality), new List<string>());
         }
 
         private void ValidateAddress()
         {
-            var errors = new List<string>();
-            if (string.IsNullOrWhiteSpace(Address))
-                errors.Add("Address is required.");
-            UpdateErrors(nameof(Address), errors);
+            UpdateErrors(nameof(Address), new List<string>());
         }
 
         //private void ValidateProfilePicture()
@@ -276,10 +258,8 @@ namespace AccraRoadAttendance.Views.Pages.Members
         private void ValidateDateOfBirth()
         {
             var errors = new List<string>();
-            if (DateOfBirth == null)
-                errors.Add("Date of Birth is required");
-            else if (DateOfBirth > DateTime.Today)
-                errors.Add("Date of Birth must be a valid past date."); 
+            if (DateOfBirth.HasValue && DateOfBirth > DateTime.Today)
+                errors.Add("Date of Birth must be a valid past date.");
             UpdateErrors(nameof(DateOfBirth), errors);
         }
 
@@ -287,23 +267,13 @@ namespace AccraRoadAttendance.Views.Pages.Members
 
         private void ValidateNextOfKinName()
         {
-            var errors = new List<string>();
-            if (string.IsNullOrWhiteSpace(NextOfKinName))
-                errors.Add("Next of Kin Name is required.");
-            UpdateErrors(nameof(NextOfKinName), errors);
+            UpdateErrors(nameof(NextOfKinName), new List<string>());
         }
 
         private void ValidateNextOfKinContact()
         {
-            //var errors = new List<string>();
-            //if (string.IsNullOrWhiteSpace(NextOfKinContact))
-            //    errors.Add("Next of Kin Contact is required.");
-            //UpdateErrors(nameof(NextOfKinContact), errors);
-
             var errors = new List<string>();
-            if (string.IsNullOrWhiteSpace(NextOfKinContact))
-                errors.Add("Next of Kin Contact is required.");
-            else if (!Regex.IsMatch(NextOfKinContact, @"^\d{10}$"))
+            if (!string.IsNullOrWhiteSpace(NextOfKinContact) && !Regex.IsMatch(NextOfKinContact, @"^\d{10}$"))
                 errors.Add("Phone Number must be 10 digits.");
             UpdateErrors(nameof(NextOfKinContact), errors);
         }
@@ -311,20 +281,10 @@ namespace AccraRoadAttendance.Views.Pages.Members
         private void ValidateBaptism()
         {
             var errors = new List<string>();
-            var PlaceErrors = new List<string>();
-            if (IsBaptized)
-            {
-                if (BaptismDate == null)
-                errors.Add("Baptism Date is required.");
-                else if (BaptismDate > DateTime.Today)
-                    errors.Add("Date of Baptism must be a valid past date.");
-                
-                if (string.IsNullOrWhiteSpace(PlaceOfBaptism))
-                    PlaceErrors.Add("Place of Baptism is required");
-            }
+            if (BaptismDate.HasValue && BaptismDate > DateTime.Today)
+                errors.Add("Date of Baptism must be a valid past date.");
             UpdateErrors(nameof(BaptismDate), errors);
-            UpdateErrors(nameof(PlaceOfBaptism), PlaceErrors);
-
+            UpdateErrors(nameof(PlaceOfBaptism), new List<string>());
         }
 
         //private void ValidatePlaceOfBaptism()
@@ -341,18 +301,10 @@ namespace AccraRoadAttendance.Views.Pages.Members
 
         private void ValidateFamilyMember()
         {
-            var nameErrors = new List<string>();
             var contactErrors = new List<string>();
-            if (HasFamilyMemberInChurch)
-            {
-                if (string.IsNullOrWhiteSpace(FamilyMemberName))
-                    nameErrors.Add("Family Member Name is required.");
-                if (string.IsNullOrWhiteSpace(FamilyMemberContact))
-                    contactErrors.Add("Family Member Contact is required.");
-                else if (!Regex.IsMatch(FamilyMemberContact, @"^\d{10}$"))
-                    contactErrors.Add("Phone Number must be 10 digits.");
-            }
-            UpdateErrors(nameof(FamilyMemberName), nameErrors);
+            if (!string.IsNullOrWhiteSpace(FamilyMemberContact) && !Regex.IsMatch(FamilyMemberContact, @"^\d{10}$"))
+                contactErrors.Add("Phone Number must be 10 digits.");
+            UpdateErrors(nameof(FamilyMemberName), new List<string>());
             UpdateErrors(nameof(FamilyMemberContact), contactErrors);
         }
 
@@ -944,12 +896,15 @@ namespace AccraRoadAttendance.Views.Pages.Members
                     return;
                 }
 
-                // Proactive check for duplicate phone number
-                bool phoneExists = await _context.Members.AnyAsync(m => m.PhoneNumber == PhoneNumber);
-                if (phoneExists)
+                // Proactive check for duplicate phone number when one is entered
+                if (!string.IsNullOrWhiteSpace(PhoneNumber))
                 {
-                    ShowValidationBanner("A member with this phone number already exists.");
-                    return;
+                    bool phoneExists = await _context.Members.AnyAsync(m => m.PhoneNumber == PhoneNumber);
+                    if (phoneExists)
+                    {
+                        ShowValidationBanner("A member with this phone number already exists.");
+                        return;
+                    }
                 }
 
                 if (!string.IsNullOrWhiteSpace(Email))
@@ -969,7 +924,7 @@ namespace AccraRoadAttendance.Views.Pages.Members
                     LastName = LastName,
                     OtherNames = OtherNames,
                     Sex = Gender!.Value,
-                    PhoneNumber = PhoneNumber,
+                    PhoneNumber = string.IsNullOrWhiteSpace(PhoneNumber) ? null : PhoneNumber,
                     Email = string.IsNullOrWhiteSpace(Email) ? null : Email, // Set to NULL if empty or whitespace
 
                     // New fields
@@ -977,14 +932,14 @@ namespace AccraRoadAttendance.Views.Pages.Members
                     Nationality = Nationality,
                     IsBaptized = IsBaptized,
                     BaptismDate = BaptismDate,
-                    occupationType = occupationType!.Value,
+                    occupationType = occupationType,
                     maritalStatus = maritalStatus!.Value,
                     Hometown = Hometown,
                     NextOfKinName = NextOfKinName,
                     NextOfKinContact = NextOfKinContact,
                     Skills = Skills,
                     Address = Address,
-                    educationalLevel = educationalLevel!.Value,
+                    educationalLevel = educationalLevel,
                     HasFamilyMemberInChurch = HasFamilyMemberInChurch,
                     FamilyMemberName = FamilyMemberName,
                     FamilyMemberContact = FamilyMemberContact,

@@ -7,7 +7,7 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     Title="SplashScreen"
     Width="500"
-    Height="280"
+    Height="340"
     AllowsTransparency="True"
     Background="{x:Null}"
     Opacity="0"
@@ -84,6 +84,18 @@
                     Background="{DynamicResource AppOutlineBrush}"
                     Foreground="{DynamicResource BrandPrimaryBrush}"
                     IsIndeterminate="True" />
+                <Button
+                    x:Name="SkipSyncButton"
+                    Height="32"
+                    Margin="0,12,0,0"
+                    Padding="12,0"
+                    HorizontalAlignment="Right"
+                    AutomationProperties.Name="Skip sync"
+                    Click="SkipSync_Click"
+                    Content="Skip sync"
+                    FontSize="13"
+                    Style="{StaticResource GhostButton}"
+                    ToolTip="Continue without syncing. You can sync later from the app." />
             </StackPanel>
         </Grid>
     </Border>

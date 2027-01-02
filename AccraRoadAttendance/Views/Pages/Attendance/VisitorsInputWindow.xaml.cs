@@ -55,6 +55,19 @@ namespace AccraRoadAttendance.Views.Pages.Attendance
             }
         }
 
+        /// <summary>
+        /// Locks the numeric visitor field to the number of visitor details recorded for
+        /// this service, so the summary count cannot drift from the visitor list.
+        /// </summary>
+        public void UseRecordedVisitors(int count)
+        {
+            Visitors = count;
+            VisitorsTextBox.Text = _visitorsText;
+            VisitorsLabel.Text = "Visitors (from details)";
+            VisitorsTextBox.IsEnabled = false;
+            VisitorsTextBox.ToolTip = "Visitor count is taken from the visitor details recorded for this service.";
+        }
+
         public int Visitors
         {
             get => _visitors;

@@ -26,6 +26,8 @@ internal sealed class TestHost : IAsyncDisposable
     public AttendanceService Attendance { get; }
     public CurrentUserService CurrentUser { get; }
     public UserManager<User> UserManager { get; }
+    public RoleManager<IdentityRole> RoleManager { get; }
+    public UserRoleService UserRoles { get; }
 
     private TestHost(
         SqliteConnection connection,
@@ -40,6 +42,8 @@ internal sealed class TestHost : IAsyncDisposable
         Attendance = scope.ServiceProvider.GetRequiredService<AttendanceService>();
         CurrentUser = provider.GetRequiredService<CurrentUserService>();
         UserManager = scope.ServiceProvider.GetRequiredService<UserManager<User>>();
+        RoleManager = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>();
+        UserRoles = scope.ServiceProvider.GetRequiredService<UserRoleService>();
     }
 
     public static async Task<TestHost> CreateAsync()
@@ -55,6 +59,7 @@ internal sealed class TestHost : IAsyncDisposable
             .AddEntityFrameworkStores<AttendanceDbContext>();
         services.AddSingleton<CurrentUserService>();
         services.AddScoped<AttendanceService>();
+        services.AddScoped<UserRoleService>();
 
         var provider = services.BuildServiceProvider();
         var scope = provider.CreateAsyncScope();

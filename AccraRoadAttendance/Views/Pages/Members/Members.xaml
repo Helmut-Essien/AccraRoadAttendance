@@ -63,6 +63,26 @@
                         <TextBlock VerticalAlignment="Center" Text="Import" />
                     </StackPanel>
                 </Button>
+                <Button
+                    x:Name="ImportIssuesButton"
+                    Margin="0,0,8,8"
+                    AutomationProperties.Name="Import issues"
+                    Click="ImportIssues_Click"
+                    Style="{StaticResource OutlinedButton}"
+                    Visibility="Collapsed">
+                    <StackPanel Orientation="Horizontal">
+                        <materialDesign:PackIcon
+                            Width="18"
+                            Height="18"
+                            Margin="0,0,8,0"
+                            VerticalAlignment="Center"
+                            Kind="ClipboardAlertOutline" />
+                        <TextBlock
+                            x:Name="ImportIssuesButtonText"
+                            VerticalAlignment="Center"
+                            Text="Import issues" />
+                    </StackPanel>
+                </Button>
             </WrapPanel>
             <WrapPanel>
                 <ComboBox

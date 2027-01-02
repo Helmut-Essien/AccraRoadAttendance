@@ -18,6 +18,19 @@ namespace AccraRoadAttendance.Services
             string cancelText = "Cancel",
             bool destructive = false);
 
+        /// <summary>
+        /// Shows a dialog with a primary action, an optional destructive secondary action,
+        /// and Cancel (Escape / close). Used when leaving a page with unsaved draft work.
+        /// </summary>
+        Task<DialogChoice> ConfirmThreeWayAsync(
+            Window? owner,
+            string title,
+            string message,
+            string primaryText,
+            string secondaryText,
+            string cancelText = "Cancel",
+            bool destructiveSecondary = false);
+
         Task ShowMessageAsync(Window? owner, string title, string message, string closeText = "OK");
 
         Task ShowErrorAsync(Window? owner, string title, string message);
@@ -36,8 +49,31 @@ namespace AccraRoadAttendance.Services
             bool destructive = false)
         {
             var dialog = CreateDialog(owner, title, message, confirmText, cancelText, destructive, showCancel: true);
-            var result = dialog.ShowDialog() == true;
-            return Task.FromResult(result);
+            dialog.ShowDialog();
+            return Task.FromResult(dialog.Choice == DialogChoice.Primary);
+        }
+
+        public Task<DialogChoice> ConfirmThreeWayAsync(
+            Window? owner,
+            string title,
+            string message,
+            string primaryText,
+            string secondaryText,
+            string cancelText = "Cancel",
+            bool destructiveSecondary = false)
+        {
+            var dialog = CreateDialog(
+                owner,
+                title,
+                message,
+                primaryText,
+                cancelText,
+                destructive: false,
+                showCancel: true,
+                secondaryText: secondaryText,
+                destructiveSecondary: destructiveSecondary);
+            dialog.ShowDialog();
+            return Task.FromResult(dialog.Choice);
         }
 
         public Task ShowMessageAsync(Window? owner, string title, string message, string closeText = "OK")
@@ -60,10 +96,20 @@ namespace AccraRoadAttendance.Services
             string confirmText,
             string cancelText,
             bool destructive,
-            bool showCancel)
+            bool showCancel,
+            string? secondaryText = null,
+            bool destructiveSecondary = false)
         {
             var resolvedOwner = owner ?? ResolveActiveWindow();
-            var dialog = new AppDialogWindow(title, message, confirmText, cancelText, destructive, showCancel);
+            var dialog = new AppDialogWindow(
+                title,
+                message,
+                confirmText,
+                cancelText,
+                destructive,
+                showCancel,
+                secondaryText,
+                destructiveSecondary);
 
             if (resolvedOwner is not null && !ReferenceEquals(resolvedOwner, dialog) && resolvedOwner.IsVisible)
             {

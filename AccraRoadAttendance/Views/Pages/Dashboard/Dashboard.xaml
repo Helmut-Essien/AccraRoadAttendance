@@ -224,10 +224,35 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
-                    <TextBlock
-                        Margin="0,0,0,12"
-                        Style="{StaticResource SectionTitle}"
-                        Text="Absent 14+ days" />
+                    <DockPanel Margin="0,0,0,12">
+                        <Button
+                            x:Name="DownloadAbsentPdfButton"
+                            Height="32"
+                            Margin="8,0,0,0"
+                            Padding="10,0"
+                            AutomationProperties.Name="Download Absent 14+ days PDF report"
+                            Click="DownloadAbsentPdf_Click"
+                            DockPanel.Dock="Right"
+                            FontSize="12"
+                            IsEnabled="False"
+                            Style="{StaticResource OutlinedButton}"
+                            ToolTip="Download the Absent 14+ days list as a PDF report"
+                            VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal">
+                                <materialDesign:PackIcon
+                                    Width="16"
+                                    Height="16"
+                                    Margin="0,0,6,0"
+                                    VerticalAlignment="Center"
+                                    Kind="FilePdfBox" />
+                                <TextBlock VerticalAlignment="Center" Text="PDF" />
+                            </StackPanel>
+                        </Button>
+                        <TextBlock
+                            VerticalAlignment="Center"
+                            Style="{StaticResource SectionTitle}"
+                            Text="Absent 14+ days" />
+                    </DockPanel>
                     <ListBox
                         Grid.Row="1"
                         x:Name="AbsentMembersList"

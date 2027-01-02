@@ -44,8 +44,16 @@
                 HorizontalAlignment="Right"
                 Orientation="Horizontal">
                 <Button
+                    x:Name="SecondaryButton"
+                    MinWidth="88"
+                    Margin="8,0,0,0"
+                    Click="SecondaryButton_Click"
+                    Style="{StaticResource OutlinedButton}"
+                    Visibility="Collapsed" />
+                <Button
                     x:Name="CancelButton"
                     MinWidth="88"
+                    Margin="8,0,0,0"
                     Click="CancelButton_Click"
                     Style="{StaticResource OutlinedButton}" />
                 <Button

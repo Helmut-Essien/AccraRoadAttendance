@@ -64,7 +64,7 @@
                     x:Name="SummaryText"
                     Margin="0,0,0,8"
                     Style="{StaticResource Caption}"
-                    Text="Choose an Excel file that uses the member template."
+                    Text="Choose an Excel file that uses the member template. Ready rows go to Members; rows with issues go to Import issues; rows already saved as members are skipped."
                     TextWrapping="Wrap" />
                 <Grid x:Name="FileSummary" Margin="0,0,0,12" Visibility="Collapsed">
                     <Grid.ColumnDefinitions>
@@ -88,6 +88,11 @@
                             x:Name="ErrorChip"
                             Margin="8,0,0,0"
                             Style="{StaticResource StatusChipError}"
+                            Visibility="Collapsed" />
+                        <ContentControl
+                            x:Name="ExistingChip"
+                            Margin="8,0,0,0"
+                            Style="{StaticResource StatusChipInfo}"
                             Visibility="Collapsed" />
                     </StackPanel>
                 </Grid>
@@ -149,10 +154,23 @@
                                             Visibility="{Binding IsValid, Converter={StaticResource BoolToVis}}" />
                                         <ContentControl Content="{Binding Status}">
                                             <ContentControl.Style>
-                                                <Style BasedOn="{StaticResource StatusChipError}" TargetType="ContentControl">
+                                                <Style BasedOn="{StaticResource StatusChipInfo}" TargetType="ContentControl">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
                                                     <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding IsValid}" Value="True">
-                                                            <Setter Property="Visibility" Value="Collapsed" />
+                                                        <DataTrigger Binding="{Binding IsExistingMember}" Value="True">
+                                                            <Setter Property="Visibility" Value="Visible" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </ContentControl.Style>
+                                        </ContentControl>
+                                        <ContentControl Content="{Binding Status}">
+                                            <ContentControl.Style>
+                                                <Style BasedOn="{StaticResource StatusChipError}" TargetType="ContentControl">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsIssue}" Value="True">
+                                                            <Setter Property="Visibility" Value="Visible" />
                                                         </DataTrigger>
                                                     </Style.Triggers>
                                                 </Style>
