@@ -18,6 +18,7 @@ namespace AccraRoadAttendance.Views.Pages.Members
         private readonly AttendanceDbContext _context;
         private readonly INavigationService _navigationService;
         private readonly IDialogService _dialogService;
+        private readonly CurrentUserService _currentUserService;
         private List<Member> allMembers = [];
         private List<Member> displayedMembers = [];
         private List<Member> sourceMembers = [];
@@ -28,12 +29,17 @@ namespace AccraRoadAttendance.Views.Pages.Members
         private readonly Button _emptyAddButton;
         private readonly Button _emptyClearButton;
 
-        public Members(AttendanceDbContext context, INavigationService navigationService, IDialogService dialogService)
+        public Members(
+            AttendanceDbContext context,
+            INavigationService navigationService,
+            IDialogService dialogService,
+            CurrentUserService currentUserService)
         {
             InitializeComponent();
             _context = context;
             _navigationService = navigationService;
             _dialogService = dialogService;
+            _currentUserService = currentUserService ?? throw new ArgumentNullException(nameof(currentUserService));
             DataContext = this;
             IsPaginationVisible = false;
             //LoadMembers();
@@ -445,14 +451,24 @@ namespace AccraRoadAttendance.Views.Pages.Members
             if (sender is not Button button || button.Tag is not Member member)
                 return;
 
-            var menu = new ContextMenu { PlacementTarget = button };
-            menu.Items.Add(ActionItem("View details", member, MemberDetails_Click));
-            menu.Items.Add(ActionItem(member.IsActive ? "Deactivate" : "Activate", member, ToggleMemberActive_Click));
-            var delete = ActionItem("Delete", member, DeleteMember_Click);
-            delete.SetResourceReference(ForegroundProperty, "DangerBrush");
-            menu.Items.Add(delete);
+            var menu = CreateMemberActionsMenu(member);
+            menu.PlacementTarget = button;
             button.ContextMenu = menu;
             menu.IsOpen = true;
+        }
+
+        internal ContextMenu CreateMemberActionsMenu(Member member)
+        {
+            var menu = new ContextMenu();
+            menu.Items.Add(ActionItem("View details", member, MemberDetails_Click));
+            menu.Items.Add(ActionItem(member.IsActive ? "Deactivate" : "Activate", member, ToggleMemberActive_Click));
+            if (_currentUserService.IsInRole("Admin"))
+            {
+                var delete = ActionItem("Delete", member, DeleteMember_Click);
+                delete.SetResourceReference(ForegroundProperty, "DangerBrush");
+                menu.Items.Add(delete);
+            }
+            return menu;
         }
 
         private static MenuItem ActionItem(string header, Member member, RoutedEventHandler handler)
@@ -489,6 +505,22 @@ namespace AccraRoadAttendance.Views.Pages.Members
             var member = MemberFromSender(sender);
             if (member == null)
                 return;
+
+            await DeleteMemberAsync(member);
+        }
+
+        internal async Task DeleteMemberAsync(Member member)
+        {
+            ArgumentNullException.ThrowIfNull(member);
+
+            if (!_currentUserService.IsInRole("Admin"))
+            {
+                await _dialogService.ShowErrorAsync(
+                    OwnerWindow,
+                    "Access denied",
+                    "You do not have permission to delete members.");
+                return;
+            }
 
             bool hasAttendance;
             try

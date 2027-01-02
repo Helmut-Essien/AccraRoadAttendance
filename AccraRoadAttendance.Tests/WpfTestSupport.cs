@@ -82,6 +82,7 @@ internal static class WpfTestHost
 internal sealed class RecordingDialogService : IDialogService
 {
     public List<(string Title, string Message)> Errors { get; } = [];
+    public bool ConfirmResult { get; set; }
 
     public Task<bool> ConfirmAsync(
         Window? owner,
@@ -89,7 +90,7 @@ internal sealed class RecordingDialogService : IDialogService
         string message,
         string confirmText = "Confirm",
         string cancelText = "Cancel",
-        bool destructive = false) => Task.FromResult(false);
+        bool destructive = false) => Task.FromResult(ConfirmResult);
 
     public Task<DialogChoice> ConfirmThreeWayAsync(
         Window? owner,

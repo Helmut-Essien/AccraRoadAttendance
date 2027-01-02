@@ -34,7 +34,7 @@ public class WpfViewTests
                 (new Dashboard(host.Db, navigation, dialog), "Dashboard"),
                 (new MarkAttendance(host.Attendance, dialog), "Attendance"),
                 (new ReportsPage(host.Db, dialog), "Reports"),
-                (new Members(host.Db, navigation, dialog), "Members"),
+                (new Members(host.Db, navigation, dialog, host.CurrentUser), "Members"),
                 (new UsersManagement(
                     host.Db,
                     host.UserManager,
@@ -153,6 +153,70 @@ public class WpfViewTests
             Assert.False(visitorsBox.IsEnabled);
             Assert.Equal("Visitors (from details)", ((TextBlock)input.FindName("VisitorsLabel")).Text);
         });
+    }
+
+    [Fact]
+    public async Task Members_DeleteAction_IsHiddenAndRejectedForNonAdmins()
+    {
+        await using var host = await TestHost.CreateAsync();
+        var member = await host.AddMemberAsync("Ama", "Mensah", Member.Gender.Female);
+        await SignInWithRoleAsync(host, "user@example.com", "User");
+        var dialog = new RecordingDialogService();
+        var members = WpfTestHost.Run(() => new Members(host.Db, new StubNavigationService(), dialog, host.CurrentUser));
+
+        WpfTestHost.Run(() =>
+        {
+            var headers = members.CreateMemberActionsMenu(member).Items
+                .OfType<MenuItem>()
+                .Select(item => item.Header?.ToString())
+                .ToList();
+            Assert.DoesNotContain("Delete", headers);
+            Assert.Contains("Deactivate", headers);
+
+            members.DeleteMemberAsync(member).GetAwaiter().GetResult();
+        });
+
+        await using var check = host.NewContext();
+        Assert.NotNull(await check.Members.FindAsync(member.Id));
+        Assert.Contains(dialog.Errors, error => error.Title == "Access denied");
+    }
+
+    [Fact]
+    public async Task Members_DeleteAction_IsAvailableAndDeletesForAdmins()
+    {
+        await using var host = await TestHost.CreateAsync();
+        var member = await host.AddMemberAsync("Kofi", "Owusu", Member.Gender.Male);
+        await SignInWithRoleAsync(host, "admin@example.com", "Admin");
+        var dialog = new RecordingDialogService { ConfirmResult = true };
+        var members = WpfTestHost.Run(() => new Members(host.Db, new StubNavigationService(), dialog, host.CurrentUser));
+
+        WpfTestHost.Run(() =>
+        {
+            var headers = members.CreateMemberActionsMenu(member).Items
+                .OfType<MenuItem>()
+                .Select(item => item.Header?.ToString())
+                .ToList();
+            Assert.Contains("Delete", headers);
+        });
+
+        var deletion = WpfTestHost.Run(() => members.DeleteMemberAsync(member));
+        await deletion.WaitAsync(TimeSpan.FromSeconds(10));
+
+        await using var check = host.NewContext();
+        Assert.Null(await check.Members.FindAsync(member.Id));
+    }
+
+    private static async Task SignInWithRoleAsync(TestHost host, string email, string roleName)
+    {
+        await host.SignInAsync(email);
+        if (!await host.RoleManager.RoleExistsAsync(roleName))
+            Assert.True((await host.RoleManager.CreateAsync(new Microsoft.AspNetCore.Identity.IdentityRole(roleName))).Succeeded);
+
+        var user = await host.UserManager.FindByEmailAsync(email);
+        Assert.NotNull(user);
+        Assert.True((await host.UserManager.AddToRoleAsync(user!, roleName)).Succeeded);
+        Assert.True(await host.CurrentUser.LoginAsync(email, TestHost.Password));
+        Assert.True(host.CurrentUser.IsInRole(roleName));
     }
 
     [Fact]

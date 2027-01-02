@@ -139,6 +139,7 @@ Report data definitions:
 ### User Management
 
 - Accessible only to users in the `Admin` role. The navigation item is hidden for other users, and the handler also checks the role.
+- Deleting members from the Members page is restricted to users in the `Admin` role. The Delete action is hidden for other users, and the delete handler also checks the role.
 - Create a user by searching for a member who does not already have an account, choosing a role, confirming the email, and setting a password.
 - User accounts are linked to a member through the optional `MemberId` foreign key.
 - Change a user's role or delete a user from the users grid. Role updates assign the replacement role before removing the old role(s) and roll back on failure, so a failed update never leaves an account without a role; the last administrator cannot be demoted or deleted.
@@ -436,7 +437,7 @@ The dashboard loads:
    - **Add New Member** - opens the member form.
    - **Import from Excel** - opens the import preview dialog.
    - **Download template** - saves `MemberImportTemplate.xlsx`.
-5. Use the row actions to edit, view details, delete, or activate/deactivate a member.
+5. Use the row actions to edit, view details, delete, or activate/deactivate a member. Delete is available only to users in the `Admin` role.
 
 #### Member Form Rules
 
