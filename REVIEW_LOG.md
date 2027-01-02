@@ -937,3 +937,175 @@ Out of scope:
 ### Residual notes
 
 Status: COMPLETE WITH NOTES. Mandatory gates PASS. No open P0 or P1. Fix committed as `d60e664` on `RuntimeUpgrade`, followed by a log commit. Individual screens were not clicked through and LocalDB was not exercised; the gallery process stayed alive and did not append to `crash.log`.
+
+## Iteration 13 - RALPH balanced review of the uncommitted import/draft/visitor slice on RuntimeUpgrade
+
+Snapshot before review (`git status --porcelain` / `git diff --stat`, bundled git `C:\Users\helmu\AppData\Local\grok\git\2.55.0.windows.5\cmd\git.exe` because `git` is not on PATH):
+
+```
+On branch RuntimeUpgrade
+Your branch is ahead of 'origin/RuntimeUpgrade' by 3 commits.
+40 files changed, 4534 insertions(+), 1253 deletions(-)
+plus untracked tests, migrations, visitor/import windows, models, and two plan markdown files.
+HEAD 469fcd3
+```
+
+### Discovery
+
+- Repo root: `C:\Users\helmu\Documents\My projects\AccraRoadAttendance`
+- Branch: `RuntimeUpgrade`
+- Slice: working tree (import staging, local attendance drafts, service visitors, sync, splash skip, role-update service, dashboard absentee PDF)
+- Projects: `AccraRoadAttendance`, `AccraRoadAttendance.Tests`
+- Build: `dotnet build AccraRoadAttendance.sln -c Release --nologo` (README.md:595). SDK `11.0.101`
+- Test: `dotnet test AccraRoadAttendance.Tests/AccraRoadAttendance.Tests.csproj -c Release --nologo`
+- Lint/benchmark: none (`README.md:601`)
+- Runtime: Windows. LocalDB and the WPF screens were not launched. No browser.
+- Commit authorization: granted by this prompt
+
+### Pass ledger
+
+| Pass | State | Tools | Findings | Dismissals |
+| --- | --- | --- | --- | --- |
+| 1 Bugs | done | Read AttendanceService, SyncService, MemberImportStagingService, MarkAttendance, VisitorRecordsWindow | P1 context race; P2 failed import leaves Added rows; P2 failed visitor load zeros the count | staging pull is newest-LastModified-wins per IMPORT plan lines 189-191 |
+| 2 Edges | done | Read SaveDraft/SaveVisitor/ValidateRecord, tests | same three defects cover the overlap and failure paths | blank phone is intentional (`MemberImportStagingTests.cs:97`) |
+| 3 Security | done | grep Password=/OnlineConnection/ex.Message; Read appsettings.json:15 | P1 dark-theme pack URI not a Resource | OnlineConnection is `""`; dialogs do not show ex.Message |
+| 4 Senior | done | csproj, ef has-pending-model-changes, build, test | classification B, no harness | both contexts report no model drift |
+| 5 UI | done | Read new windows; grep AutomationProperties in Attendance and Members xaml | none new | close/resolve/discard icon buttons set AutomationProperties.Name |
+
+### Findings
+
+Fixed:
+
+- **P1 - `AttendanceService.cs:117` / `MarkAttendance.xaml.cs:687`** - draft auto-save calls `SaveDraftAsync` on a thread-pool thread while the UI thread can still call `LoadRollAsync` / `GetVisitorsAsync` on the same scoped `DbContext` (date pickers stayed enabled during `_isSavingDraft`, and `ShowDialog` pumps the dispatcher so the auto-save timer can fire beside the visitor list). Reads now take `_writeGate`. Pickers disable while a draft save is in flight (`MarkAttendance.xaml.cs:927`). The save continuation does not paint draft status onto a different loaded service. The visitor dialog stops the auto-save timer until it returns.
+- **P2 - `MemberImportStagingService.cs:141`** - a failed `SaveChanges` detached new members but left new staging rows `Added` on the Members page context. The retry path inserts those rows again. New staging rows are detached with the members and pending rows.
+- **P2 - `VisitorRecordsWindow.xaml.cs:61` / `MarkAttendance.xaml.cs:1400`** - a failed visitor load left `HasVisitorRecords` true and `ActiveVisitorCount` at 0, so closing the window replaced the on-screen count with 0 and could draft-save that 0. The count is applied only after `VisitorsLoaded`.
+- **P1 - `AccraRoadAttendance.csproj:62`** - `Tokens.Dark.xaml:89` references `CLogocWhite.png`, which was untracked and not a WPF Resource. Dark theme load would fail to resolve the pack URI. The file is now a `Resource`. Build succeeded after the include.
+
+Dismissed:
+
+- Import phone is optional when blank. `ValidateRecord_AllowsBlankPhoneAndRelaxedConditionalFields` (`MemberImportStagingTests.cs:97`) and `Member.PhoneNumber` is nullable (`Member.cs:61`). The untracked plan still says phone is required; that document was not committed.
+- `PullImportStaging` overwrites a local row when the online `LastModified` is newer, including an unsynced local edit. The import plan (lines 189-191) specifies newest-`LastModified`-wins. Visitors keep the unsynced local row (`SyncService.cs` `PullVisitors`). Not changed.
+- `PushImportStaging` copies local `SyncStatus` (false) onto the online row. Pull sets `SyncStatus = true` on the local copy and selects by `LastModified`, not online `SyncStatus`. P3 consistency only.
+- Absent-14 PDF columns sum to 19.0cm, matching the existing footer table (`ReportGenerator.cs` `footTable` 14cm+5cm) inside the 1cm page margins.
+- `MainWindow` `StructureToPtr(..., true)` writes a blittable `MinMaxInfo`. No nested native allocations. Not changed.
+- Excel issues template writes xlsx string cells, not CSV. Formula prefixing would be re-imported as part of the name. Not changed.
+- `Member.FullName` already skips empty parts (`Member.cs:25-29`). The old double-space note does not apply to this expression.
+
+Open:
+
+- **P3** - no two-database SQL Server sync test and no clicked-through WPF pass. SQLite sync tests and WPF view-load tests ran (89 passed).
+- **P3** - `PullImportStaging` does not keep an older unsynced local edit the way visitors do. Designed last-write-wins. Repeated as a residual, not a new defect to keep fixing.
+- **P3** - online `SyncStatus` on pushed import issues stays false.
+- Migrations are generated (`dotnet ef migrations has-pending-model-changes` clean for both contexts) but not applied to local/online databases. Apply the online `AddMemberImportStaging` and `AddServiceVisitors` migrations before users sync.
+
+Out of scope / not committed:
+
+- `UI_UX_IMPLEMENTATION_PLAN.md` left untracked, same as iteration 12.
+- `IMPORT_STAGING_IMPLEMENTATION_PLAN.md` left untracked because its required-phone section contradicts the tested blank-phone rule.
+
+### Gates
+
+| Gate | State | Evidence |
+| --- | --- | --- |
+| Build | PASS | `dotnet build AccraRoadAttendance.sln -c Release --nologo` → 0 Warning(s), 0 Error(s), after the fixes |
+| Lint | N/A | `README.md:601` no lint script. No `.editorconfig` |
+| Test | PASS | `dotnet test AccraRoadAttendance.Tests\AccraRoadAttendance.Tests.csproj -c Release --no-build --nologo` → Passed 89, Failed 0, Skipped 0 |
+| Performance | N/A | Classification B (roll load, full member pull, import save). No benchmark harness (`README.md:601`) |
+
+Additional: `dotnet ef migrations has-pending-model-changes --configuration Release --no-build` for `AttendanceDbContext` and `OnlineAttendanceDbContext` both reported "No changes have been made to the model since the last migration."
+
+### Teardown
+
+- No `.cursor/ralph/` directory. No sentinel or temp review files created.
+- No stash or reset. `IMPORT_STAGING_IMPLEMENTATION_PLAN.md` and `UI_UX_IMPLEMENTATION_PLAN.md` remain untracked on purpose.
+
+### Residual notes
+
+Status: COMPLETE WITH NOTES. Mandatory gates PASS. No open P0 or P1. Product commit `f67de75`. WPF screens were not clicked through. LocalDB was not exercised. Apply the new online migrations before syncing import issues or visitors.
+
+## Iteration 14 - RALPH balanced review of origin/RuntimeUpgrade..HEAD (4 commits) on RuntimeUpgrade
+
+Snapshot before review (`git status --porcelain`, bundled git `C:\Users\helmu\AppData\Local\grok\git\2.55.0.windows.5\cmd\git.exe` because `git` is not on PATH):
+
+```
+## RuntimeUpgrade...origin/RuntimeUpgrade [ahead 4]
+ M REVIEW_LOG.md
+?? IMPORT_STAGING_IMPLEMENTATION_PLAN.md
+?? UI_UX_IMPLEMENTATION_PLAN.md
+```
+
+Branch `RuntimeUpgrade` ahead of `origin/RuntimeUpgrade` by 4 commits: `f67de75`, `469fcd3`, `d60e664`, `a3b5bcb`. Range diff: 101 files changed, 23204 insertions(+), 6764 deletions(-). Pre-fix build was already up to date (0 warnings, 0 errors); baseline tests 89 passed.
+
+### Discovery
+
+- Repo root: `C:\Users\helmu\Documents\My projects\AccraRoadAttendance`
+- Branch: `RuntimeUpgrade`
+- Slice: full unpushed range (theme tokens/dialogs, attendance drafts, member import staging, service visitors, sync changes, reports/dashboard)
+- Projects: `AccraRoadAttendance`, `AccraRoadAttendance.Tests`
+- Build: `dotnet build AccraRoadAttendance.sln -c Release --nologo` (`README.md:595`), SDK `11.0.101`
+- Test: `dotnet test AccraRoadAttendance.Tests\AccraRoadAttendance.Tests.csproj -c Release --no-build --nologo`
+- Lint/benchmark: none (`README.md:601`)
+- Runtime: Windows. LocalDB and the WPF screens were not clicked through. No browser. Scratch diff files under `$env:TEMP` were used for reading and removed in teardown.
+
+### Pass ledger
+
+| Pass | State | Tools | Findings | Dismissals |
+| --- | --- | --- | --- | --- |
+| 1 Bugs | done | Read AttendanceService, SyncService, MemberImportService, MemberImportStagingService, MarkAttendance, Visitor windows, Members, Dashboard, UsersManagement, Login, SplashScreen, MainWindow, App, ReportGenerator | P2 offering locale mismatch `VisitorsInputWindow.xaml.cs:115`; P3 clear-filters state `Members.xaml.cs:275`; P3 unauthenticated MainWindow close `MainWindow.xaml.cs:208` | visitor sync conflict loop `SyncService.cs:328`/`:813`; import plan phone rule `MemberImportStagingTests.cs:97` |
+| 2 Edges | done | PowerShell de-DE `decimal.Parse` probe; Read VisitorsInputWindow/Xaml, WpfViewTests | P2 confirmed: de-DE parses prefilled `120.5` as `1205` | empty/all-deleted visitors and failed visitor load covered by existing tests; draft consume atomic |
+| 3 Security | done | Read App.xaml.cs dialogs, UsersManagement, MemberImportService, SyncService; grep Password/ex.Message | none new | error dialogs show generic text; admin checks at `UsersManagement.xaml.cs:64`; no SQL concatenation added |
+| 4 Senior | done | ef has-pending-model-changes both contexts; Read migrations; build/test | classification B, no harness; no model drift | `StructureToPtr(..., true)` blittable (`MainWindow.xaml.cs:122`); xlsx string cells (`MemberImportService.cs:309-313`); PDF widths 19cm (`ReportGenerator.cs:709-713`) |
+| 5 UI | done | Read theme/dialog XAML, VisitorsInputWindow, Members; WPF view tests | same P2 (round-trip), P3 `Members.xaml.cs:275`, P3 `MainWindow.xaml.cs:208` | Theme tokens light/dark 49 keys each matched (`Compare-Object`); close/resolve icon buttons have AutomationProperties.Name |
+
+### Findings
+
+Fixed (product commit `9337966`):
+
+- **P2 - `VisitorsInputWindow.xaml.cs:115`** - `var formatted = value.ToString("0.##", CultureInfo.InvariantCulture);` formatted the pre-filled offering with `InvariantCulture`, while validation and `SaveButton_Click` parse with `CurrentCulture` (`VisitorsInputWindow.xaml.cs:207`: `decimal.TryParse(text.Trim(), NumberStyles.Currency, CultureInfo.CurrentCulture, ...)` and `VisitorsInputWindow.xaml.cs:265`). Runtime evidence with PowerShell 5 on `de-DE`: `120.5 => 1205`, `120.50 => 12050`, `120,50 => 120.50`. Saving attendance prefilled with 120.50 would persist 1205 (or 12050). The setter now formats with `CultureInfo.CurrentCulture`, and the initial `_offeringText` is `"0"` (`VisitorsInputWindow.xaml.cs:19`). Regression test `WpfViewTests.cs:159` (`VisitorsInputWindow_PrefilledOfferingRoundTripsUnderCommaDecimalCulture`) sets de-DE, assigns `OfferingAmount = 120.50m`, and asserts `OfferingText == "120,5"`, no validation error, and parse back to 120.50.
+
+Dismissed / carried residuals:
+
+- Import phone is still optional when blank (`MemberImportStagingTests.cs:97`; `Member.cs:61` `public string? PhoneNumber { get; set; }`). The untracked plan's required-phone rule was not committed.
+- `PullImportStaging` keeps newest-`LastModified`-wins (`SyncService.cs:733`: `if (localRow != null && localRow.LastModified >= onlineRow.LastModified) continue;`), per the import plan lines 189-191. `PullVisitors` keeps the unsynced local visitor and logs a conflict (`SyncService.cs:813-817`).
+- `PushImportStaging` pushes `SyncStatus = false` online (`SyncService.cs:270-286`), P3 consistency only; pull selects by `LastModified`, not online `SyncStatus`.
+- Absent-14 PDF column widths sum to 19.0cm (`ReportGenerator.cs:709-713`), matching existing 1cm-margin letterhead layout. Style only.
+- `MainWindow.StructureToPtr(mmi, lParam, true)` (`MainWindow.xaml.cs:122`) writes a blittable struct; no nested native allocations.
+- Excel issues template writes string cells (`MemberImportService.cs:309-313`); formula prefixing would be re-imported as part of the name.
+- `Member.FullName` trims empty parts via `string.Join` (`Member.cs:25-29`); no double-space defect.
+- `PullMembers` overwrites newer online over local unsynced member without conflict handling (`SyncService.cs:655-669`); previously documented out of scope per import plan E2.
+
+Open:
+
+- **P3 - `Members.xaml.cs:275`** - `var filtered = !string.IsNullOrWhiteSpace(_searchQuery) || _statusFilter != "Active" || sourceMembers.Count > 0;` is always true inside the non-empty-directory branch, so "Clear filters" is shown even with no active filter, and the all-inactive empty state uses the "No members match your search" copy. UI-only; recorded, not changed.
+- **P3 - `MainWindow.xaml.cs:208`** - unauthenticated `OnLoaded` does `login.Show(); Close();` while `_allowClose` is false, so `MainWindow_Closing` would show the exit confirmation and cancelling would leave an empty main window. Not reachable in the normal flow (`SplashScreen.xaml.cs:141-146`, `Login.xaml.cs:134-136`); defensive path only.
+- **P3 - `SyncService.cs:328` / `SyncService.cs:813`** - a local unsynced visitor older than the online row is skipped by push and kept by pull with `LogConflict`; the conflict repeats on every sync and local data is never marked synced. Local edits are preserved; recorded as residual.
+- **P3** - no two-database SQL Server sync test and no clicked-through WPF pass in this iteration (SQLite sync tests and WPF view tests ran).
+- Migrations `AddMemberImportStaging` / `AddAttendanceDrafts` / `AddServiceVisitors` are generated and drift-free but not applied to local/online databases; apply the new online migrations before syncing.
+- `VisitorRecordsWindow.xaml.cs:171` offers removing a visitor "removed online on the next sync"; no online delete confirmation needed.
+
+Out of scope / not committed:
+
+- `UI_UX_IMPLEMENTATION_PLAN.md` left untracked, same as iterations 12-13.
+- `IMPORT_STAGING_IMPLEMENTATION_PLAN.md` left untracked (required-phone section contradicts tested blank-phone rule).
+
+### Gates
+
+| Gate | State | Evidence |
+| --- | --- | --- |
+| Build | PASS | `dotnet build AccraRoadAttendance.sln -c Release --nologo` → `Build succeeded.` `0 Warning(s)` `0 Error(s)` `Time Elapsed 00:00:02.95` |
+| Lint | N/A | `README.md:601` no lint script; no `.editorconfig` |
+| Test | PASS | `dotnet test AccraRoadAttendance.Tests\AccraRoadAttendance.Tests.csproj -c Release --no-build --nologo` → `Passed! - Failed: 0, Passed: 90, Skipped: 0, Total: 90, Duration: 3 s` |
+| Performance | N/A | Classification B (dashboard absentee query, full member scan/pull). No benchmark harness (`README.md:601`) |
+
+Additional: `dotnet ef migrations has-pending-model-changes --project AccraRoadAttendance --configuration Release --no-build --context AttendanceDbContext` and `--context OnlineAttendanceDbContext` both output `No changes have been made to the model since the last migration.`
+
+### Teardown
+
+- Removed scratch diff files `$env:TEMP\ralph_diff1.txt`, `ralph_diff2.txt`, `ralph_diff3.txt`, `ralph_ma.txt`, `ralph_members.txt`, `ralph_reportgen.txt`.
+- No `.cursor/ralph/` directory or sentinel files were created.
+- No stash or reset. `IMPORT_STAGING_IMPLEMENTATION_PLAN.md` and `UI_UX_IMPLEMENTATION_PLAN.md` remain untracked on purpose.
+- Final `git status --porcelain` after the log commit: only the two untracked plan files.
+
+### Residual notes
+
+Status: COMPLETE WITH NOTES. Mandatory gates PASS. No open P0 or P1. Product fix committed as `9337966` on `RuntimeUpgrade`, followed by a log commit. WPF screens were not clicked through and LocalDB was not exercised; offering locale behavior tested in WPF view test under de-DE. Apply the new online migrations before syncing import issues or visitors.
